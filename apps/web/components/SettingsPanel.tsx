@@ -265,6 +265,7 @@ export function formatSpend(value: number): string {
 /** One line per preset (Settings → Models, and "Pick a style" in onboarding). */
 export const PRESET_BLURBS: Record<string, string> = {
   cheapest: "Lowest cost per turn, within live speed limits.",
+  free: "Only free OpenRouter models. Voice, media generation and tools are off.",
   balanced: "The best mix of cost, speed and quality.",
   fastest: "Quickest replies, for the most natural back-and-forth.",
   best: "Highest benchmark quality where it matters."

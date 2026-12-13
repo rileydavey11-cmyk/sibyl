@@ -7,6 +7,25 @@ import type {
   TtsModelOption
 } from "@open-gpt-live/protocol";
 
+export const FREE_ROUTER_MODEL = "openrouter/free";
+
+/** Apply after loading or refreshing the catalog, including older scout caches.
+ * Free is a strict router choice, never part of the paid model rankings. */
+export function chatCatalog(catalog: ModelCatalog | undefined, provider: string): ModelCatalog | undefined {
+  if (!catalog || provider !== "openrouter") return catalog;
+  return {
+    ...catalog,
+    llm: [
+      ...catalog.llm.filter((item) => item.id !== FREE_ROUTER_MODEL),
+      { id: FREE_ROUTER_MODEL, label: "OpenRouter Free", costPer100Turns: 0 }
+    ],
+    presets: [
+      { id: "free", label: "Free", settings: { llmModel: FREE_ROUTER_MODEL }, costPer100Messages: 0 },
+      ...(catalog.presets ?? []).filter((item) => item.id !== "free")
+    ]
+  };
+}
+
 /**
  * Shape of models.config.json. Every list is optional; missing lists fall back
  * to the env defaults (OPENAI_MODEL / STT_MODEL / TTS_MODEL / TTS_VOICE).

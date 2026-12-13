@@ -28,6 +28,7 @@ interface SidebarProps {
 
 const PRESET_INITIAL: Record<string, string> = {
   cheapest: "C",
+  free: "0",
   balanced: "B",
   fastest: "F",
   best: "Q"

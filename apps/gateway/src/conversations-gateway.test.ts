@@ -10,6 +10,7 @@ import {
   type ConversationsListMessage,
   type ProjectsResult,
   type ModelCatalog,
+  type ServerSessionConfigMessage,
   type ServerMessage
 } from "@open-gpt-live/protocol";
 import { test } from "vitest";
@@ -357,4 +358,64 @@ test("project actions use the configured model and stay outside the open chat", 
       close();
     }
   });
+});
+
+test("OpenRouter Free survives catalog refresh, budget downgrade and provider failure without paid fallback", async () => {
+  const runtime = createTestRuntime();
+  runtime.meter.check = () => ({ allowed: true, downgrade: true });
+  const paid: ModelCatalog = {
+    ...liveCatalog,
+    presets: ["cheapest", "balanced", "fastest", "best"].map((id) => ({
+      id, label: id, settings: { llmModel: "brain/deep" }
+    }))
+  };
+  const rec: Recorded = { llm: [] };
+  const mock = providers((_, n) => {
+    if (n === 2) throw new Error("429 free pool exhausted");
+    if (n === 3) return "[1]";
+    return "Example reply";
+  }, rec);
+  let speechCalls = 0;
+  mock.tts = { async *synthesize() { speechCalls++; } };
+  const gateway = await createGatewayServer({
+    providers: mock, host: "127.0.0.1", providerName: "openrouter", modelCatalog: paid, runtime,
+    live: { voicePrompt: "voice", brainPrompt: () => "brain", warmUp: true }
+  });
+  const { client, close } = await connect(gateway.port);
+  try {
+    const config = (after: number) => client.waitFor<ServerSessionConfigMessage>((m) => m.type === WS_EVENTS.SESSION_CONFIG, after);
+    const initial = await config(0);
+    assert.deepEqual(initial.catalog.presets?.map((p) => p.id), ["free", "cheapest", "balanced", "fastest", "best"]);
+    const free = initial.catalog.presets![0]!;
+    assert.equal(free.costPer100Messages, 0);
+    const before = client.messages.length;
+    client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: free.settings });
+    assert.equal((await config(before)).settings.llmModel, "openrouter/free");
+    const refresh = client.messages.length;
+    gateway.updateModels({ catalog: paid, defaults: { llmModel: "brain/deep" } });
+    const updated = await config(refresh);
+    assert.equal(updated.settings.llmModel, "openrouter/free");
+    assert.equal(updated.catalog.llm.filter((m) => m.id === "openrouter/free").length, 1);
+
+    client.send({ type: WS_EVENTS.VAD_SPEECH_START, requestId: "voice", turnMode: "live", startedAt: 1 });
+    await client.waitFor((m) => m.type === "error" && m.requestId === "voice");
+    for (const id of ["success", "failed"]) {
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: id, text: "Testing" });
+      await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === id);
+    }
+    assert.ok(client.messages.some((m) => m.type === "error" && m.message.includes("No paid model")));
+    await listAfter(client);
+    client.send({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId: "default", action: { kind: "save", name: "Test", description: "" } });
+    client.send({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId: "default", action: { kind: "organise" } });
+    await client.waitFor((m) => m.type === WS_EVENTS.PROJECTS_RESULT && m.kind === "organise");
+    assert.deepEqual(rec.llm.map((call) => call.model), Array(3).fill("openrouter/free"));
+    assert.equal(speechCalls, 0);
+    client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: paid.presets![0]!.settings });
+    client.send({ type: WS_EVENTS.USER_TEXT, requestId: "paid", text: "Back to cheapest" });
+    await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === "paid");
+    assert.equal(rec.llm.at(-1)?.model, "brain/deep");
+  } finally {
+    close();
+    await gateway.close();
+  }
 });

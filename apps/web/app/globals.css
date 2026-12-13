@@ -424,6 +424,7 @@ code {
   width: 22px;
 }
 
+.preset-free .itemBadge { background: var(--text); color: var(--surface); }
 .preset-cheapest .itemBadge { background: var(--tint-sage); color: #4f7d71; }
 .preset-balanced .itemBadge { background: var(--tint-slate); color: #4e6b88; }
 .preset-fastest .itemBadge { background: var(--tint-amber); color: #9a6f41; }
@@ -2294,6 +2295,15 @@ code {
     width: min(330px, calc(100vw - 40px));
   }
 
+  .composerBar { position: relative; }
+  .composerBar .modelMenu { position: static; min-width: 0; }
+  .modelMenu .popover {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .modelMenu .popoverItem { min-height: 44px; }
+  .modelMenu .popoverSearch { font-size: 16px; }
+
   .dialog {
     border-radius: var(--radius-panel);
     padding: 32px 16px 20px;
@@ -2396,7 +2406,7 @@ code {
   }
 
   .modelPill {
-    max-width: 150px;
+    max-width: min(150px, 100%);
   }
 
   .modelPill .badge {
@@ -2405,6 +2415,9 @@ code {
 }
 
 @media (max-width: 360px) {
+  .modelPillIcon { display: none; }
+  .composerBar { gap: 4px; }
+  .modelPill { gap: 3px; padding: 0 5px; }
   .hero p {
     font-size: 14px;
   }

@@ -477,6 +477,37 @@ test("an image attachment reaches a vision model as an image part; history and s
   );
 });
 
+test("Free sends photos to the free router even when a paid vision fallback is available", async () => {
+  const models: Array<string | undefined> = [];
+  const llm: LLMProvider = {
+    async *streamText(messages, options) {
+      models.push(options?.model);
+      expect(messages.at(-1)?.content).toContainEqual(expect.objectContaining({ type: "image_url" }));
+      yield { delta: "A dot." };
+    }
+  };
+  await withGateway(async ({ port, uploads }) => {
+    const png = await uploads.save({ data: PNG, filename: "dot.png" });
+    const client = await connect(port);
+    try {
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { llmModel: "openrouter/free" } });
+      await client.waitFor((m) => m.type === WS_EVENTS.SESSION_CONFIG && m.settings.llmModel === "openrouter/free");
+      client.send({
+        type: WS_EVENTS.USER_TEXT, requestId: "photo", text: "What is this?",
+        attachments: [{ id: png.id, name: "dot.png", mime: "image/png" }]
+      });
+      await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === "photo");
+      expect(client.messages.some((m) => m.type === "error")).toBe(false);
+      expect(models).toEqual(["openrouter/free"]);
+    } finally {
+      client.socket.close();
+    }
+  }, {
+    providerName: "openrouter", modelCatalog: catalog,
+    providers: { llm, stt: { async transcribe() { return { text: "" }; } } }
+  });
+});
+
 test("uploads default under $SIBYL_DATA_DIR/uploads", async () => {
   const dir = tempDir();
   const { uploadOptionsFromEnv } = await import("./service.js");

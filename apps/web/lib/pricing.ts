@@ -24,6 +24,7 @@ export function presetPriceLine(preset: ModelPreset): string | undefined {
 
 /** Compact, for tight rows: the typing price, with both in the tooltip. */
 export function presetPriceShort(preset: ModelPreset): { text: string; title: string } | undefined {
+  if (preset.id === "free") return { text: "$0", title: "Only free OpenRouter models for chat and project sorting." };
   const line = presetPriceLine(preset);
   if (!line) return undefined;
   const primary = preset.costPer100Messages ?? preset.costPer100Turns!;

@@ -347,6 +347,16 @@ export function ChatScreen({ active }: { active: boolean }) {
     onEnded: () => cleanupLiveMode(false)
   });
 
+  useEffect(() => {
+    if (activePresetId !== "free") return;
+    if (liveModeRef.current || realtime.activeRef.current) cleanupLiveMode(true);
+    cancelPushToTalkRecording();
+  }, [activePresetId]);
+
+  useEffect(() => {
+    if (activePresetId === "free" && chatMedia.mode !== "chat") chatMedia.setMode("chat");
+  }, [activePresetId, chatMedia.mode, chatMedia.setMode]);
+
   const canSend = useMemo(
     () =>
       connected &&

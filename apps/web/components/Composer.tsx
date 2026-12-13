@@ -116,6 +116,7 @@ export function Composer(props: ComposerProps) {
     input.style.overflowY = input.scrollHeight > 168 ? "auto" : "hidden";
   }, [props.value]);
 
+  const free = props.activePresetId === "free";
   const voiceActive = props.liveMode || props.pushToTalk;
   const activePreset = props.catalog?.presets?.find((preset) => preset.id === props.activePresetId);
   const voiceModel = props.catalog?.voice?.find((model) => model.id === props.settings?.voiceModel);
@@ -265,7 +266,7 @@ export function Composer(props: ComposerProps) {
             </>
           ) : null}
           {props.hideModelMenu ? null : props.agentSlot}
-          {props.mediaControls}
+          {!free && props.mediaControls}
           {props.hideModelMenu ? null : (
             <ModelMenu
               catalog={props.catalog}
@@ -285,9 +286,9 @@ export function Composer(props: ComposerProps) {
               type="button"
               className={`roundBtn voiceBtn${props.liveMode ? " on" : ""}${props.pushToTalk ? " holding" : ""}`}
               aria-pressed={props.liveMode}
-              aria-label={props.liveMode ? "End voice conversation" : "Talk to Sibyl (hold to talk once)"}
-              title={props.liveMode ? "End voice" : "Tap for hands-free · hold to talk"}
-              disabled={!props.connected || (props.responding && !props.liveMode && !props.pushToTalk)}
+              aria-label={free ? "Voice unavailable in Free" : props.liveMode ? "End voice conversation" : "Talk to Sibyl (hold to talk once)"}
+              title={free ? "Switch from Free to use voice" : props.liveMode ? "End voice" : "Tap for hands-free · hold to talk"}
+              disabled={free || !props.connected || (props.responding && !props.liveMode && !props.pushToTalk)}
               onPointerDown={(event) => {
                 event.preventDefault();
                 pressStart();
@@ -392,7 +393,8 @@ function ModelMenu(props: {
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
   const presets = (props.catalog?.presets ?? []).filter((preset) => matches(preset.label));
-  const voices = (props.catalog?.voice ?? []).filter((model) => matches(`${model.label} ${model.id}`));
+  const free = props.activePreset?.id === "free";
+  const voices = free ? [] : (props.catalog?.voice ?? []).filter((model) => matches(`${model.label} ${model.id}`));
   const brains = needle ? (props.catalog?.llm ?? []).filter((model) => matches(`${model.label} ${model.id}`)) : [];
 
   return (
@@ -416,7 +418,7 @@ function ModelMenu(props: {
         <div className="popover" role="menu">
           <input
             className="popoverSearch"
-            autoFocus
+            autoFocus={window.matchMedia("(pointer: fine)").matches}
             placeholder="Search models…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -437,9 +439,11 @@ function ModelMenu(props: {
                     setOpen(false);
                   }}
                 >
-                  <span className="monogram preset">{preset.label[0]}</span>
+                  <span className="monogram preset">{preset.id === "free" ? "0" : preset.label[0]}</span>
                   <span className="popoverLabel">{preset.label}</span>
-                  {presetPriceShort(preset) ? (
+                  {preset.id === "free" ? (
+                    <span className="badge subtle">Chat only · $0</span>
+                  ) : presetPriceShort(preset) ? (
                     <span className="badge subtle" title={presetPriceShort(preset)!.title}>
                       {presetPriceShort(preset)!.text}/100
                     </span>
@@ -450,7 +454,7 @@ function ModelMenu(props: {
             </>
           ) : null}
 
-          {needle ? null : <VoiceEngineMenuItems onPicked={() => setOpen(false)} />}
+          {needle || free ? null : <VoiceEngineMenuItems onPicked={() => setOpen(false)} />}
 
           {voices.length ? (
             <>
