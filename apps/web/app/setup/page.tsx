@@ -59,8 +59,7 @@ export default function SetupPage() {
       // The owner token stays an API key; people sign in with their account now.
       if (token) writeOwnerToken(token);
       await refreshAppSession();
-      // Straight into onboarding (profile, model access, style, …).
-      window.location.replace("/welcome");
+      window.location.replace("/");
     } catch (caught) {
       setError(caught instanceof GatewayError ? caught.message : "Couldn't create the account. Try again.");
       setBusy(false);
@@ -104,7 +103,7 @@ export default function SetupPage() {
       </form>
       {local ? (
         <p className="identFoot">
-          Just you on this computer? <a href="/welcome">Continue without an account</a>. You can create one later in Settings → Members.
+          Just you on this computer? <a href="/">Continue without an account</a>. You can create one later in Settings → Members.
         </p>
       ) : null}
     </AuthCard>

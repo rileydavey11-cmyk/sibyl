@@ -25,7 +25,7 @@ import { ComputerThumbnail, isComputerTool } from "../../features/computers";
 import { openSidePanel, SidePanelLayout, SidePanelToggle, sidePanelSources } from "../../features/side-panel";
 import { InboxBell } from "../../components/Inbox";
 import { SecretPrompt, type SecretPromptStatus } from "../../components/SecretPrompt";
-import { Icon, type IconName } from "../../components/Icon";
+import { Icon } from "../../components/Icon";
 import { SilverMark } from "../../components/Brand";
 import { SibylLoader, ThinkingStatus } from "../../components/SibylLoader";
 import { useShell } from "../../components/AppFrame";
@@ -247,7 +247,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   const liveModeRef = useRef(false);
   const liveListeningRef = useRef(false);
   const [input, setInput] = useState("");
-  // `/?q=<text>` (onboarding's suggested prompts): type it into the composer, ready to send.
+  // `/?q=<text>`: type it into the composer, ready to send.
   useEffect(() => {
     if (!active || pathname !== "/") return;
     const params = new URLSearchParams(window.location.search);
@@ -2309,12 +2309,6 @@ export function ChatScreen({ active }: { active: boolean }) {
   const modelLabel = (id?: string) =>
     catalog?.llm.find((model) => model.id === id)?.label ?? id?.split("/").pop() ?? "";
 
-  const starters: Array<{ icon: IconName; label: string; text: string }> = [
-    { icon: "layers", label: "Compare the planets", text: "Compare the planets of the solar system in a table" },
-    { icon: "sparkle", label: "Plan a trip to Lisbon", text: "Plan a relaxed 3-day trip to Lisbon" },
-    { icon: "activity", label: "Chart phone market share", text: "Show me global smartphone market share as a chart" },
-    { icon: "check", label: "Help me pick a laptop", text: "Help me pick a laptop — ask me questions with a form" }
-  ];
   const firstName = session.user?.name?.trim().split(/\s+/)[0];
   const greeting = `${partOfDay(new Date())}${firstName ? `, ${firstName}` : ""}`;
 
@@ -2392,7 +2386,6 @@ export function ChatScreen({ active }: { active: boolean }) {
               <div className="hero">
                 <SilverMark size={48} />
                 <h1>{greeting}</h1>
-                <p>Type, or tap the mic and just talk.</p>
               </div>
             ) : (
               <div className="thread">
@@ -2751,23 +2744,6 @@ export function ChatScreen({ active }: { active: boolean }) {
                 mention={{ items: chatMedia.mentionItems, onOpen: chatMedia.loadMentions, onPick: chatMedia.pick }}
               />
           </div>
-          {empty ? (
-            <ul className="starterRow" aria-label="Try asking">
-              {starters.map((starter) => (
-                <li key={starter.text}>
-                  <button
-                    type="button"
-                    title={starter.text}
-                    disabled={!connected || Boolean(activeRequestId)}
-                    onClick={() => submitText(starter.text)}
-                  >
-                    <Icon name={starter.icon} size={15} />
-                    {starter.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </section>
       </main>
       </SidePanelLayout>

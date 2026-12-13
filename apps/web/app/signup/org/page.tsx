@@ -10,7 +10,7 @@ import { suggestOrgName } from "../../../features/signup/naming";
 import styles from "../../../features/signup/signup.module.css";
 import { AuthCard, AuthError, AuthField } from "../../login/auth-ui";
 
-/** /signup/org — the verified address names its organization (POST /api/orgs), then onboarding. */
+/** /signup/org — the verified address names its organization (POST /api/orgs). */
 export default function NameOrgPage() {
   const [ticket, setTicket] = useState<SignupTicketView | null>(null);
   const [missing, setMissing] = useState(false);
@@ -37,7 +37,7 @@ export default function NameOrgPage() {
     try {
       await signupApi.createOrg(orgName.trim(), workspaceName.trim() || undefined);
       await refreshAppSession();
-      window.location.replace("/welcome");
+      window.location.replace("/");
     } catch (caught) {
       if (caught instanceof GatewayError && (caught.code === "signup_required" || caught.status === 401)) setMissing(true);
       setError(errorText(caught));

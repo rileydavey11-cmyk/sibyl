@@ -32,6 +32,8 @@ export const WS_EVENTS = {
   USAGE_UPDATE: "usage.update",
   BUDGET_BLOCKED: "budget.blocked",
   // Server-side conversations
+  PROJECTS_REQUEST: "projects.request",
+  PROJECTS_RESULT: "projects.result",
   CONVERSATIONS_REQUEST: "conversations.request",
   CONVERSATIONS_LIST: "conversations.list",
   CONVERSATION_OPEN: "conversation.open",
@@ -166,6 +168,39 @@ export interface ConversationSummary {
   id: string;
   title: string;
   updatedAt: number;
+}
+
+export interface ChatProject {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface ProjectState {
+  projects: ChatProject[];
+  assignments: Record<string, string>;
+  undo: string[];
+}
+
+export type ProjectAction =
+  | { kind: "list" | "organise" | "undo" }
+  | { kind: "save"; id?: string; name: string; description: string }
+  | { kind: "delete"; id: string }
+  | { kind: "assign"; conversationId: string; projectId: string | null };
+
+export interface ProjectsRequest {
+  type: typeof WS_EVENTS.PROJECTS_REQUEST;
+  workspaceId: string;
+  action: ProjectAction;
+}
+
+export interface ProjectsResult {
+  type: typeof WS_EVENTS.PROJECTS_RESULT;
+  workspaceId: string;
+  kind: ProjectAction["kind"];
+  state?: ProjectState;
+  summary?: string;
+  error?: string;
 }
 
 export interface ConversationMessageView {
@@ -483,6 +518,7 @@ export type ClientMessage =
   | ClientSessionUpdateMessage
   | ApprovalDecisionMessage
   | UsageRequestMessage
+  | ProjectsRequest
   | ConversationsRequestMessage
   | ConversationOpenMessage
   | ConversationDeleteMessage
@@ -521,6 +557,7 @@ export type ServerMessage =
   | ApprovalResolvedMessage
   | UsageUpdateMessage
   | BudgetBlockedMessage
+  | ProjectsResult
   | ConversationsListMessage
   | ConversationStateMessage
   | ConnectionsServerMessage
@@ -741,6 +778,25 @@ export function parseClientMessage(input: unknown): ClientMessageValidationResul
     case WS_EVENTS.USAGE_REQUEST:
       return valid({ type: WS_EVENTS.USAGE_REQUEST });
 
+    case WS_EVENTS.PROJECTS_REQUEST: {
+      const { workspaceId, action } = input;
+      if (!isNonEmptyString(workspaceId) || !isRecord(action)) return invalid("Invalid project request");
+      const id = (value: unknown): value is string => isNonEmptyString(value) && value.length <= 100;
+      const request = (action: ProjectAction) => valid({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId, action });
+      const { kind } = action;
+      if (kind === "list" || kind === "organise" || kind === "undo") return request({ kind });
+      if (kind === "delete" && id(action.id)) return request({ kind, id: action.id });
+      if (kind === "assign" && id(action.conversationId) && (action.projectId === null || id(action.projectId))) {
+        return request({ kind, conversationId: action.conversationId, projectId: action.projectId });
+      }
+      if (kind === "save" && (action.id === undefined || id(action.id)) &&
+          isNonEmptyString(action.name) && action.name.trim() && action.name.length <= 80 &&
+          typeof action.description === "string" && action.description.length <= 600) {
+        return request({ kind, id: action.id, name: action.name.trim(), description: action.description.trim() });
+      }
+      return invalid("Invalid project action");
+    }
+
     case WS_EVENTS.CONVERSATIONS_REQUEST:
       return valid({ type: WS_EVENTS.CONVERSATIONS_REQUEST });
 
@@ -927,6 +983,9 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
     [WS_EVENTS.APPROVAL_RESOLVED]: (v) => isNonEmptyString(v.id) && isEnum(v.status, ["approved", "declined", "expired"] as const),
     [WS_EVENTS.USAGE_UPDATE]: (v) => isRecord(v.usage) && isFiniteNumber(v.usage.todayUsd) && isFiniteNumber(v.usage.monthUsd),
     [WS_EVENTS.BUDGET_BLOCKED]: (v) => isEnum(v.scope, ["daily", "monthly", "routine_run", "routine_daily", "policy"] as const) && typeof v.message === "string",
+    [WS_EVENTS.PROJECTS_RESULT]: (v) => isNonEmptyString(v.workspaceId) && isNonEmptyString(v.kind) &&
+      (typeof v.error === "string" || (isRecord(v.state) && Array.isArray(v.state.projects) &&
+        isRecord(v.state.assignments) && Array.isArray(v.state.undo))),
     [WS_EVENTS.CONVERSATIONS_LIST]: (v) => Array.isArray(v.items),
     [WS_EVENTS.CONVERSATION_STATE]: (v) => isNonEmptyString(v.conversationId) && Array.isArray(v.messages)
   };

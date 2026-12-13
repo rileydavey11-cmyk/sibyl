@@ -75,6 +75,8 @@ import { userView } from "./identity/service.js";
 import { handleSignupHttp } from "./identity/signup-http.js";
 import type { SignupService } from "./identity/signup.js";
 import { OnboardingService, handleOnboardingHttp } from "./onboarding/index.js";
+import { ProjectError, updateProjects } from "./projects.js";
+import type { ProjectsRequest } from "@open-gpt-live/protocol";
 import { ConversationRecorder, historyFromMessages } from "./conversations.js";
 import { ApprovalBroker, approvalWorkspace, canDecideChatApproval, chatApprovalBroker } from "./brain/approvals.js";
 import { identitySecrets, isSecretsClientMessage, loadOrgKey, type SecretsSession } from "./secrets/index.js";
@@ -904,6 +906,7 @@ class GatewayConnection implements VoiceSessionPort {
   private readonly recentRequestIds = new Set<string>();
   private messageQueue = Promise.resolve();
   private readonly conversations: ConversationRecorder;
+  private projectRun?: AbortController;
   private readonly approvals: ApprovalBroker;
   private readonly secrets: SecretsSession | undefined;
   /** integrations.state pushes (only after the app asked once). */
@@ -1437,6 +1440,11 @@ class GatewayConnection implements VoiceSessionPort {
         return;
 
       // ── server-side conversations ──
+      case WS_EVENTS.PROJECTS_REQUEST:
+        // Classification can span several calls. Keep chat and voice responsive.
+        if (message.action.kind === "organise") void this.handleProjects(message);
+        else await this.handleProjects(message);
+        return;
       case WS_EVENTS.CONVERSATIONS_REQUEST:
         this.send({ type: WS_EVENTS.CONVERSATIONS_LIST, items: await this.conversations.list() });
         return;
@@ -1450,6 +1458,57 @@ class GatewayConnection implements VoiceSessionPort {
         }
         this.send({ type: WS_EVENTS.CONVERSATIONS_LIST, items: await this.conversations.list() });
         return;
+    }
+  }
+
+  private async handleProjects({ workspaceId, action }: ProjectsRequest): Promise<void> {
+    const { kind } = action;
+    const reply = { type: WS_EVENTS.PROJECTS_RESULT, workspaceId, kind } as const;
+    const userId = this.auth.principal.userId;
+    const viewAll = this.can(PERMISSIONS.CHAT_VIEW_ALL);
+    const current = () => !this.disposed && workspaceId === this.workspaceId &&
+      userId === this.auth.principal.userId && this.can(PERMISSIONS.CHAT_USE) &&
+      viewAll === this.can(PERMISSIONS.CHAT_VIEW_ALL);
+    if (!current() || (kind === "organise" && this.projectRun)) {
+      this.send({ ...reply, error: "Projects are busy or the workspace changed. Try again." });
+      return;
+    }
+    const run = kind === "organise" ? new AbortController() : undefined;
+    if (run) this.projectRun = run;
+    const selectedModel = this.session.settings.llmModel;
+    try {
+      const result = await updateProjects({
+        store: this.config.runtime.store,
+        ownerId: this.config.runtime.ownerId,
+        scope: { workspaceId, userId, viewAll },
+        list: () => this.conversations.list(),
+        current,
+        classify: async (system, input) => {
+          if (!run || !current()) throw new ProjectError("Workspace changed.");
+          const requestId = this.config.createId();
+          const budget = this.budgetFor("brain", selectedModel, requestId);
+          if (!budget) throw new ProjectError("AI access or budget blocked this run. No conversations moved.");
+          let text = "";
+          for await (const chunk of this.providers.llm.streamText(
+            [{ role: "system", content: system }, { role: "user", content: input }],
+            {
+              signal: AbortSignal.any([run.signal, AbortSignal.timeout(60000)]),
+              model: budget.model,
+              extraBody: { ...this.llmParamsFor(budget.model), max_tokens: 512 },
+              meta: this.usageMeta("brain", requestId)
+            }
+          )) text += chunk.delta;
+          this.noteRequestCost(requestId);
+          this.pushUsage();
+          return text;
+        }
+      }, action);
+      if (current()) this.send({ ...reply, ...result });
+    } catch (error) {
+      this.send({ ...reply, error: error instanceof ProjectError ? error.message :
+        kind === "organise" ? "Couldn’t organise chats. No conversations moved." : "Couldn’t load or save projects." });
+    } finally {
+      if (run) this.projectRun = undefined;
     }
   }
 
@@ -3598,6 +3657,7 @@ class GatewayConnection implements VoiceSessionPort {
     this.session.pendingSpeech = undefined;
     this.realtimeVoice?.close(reason);
     this.unsubscribeVoiceEngines?.();
+    this.projectRun?.abort();
     this.approvals.dispose();
     this.secrets?.dispose();
     this.integrations.dispose();
@@ -3901,6 +3961,7 @@ class GatewayConnection implements VoiceSessionPort {
       this.sendSessionIdentity();
       return;
     }
+    this.projectRun?.abort();
     this.workspaceId = workspaceId;
     this.sendSessionIdentity();
     // A new workspace starts in a fresh chat with its own history list.

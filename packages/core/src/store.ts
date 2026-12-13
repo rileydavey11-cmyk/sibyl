@@ -164,6 +164,8 @@ export interface Store extends WorkspaceStore, AgentStore {
       filter?: { workspaceId?: string }
     ): Promise<Array<Omit<ConversationRecord, "messages">>>;
     get(ownerId: string, id: string): Promise<ConversationRecord | undefined>;
+    /** Short extract of recent messages without loading the transcript or attachments. */
+    preview(ownerId: string, id: string): Promise<string>;
     upsert(record: ConversationRecord): Promise<void>;
     appendMessage(ownerId: string, conversationId: string, message: StoredMessage): Promise<void>;
     remove(ownerId: string, id: string): Promise<void>;
@@ -230,6 +232,8 @@ export interface Store extends WorkspaceStore, AgentStore {
   kv: {
     get<T = unknown>(ownerId: string, key: string): Promise<T | undefined>;
     set(ownerId: string, key: string, value: unknown): Promise<void>;
+    /** Compare JSON values atomically, with undefined for a missing key. */
+    compareAndSet(ownerId: string, key: string, expected: unknown, value: unknown): Promise<boolean>;
     delete(ownerId: string, key: string): Promise<void>;
     /** One key across every owner (small per-organization index entries, e.g. hosted wake-up times). */
     listByKey<T = unknown>(key: string): Promise<Array<{ ownerId: string; value: T }>>;
@@ -273,6 +277,11 @@ export function createMemoryStore(): Store {
       async get(ownerId, id) {
         const found = conversations.get(id);
         return found && found.ownerId === ownerId ? clone(found) : undefined;
+      },
+      async preview(ownerId, id) {
+        const chat = conversations.get(id);
+        if (!chat || chat.ownerId !== ownerId) return "";
+        return chat.messages.slice(-2).map((m) => m.content.slice(0, 100)).join(" ");
       },
       async upsert(record) {
         conversations.set(record.id, clone(record));
@@ -401,6 +410,12 @@ export function createMemoryStore(): Store {
       async get<T>(ownerId: string, key: string) {
         const value = kv.get(`${ownerId}\u0000${key}`);
         return value === undefined ? undefined : (clone(value) as T);
+      },
+      async compareAndSet(ownerId, key, expected, value) {
+        const k = ownedKey(ownerId, key);
+        if (JSON.stringify(kv.get(k)) !== JSON.stringify(expected)) return false;
+        kv.set(k, clone(value));
+        return true;
       },
       async set(ownerId, key, value) {
         kv.set(`${ownerId}\u0000${key}`, clone(value));

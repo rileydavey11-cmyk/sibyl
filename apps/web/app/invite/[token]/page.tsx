@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { InvitePreview, MfaChallengeView, SignInResponse } from "@open-gpt-live/protocol";
 import { writeWorkspaceId } from "../../../components/SignIn";
 import { GatewayError, gatewayRequest } from "../../../lib/gateway-http";
@@ -31,16 +31,16 @@ export default function InvitePage({ params }: { params: { token: string } }) {
   const [challenge, setChallenge] = useState<{ mfa: MfaChallengeView; workspaceId?: string } | null>(null);
   const providers = useSignupOptions();
   // Back from Google / Microsoft: ?joined=<workspace> (accepted and signed in) or ?signin_error=<code>.
-  const [returned, setReturned] = useState<{ joined: string | null; isNew: boolean } | null>(null);
+  const [returned, setReturned] = useState(false);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const joined = query.get("joined");
     const failure = query.get("signin_error");
     if (failure) setError(signupErrorMessage(failure, query.get("provider")));
     if (!joined) return;
-    setReturned({ joined, isNew: query.get("new") === "1" });
+    setReturned(true);
     writeWorkspaceId(joined);
-    void refreshAppSession().finally(() => window.location.replace(query.get("new") === "1" ? "/welcome" : "/"));
+    void refreshAppSession().finally(() => window.location.replace("/"));
   }, []);
 
   useEffect(() => {
@@ -59,13 +59,10 @@ export default function InvitePage({ params }: { params: { token: string } }) {
     };
   }, [token]);
 
-  const newAccount = useRef(false);
   const signedInUser = me?.authenticated && me.principal === "user" ? me.user : null;
 
   async function accept(body: Record<string, string>): Promise<void> {
     if (busy) return;
-    // A new account (name, email, password) starts with onboarding.
-    newAccount.current = Boolean(body.password);
     setBusy(true);
     setError(null);
     try {
@@ -91,7 +88,7 @@ export default function InvitePage({ params }: { params: { token: string } }) {
     const workspaceId = result.workspaceId ?? challenge?.workspaceId;
     if (workspaceId) writeWorkspaceId(workspaceId);
     await refreshAppSession();
-    window.location.replace(newAccount.current ? "/welcome" : "/");
+    window.location.replace("/");
   }
 
   function submit(event: FormEvent): void {
@@ -118,7 +115,7 @@ export default function InvitePage({ params }: { params: { token: string } }) {
     );
   }
 
-  if (returned?.joined) return <AuthCard title="Joining…" />;
+  if (returned) return <AuthCard title="Joining…" />;
 
   if (loadError) {
     return (

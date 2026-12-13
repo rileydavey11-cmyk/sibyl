@@ -8,6 +8,7 @@ import {
   WS_EVENTS,
   type ConversationStateMessage,
   type ConversationsListMessage,
+  type ProjectsResult,
   type ModelCatalog,
   type ServerMessage
 } from "@open-gpt-live/protocol";
@@ -325,4 +326,35 @@ test("owner token: upgrades without the right token get 401, /healthz stays open
   assert.equal(tokensMatch("abc", "abc"), true);
   assert.equal(tokensMatch("abc", undefined), false);
   assert.equal(tokensMatch("", undefined), false);
+});
+
+test("project actions use the configured model and stay outside the open chat", async () => {
+  const rec: Recorded = { llm: [] };
+  await withGateway(providers(() => "[1]", rec), async ({ port, runtime }) => {
+    const { client, close } = await connect(port);
+    try {
+      await client.waitFor((m) => m.type === WS_EVENTS.SESSION_CONFIG);
+      const chat = { id: "a", title: "ROS2", ownerId: runtime.ownerId, createdAt: 1, updatedAt: 1, messages: [] };
+      await runtime.store.conversations.upsert(chat);
+      async function request(action: unknown) {
+        const at = client.messages.length;
+        client.send({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId: "default", action });
+        return client.waitFor<ProjectsResult>((m) => m.type === WS_EVENTS.PROJECTS_RESULT, at);
+      }
+      const folder = await request({ kind: "save", name: "Robotics", description: "ROS2" });
+      const result = await request({ kind: "organise" });
+      assert.ok(folder.state?.projects[0]?.id);
+      assert.equal(result.state?.assignments.a, folder.state.projects[0].id);
+      assert.equal(rec.llm[0]?.model, "brain/deep");
+      const repeat = await request({ kind: "organise" });
+      assert.equal(repeat.summary, "All conversations are already filed.");
+      assert.equal(rec.llm.length, 1);
+      assert.deepEqual(await runtime.store.conversations.get(runtime.ownerId, "a"), chat);
+      assert.equal(client.messages.filter(isState).length, 0);
+      assert.deepEqual((await request({ kind: "undo" })).state?.assignments, {});
+      assert.ok((await request({ kind: "assign", conversationId: "missing", projectId: null })).error);
+    } finally {
+      close();
+    }
+  });
 });

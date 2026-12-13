@@ -5,7 +5,6 @@ import { Icon } from "./Icon";
 import { InboxBell } from "./Inbox";
 import { SibylLoader } from "./SibylLoader";
 import { useShell } from "./AppFrame";
-import { GettingStarted } from "../features/onboarding/GettingStarted";
 import { useGateway } from "../lib/gateway";
 import { useAppSession } from "../lib/app-session";
 import { visibleNavGroups, type VisibleGroup } from "../lib/nav";
@@ -32,7 +31,7 @@ export function useRailEntries(): RailEntry[] {
 /**
  * The one Sibyl rail, shared by every screen so the app always feels like one
  * product: the Sibyl emblem (new chat), the inbox bell, the groups, then
- * Getting started, Settings, the theme and the connection at the bottom.
+ * Settings, the theme and the connection at the bottom.
  */
 export function AppRail({ place }: { place: Place }) {
   const shell = useShell();
@@ -63,7 +62,6 @@ export function AppRail({ place }: { place: Place }) {
         </button>
       ) : null}
       <span className="railSpacer" />
-      <GettingStarted />
       {entries.filter((entry) => entry.slot === "bottom").map(link)}
       <button type="button" className="railBtn" aria-label="Switch theme" title="Switch theme" onClick={shell.toggleTheme}>
         <Icon name={shell.themeMode === "dark" ? "sun" : "moon"} />

@@ -25,7 +25,7 @@ import { NotificationToast } from "./Inbox";
 import { SignIn } from "./SignIn";
 import { VisualInspector } from "./VisualInspector";
 import { ChatScreen } from "../screens/chat/ChatScreen";
-import { useOnboardingGate } from "../features/onboarding/useOnboardingGate";
+import { useOwnerSetup } from "../lib/useOwnerSetup";
 import { useGateway } from "../lib/gateway";
 import { chatPath, isChatPath, legacyRedirect, placeOf } from "../lib/routes";
 import { sibylDarkTheme, sibylLightTheme } from "../lib/sibyl-theme";
@@ -122,8 +122,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [themeMode]);
 
-  // First run and unfinished onboarding: /setup or /welcome/<step> (features/onboarding).
-  useOnboardingGate(Boolean(place) && !gateway.signIn);
+  // Offer owner setup once on a fresh local installation.
+  useOwnerSetup(Boolean(place) && !gateway.signIn);
 
   const shell = useMemo<Shell>(
     () => ({

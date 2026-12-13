@@ -1,13 +1,14 @@
 "use client";
 
 import { presetPriceShort } from "../lib/pricing";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { ModelCatalog, SessionSettings } from "@open-gpt-live/protocol";
-import { groupByDay, type ConversationSummary } from "../lib/conversations";
+import type { ConversationSummary } from "../lib/conversations";
 import Link from "next/link";
 import { Icon } from "./Icon";
 import { useRailEntries } from "./AppRail";
-import { GettingStarted } from "../features/onboarding/GettingStarted";
+import { useAppSession } from "../lib/app-session";
+import { ProjectHistory } from "./ProjectHistory";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 interface SidebarProps {
@@ -36,13 +37,7 @@ export function Sidebar(props: SidebarProps) {
   const places = useRailEntries().filter((entry) => entry.place !== "chat");
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
-  const groups = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const filtered = needle
-      ? props.conversations.filter((item) => item.title.toLowerCase().includes(needle))
-      : props.conversations;
-    return groupByDay(filtered);
-  }, [props.conversations, query]);
+  const { currentWorkspaceId, user } = useAppSession();
 
   const presets = props.catalog?.presets ?? [];
   const isActivePreset = (preset: { settings: Partial<SessionSettings> }) =>
@@ -67,7 +62,6 @@ export function Sidebar(props: SidebarProps) {
             </li>
           ))}
         </ul>
-        <GettingStarted variant="row" />
       </nav>
       <div className="sidebarHead">
         <span className="sidebarTitle">Chat</span>
@@ -75,7 +69,7 @@ export function Sidebar(props: SidebarProps) {
           type="button"
           className="iconBtn"
           aria-label="Search conversations"
-          onClick={() => setSearching((value) => !value)}
+          onClick={() => { setQuery(""); setSearching((value) => !value); }}
         >
           <Icon name="search" />
         </button>
@@ -101,10 +95,10 @@ export function Sidebar(props: SidebarProps) {
       ) : null}
 
       {presets.length > 0 ? (
-        <section className="sidebarSection">
-          <h3>
+        <details className="sidebarSection presetList">
+          <summary>
             <Icon name="layers" size={14} /> Model presets
-          </h3>
+          </summary>
           <ul>
             {presets.map((preset) => (
               <li key={preset.id}>
@@ -126,44 +120,19 @@ export function Sidebar(props: SidebarProps) {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       ) : null}
 
-      <div className="sidebarHistory">
-        {groups.length === 0 ? (
-          <p className="sidebarEmpty">
-            {query ? "No conversations match." : "Your conversations will appear here."}
-          </p>
-        ) : (
-          groups.map((group) => (
-            <section className="sidebarSection" key={group.label}>
-              <h3>{group.label}</h3>
-              <ul>
-                {group.items.map((item) => (
-                  <li key={item.id} className="historyRow">
-                    <button
-                      type="button"
-                      className={`historyItem${item.id === props.activeConversationId ? " active" : ""}`}
-                      onClick={() => props.onOpenConversation(item.id)}
-                      title={item.title}
-                    >
-                      {item.title}
-                    </button>
-                    <button
-                      type="button"
-                      className="historyDelete"
-                      aria-label={`Delete “${item.title}”`}
-                      onClick={() => props.onDeleteConversation(item.id)}
-                    >
-                      <Icon name="close" size={13} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
-        )}
-      </div>
+      <ProjectHistory
+        key={JSON.stringify([currentWorkspaceId, user?.id])}
+        workspaceId={currentWorkspaceId}
+        open={props.open}
+        query={query}
+        conversations={props.conversations}
+        activeConversationId={props.activeConversationId}
+        onOpenConversation={props.onOpenConversation}
+        onDeleteConversation={props.onDeleteConversation}
+      />
     </aside>
   );
 }

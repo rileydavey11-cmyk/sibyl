@@ -457,8 +457,109 @@ code {
   padding: 16px 8px;
 }
 
-.historyRow {
-  position: relative;
+.historyRow,
+.projectBar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.presetList summary {
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 12px 8px;
+}
+
+.presetList summary svg {
+  vertical-align: middle;
+  margin-right: 5px;
+}
+
+.projectSection {
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  padding-top: 6px;
+}
+
+.sidebarSection .projectHeading {
+  color: var(--text-2);
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 8px;
+  min-height: 40px;
+}
+
+.projectBar .sidebarItem,
+.historyRow .historyItem {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 14px;
+}
+
+.projectBar .itemLabel {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.projectBar [aria-expanded=false] svg {
+  transform: rotate(-90deg);
+}
+
+.projectBar .iconBtn,
+.historyRow .iconBtn {
+  flex: none;
+}
+
+.chatMenuDots {
+  font-size: 11px;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.projectBar .iconBtn:disabled {
+  opacity: 0.4;
+}
+
+.sidebarSection .projectMembers {
+  border-left: 1px solid var(--border);
+  padding-left: 5px;
+  margin-left: 12px;
+}
+
+.projectStatus:not(:empty) {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.sidebarHistory :is(strong, p, [role=status]) {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .chatScreen .sidebar {
+    width: min(342px, 89vw);
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sidebar > * { flex-shrink: 0; }
+  .sidebar .sidebarHistory { flex: none; overflow: visible; margin-top: 6px; }
+  .sidebar :is(.iconBtn, .historyItem, .sidebarItem, .newChat, summary, .sidebarPlace, [role=dialog] button) {
+    min-height: 44px;
+  }
+  .sidebar .iconBtn { width: 44px; }
+  .sidebar :is(input, textarea, select) { font-size: 16px; }
+  .sidebar .historyItem { font-size: 15px; }
 }
 
 .historyItem {
@@ -480,31 +581,6 @@ code {
 .historyItem:hover,
 .historyItem.active {
   background: var(--subtle);
-  color: var(--text);
-}
-
-.historyDelete {
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  color: var(--text-3);
-  display: grid;
-  height: 24px;
-  opacity: 0;
-  place-items: center;
-  position: absolute;
-  right: 4px;
-  top: 4px;
-  width: 24px;
-}
-
-.historyRow:hover .historyDelete,
-.historyDelete:focus-visible {
-  opacity: 1;
-}
-
-.historyDelete:hover {
-  background: var(--hover);
   color: var(--text);
 }
 
@@ -669,42 +745,6 @@ code {
   color: var(--text-2);
   font-size: 15px;
   margin: 0;
-}
-
-/* Starters: a quiet row of chips under the composer (new chat only). */
-.starterRow {
-  align-content: flex-start;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-  list-style: none;
-  margin: 0 auto;
-  max-width: calc(var(--col) + 28px + var(--gutter) * 2);
-  padding: 2px var(--gutter) 24px;
-  width: 100%;
-}
-
-.starterRow button {
-  align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-ctl);
-  color: var(--text-2);
-  display: inline-flex;
-  font-size: 13.5px;
-  gap: 7px;
-  padding: 7px 12px;
-  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
-}
-
-.starterRow button:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.starterRow button:disabled {
-  opacity: 0.55;
 }
 
 /* ───────────────────────── Conversation ─────────────────────────
@@ -2369,9 +2409,6 @@ code {
     font-size: 14px;
   }
 
-  .starterRow {
-    padding-bottom: 16px;
-  }
 }
 
 @keyframes ring {
@@ -5477,11 +5514,10 @@ a.railBtn.active {
 .queueBtn:active:not(:disabled),
 .railBtn:active:not(:disabled),
 .roundBtn:active:not(:disabled),
-.starterRow button:active:not(:disabled),
 .segmented button:active:not(:disabled) {
   transform: scale(0.97);
 }
 @media (prefers-reduced-motion: reduce) {
   .darkBtn:active, .ghostBtn:active, .approvalBtn:active, .iconBtn:active, .queueBtn:active,
-  .railBtn:active, .roundBtn:active, .starterRow button:active, .segmented button:active { transform: none; }
+  .railBtn:active, .roundBtn:active, .segmented button:active { transform: none; }
 }

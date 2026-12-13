@@ -1,8 +1,5 @@
-import { WelcomeRedirect } from "../../features/onboarding";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Welcome · Sibyl" };
-
-/** /welcome: continue onboarding where the person left off. */
 export default function WelcomePage() {
-  return <WelcomeRedirect />;
+  redirect("/");
 }

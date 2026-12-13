@@ -56,7 +56,7 @@ export default function SignupPage() {
   const emailOn = options?.email ?? true;
   return (
     <AuthCard title="Create your Sibyl account" lead="Your team's voice assistant. Bring your own OpenRouter key, or use AI credits.">
-      <ProviderButtons options={options} next="/welcome" />
+      <ProviderButtons options={options} next="/" />
       {emailOn ? (
         <>
           {options?.google || options?.microsoft ? <Divider>or use your email</Divider> : null}

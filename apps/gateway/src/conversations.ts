@@ -16,7 +16,6 @@ import type { AttachmentRef, ConversationSummary } from "@open-gpt-live/protocol
 import { attachmentNote } from "./uploads/attachments.js";
 
 export const TITLE_MAX_LENGTH = 60;
-const LIST_LIMIT = 100;
 /** How long a voice turn waits for its accurate transcript before saving the caption. */
 const TRANSCRIPT_WAIT_MS = 5_000;
 
@@ -285,15 +284,12 @@ export class ConversationRecorder {
 
   private async listNow(): Promise<ConversationSummary[]> {
     const scope = this.options.scope?.();
-    if (!scope) {
-      const items = await this.options.store.conversations.list(this.options.ownerId, LIST_LIMIT);
-      return items.map(({ id, title, updatedAt }) => ({ id, title, updatedAt }));
-    }
-    // Over-fetch within the workspace, then keep the ones this person may see.
-    const items = await this.options.store.conversations.list(this.options.ownerId, LIST_LIMIT * 5, { workspaceId: scope.workspaceId });
+    // Include older project members too. Only titles and dates go to the sidebar.
+    const items = await this.options.store.conversations.list(
+      this.options.ownerId, Number.MAX_SAFE_INTEGER, { workspaceId: scope?.workspaceId }
+    );
     return items
       .filter((item) => conversationVisible(item, scope))
-      .slice(0, LIST_LIMIT)
       .map(({ id, title, updatedAt }) => ({ id, title, updatedAt }));
   }
 

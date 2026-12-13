@@ -390,6 +390,11 @@ export function createSqliteStore(options: SqliteStoreOptions): Store {
     ),
     convTouch: prepare("UPDATE conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?"),
     convRemove: prepare("DELETE FROM conversations WHERE id = ? AND owner_id = ?"),
+    msgPreview: prepare(
+      `SELECT substr(json_extract(m.data, '$.content'), 1, 100) AS snippet
+       FROM messages m JOIN conversations c ON c.id = m.conversation_id
+       WHERE c.id = ? AND c.owner_id = ? ORDER BY m.seq DESC LIMIT 2`
+    ),
     msgList: prepare("SELECT data FROM messages WHERE conversation_id = ? ORDER BY seq ASC"),
     msgInsert: prepare("INSERT INTO messages (conversation_id, data) VALUES (?, ?)"),
     msgClear: prepare("DELETE FROM messages WHERE conversation_id = ?"),
@@ -634,6 +639,9 @@ export function createSqliteStore(options: SqliteStoreOptions): Store {
         if (!row) return undefined;
         return { ...toSummary(row), messages: parseAll<StoredMessage>(sql.msgList.all(id) as Row[]) };
       },
+      async preview(ownerId, id) {
+        return sql.msgPreview.all(id, ownerId).reverse().map((row) => row.snippet).join(" ");
+      },
       async upsert(record) {
         transaction(() => {
           sql.convUpsert.run(record.id, record.ownerId, opt(record.workspaceId), opt(record.createdBy), record.title, record.createdAt, record.updatedAt);
@@ -792,6 +800,14 @@ export function createSqliteStore(options: SqliteStoreOptions): Store {
         const row = sql.kvGet.get(ownerId, key) as Row | undefined;
         if (!row || row.value === null) return undefined;
         return JSON.parse(String(row.value)) as T;
+      },
+      async compareAndSet(ownerId, key, expected, value) {
+        return transaction(() => {
+          const row = sql.kvGet.get(ownerId, key);
+          if (row?.value !== JSON.stringify(expected)) return false;
+          sql.kvSet.run(ownerId, key, json(value));
+          return true;
+        });
       },
       async set(ownerId, key, value) {
         sql.kvSet.run(ownerId, key, value === undefined ? null : json(value));
