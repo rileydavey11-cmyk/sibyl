@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { GatewayUsageMeter } from "../metering/meter.js";
 import { orgOfRoom, roomName, roomSpace } from "../realtime/rooms.js";
 import { CreditsService, creditsMargin } from "./credits.js";
-import { checkOpenRouterKey, resolveModelAccess } from "./model-access.js";
+import { checkOpenRouterKey, createFreeRequestReader, resolveModelAccess } from "./model-access.js";
 import { deploymentMode, newOrgId, splitTenantPath, tenantPath } from "./mode.js";
 import { SignupTickets } from "../identity/signup-tickets.js";
 import { TenantRegistry, type TenantHandle } from "./registry.js";
@@ -126,6 +126,40 @@ describe("model access", () => {
     const rejected = async () => ({ ok: false, status: 401, json: async () => ({}) });
     await expect(checkOpenRouterKey("sk-or-v1-abcdefghijklmnopqrstuvwxyz1234", { fetch: rejected })).rejects.toMatchObject({ code: "invalid_key" });
     await expect(checkOpenRouterKey("short", { fetch })).rejects.toMatchObject({ code: "invalid_key" });
+  });
+
+  test("free requests use the provider's counts, bypass cache after a turn and roll over at midnight UTC", async () => {
+    const midnight = Date.UTC(2026, 11, 14);
+    let now = midnight - 5000;
+    let calls = 0;
+    let daily: unknown = { limit: 50, used: 48, remaining: 2 };
+    const read = createFreeRequestReader("sk-or-v1-abcdefghijklmnopqrstuvwxyz1234", {
+      now: () => now,
+      fetch: async () => {
+        calls++;
+        return { ok: true, status: 200, json: async () => ({ data: {
+          label: "secret", limit_remaining: 700, free_model_daily_requests: daily
+        } }) };
+      }
+    });
+    expect(await read()).toEqual({ limit: 50, remaining: 2, resetsAt: midnight });
+    await read();
+    expect(calls).toBe(1);
+    daily = { limit: 50, used: 51 };
+    expect(await read(true)).toEqual({ limit: 50, remaining: 0, resetsAt: midnight });
+    now = midnight;
+    daily = { limit: 1000, remaining: 1000 };
+    expect(await read()).toEqual({ limit: 1000, remaining: 1000, resetsAt: midnight + 86_400_000 });
+    expect(calls).toBe(3);
+    for (daily of [undefined, { limit: 50, remaining: 80 }, { limit: 0, used: 0 }, { limit: 50, remaining: "3" }]) {
+      expect(await read(true)).toBeNull();
+    }
+    daily = { limit: 50, remaining: 12 };
+    expect((await read())?.remaining).toBe(12);
+    const offline = createFreeRequestReader("sk-or-v1-abcdefghijklmnopqrstuvwxyz1234", {
+      fetch: async () => { throw new Error("Offline"); }
+    });
+    expect(await offline()).toBeNull();
   });
 
   test("the runtime's key: own key first, then the server's (self-hosted) or the platform's (hosted, credits)", () => {

@@ -129,7 +129,16 @@ export interface ApprovalResolvedMessage {
   status: "approved" | "declined" | "expired";
 }
 
+/** OpenRouter free-model requests for the current UTC day. */
+export interface FreeRequests {
+  remaining: number;
+  limit: number;
+  resetsAt: number;
+}
+
 export interface UsageView {
+  /** null if OpenRouter could not report a quota, omitted while loading or outside Free. */
+  freeRequests?: FreeRequests | null;
   todayUsd: number;
   monthUsd: number;
   sessionUsd: number;

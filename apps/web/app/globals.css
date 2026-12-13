@@ -1383,6 +1383,35 @@ code {
   width: 100%;
 }
 
+.freeUsage {
+  --level: var(--positive);
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px 2px;
+}
+
+.freeUsageInfo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  justify-content: space-between;
+}
+
+.freeUsageInfo strong { color: var(--text); font-weight: 600; }
+.freeUsage[data-level="low"] { --level: var(--warning); }
+.freeUsage[data-level="empty"] { --level: var(--danger); }
+.freeUsage[data-level="empty"] strong { color: var(--danger); }
+.freeUsage button { background: none; border: 0; color: inherit; padding: 6px 0; }
+.freeUsageTrack {
+  background: var(--border);
+  border-radius: 4px;
+  height: 4px;
+  margin-top: 5px;
+  overflow: hidden;
+}
+.freeUsageTrack > div { background: var(--level); border-radius: inherit; height: 100%; }
+
 .composer {
   display: flex;
   flex-direction: column;

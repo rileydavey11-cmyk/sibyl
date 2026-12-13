@@ -360,6 +360,41 @@ test("project actions use the configured model and stay outside the open chat", 
   });
 });
 
+test("Free usage refreshes only in Free and an older response cannot overwrite a completed turn", async () => {
+  let calls = 0;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  const runtime = createTestRuntime({
+    readFreeRequests: async (afterRequest) => {
+      calls++;
+      if (!afterRequest) await wait;
+      return { limit: 50, remaining: afterRequest ? 42 : 43, resetsAt: 1800000000000 };
+    }
+  });
+  await withGateway(providers(() => "Reply", { llm: [] }), async ({ port }) => {
+    const { client, close } = await connect(port);
+    try {
+      client.send({ type: WS_EVENTS.USAGE_REQUEST });
+      await client.waitFor((m) => m.type === WS_EVENTS.USAGE_UPDATE);
+      assert.equal(calls, 0);
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { llmModel: "openrouter/free" } });
+      client.send({ type: WS_EVENTS.USAGE_REQUEST });
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: "free", text: "Hi" });
+      await client.waitFor((m) => m.type === WS_EVENTS.USAGE_UPDATE && m.usage.freeRequests?.remaining === 42);
+      release();
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { llmModel: "brain/deep" } });
+      const after = client.messages.length;
+      client.send({ type: WS_EVENTS.USAGE_REQUEST });
+      await client.waitFor((m) => m.type === WS_EVENTS.USAGE_UPDATE && !m.usage.freeRequests, after);
+      assert.equal(calls, 2);
+      assert.ok(!client.messages.some((m) => m.type === WS_EVENTS.USAGE_UPDATE && m.usage.freeRequests?.remaining === 43));
+    } finally {
+      release();
+      close();
+    }
+  }, { runtime, providerName: "openrouter" });
+});
+
 test("OpenRouter Free survives catalog refresh, budget downgrade and provider failure without paid fallback", async () => {
   const runtime = createTestRuntime();
   runtime.meter.check = () => ({ allowed: true, downgrade: true });

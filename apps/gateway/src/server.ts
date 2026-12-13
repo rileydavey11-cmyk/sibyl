@@ -31,7 +31,7 @@ import { deploymentMode } from "./tenancy/mode.js";
 import { TenantRegistry, tenantIdleMs, type TenantHandle } from "./tenancy/registry.js";
 import { paymentProviderFromEnv } from "./tenancy/credits.js";
 import { PresenceStore } from "./presence/store.js";
-import { keyFingerprint } from "./tenancy/model-access.js";
+import { createFreeRequestReader, keyFingerprint, OPENROUTER_API_BASE } from "./tenancy/model-access.js";
 import { OrganizationService } from "./tenancy/organizations.js";
 import { createHostedRouting } from "./tenancy/hosted.js";
 import { SignupService } from "./identity/signup.js";
@@ -137,6 +137,11 @@ async function main(): Promise<void> {
     const tenantConfig = runtime.modelEnv === process.env ? config : loadGatewayRuntimeConfig(runtime.modelEnv);
     const tenantKey = tenantConfig.llm.apiKey ?? "";
     const ownKey = runtime.modelAccess?.mode === "byok" && tenantKey !== serverKey;
+    // A hosted organization's users must never see the shared platform key's allowance.
+    if ((!hosted || ownKey) && tenantConfig.provider === "openrouter" && tenantKey &&
+        tenantConfig.llm.baseUrl.replace(/\/+$/, "") === OPENROUTER_API_BASE) {
+      runtime.readFreeRequests = createFreeRequestReader(tenantKey);
+    }
     let tenantModels = serverModels();
     if (ownKey && config.modelSelection === "auto") {
       const fingerprint = keyFingerprint(tenantKey);

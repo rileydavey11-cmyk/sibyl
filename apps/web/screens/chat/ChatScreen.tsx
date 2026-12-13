@@ -17,6 +17,7 @@ import {
 } from "@open-gpt-live/protocol";
 import { GenUiView, type GenUiAction } from "../../components/GenUiView";
 import { Composer } from "../../components/Composer";
+import { FreeUsageBar } from "../../components/FreeUsageBar";
 import { QueueStack, type QueuedMessage } from "../../components/QueueStack";
 import { Sidebar } from "../../components/Sidebar";
 import { ApprovalCard, type ApprovalCardStatus } from "../../components/ApprovalCard";
@@ -2709,6 +2710,9 @@ export function ChatScreen({ active }: { active: boolean }) {
                 onSendTogether={sendQueueTogether}
                 onClear={() => setQueue([])}
               />
+              {activePresetId === "free" ? (
+                <FreeUsageBar quota={usage?.freeRequests} connected={connected} refresh={gateway.requestUsage} />
+              ) : null}
               <Composer
                 agentSlot={
                   gateway.agents.agents.length > 0 ? (

@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import type { AuditActor, Store } from "@open-gpt-live/core";
-import type { ModelAccessMode, ModelAccessView, ModelKeyInfo } from "@open-gpt-live/protocol";
+import type { FreeRequests, ModelAccessMode, ModelAccessView, ModelKeyInfo } from "@open-gpt-live/protocol";
 import { loadOrgKey } from "../secrets/crypto.js";
 import { SecretVault } from "../secrets/vault.js";
 
@@ -39,8 +39,9 @@ export class ModelAccessError extends Error {
 
 type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
-/** Check a key with OpenRouter (GET /api/v1/key). Throws ModelAccessError when it is not usable. */
-export async function checkOpenRouterKey(key: string, options: { fetch?: FetchLike; baseUrl?: string; now?: () => number } = {}): Promise<ModelKeyInfo> {
+interface KeyOptions { fetch?: FetchLike; baseUrl?: string; now?: () => number }
+
+async function requestKeyData(key: string, options: KeyOptions): Promise<Record<string, unknown>> {
   const trimmed = key.trim();
   if (!/^[\x21-\x7e]{20,300}$/.test(trimmed)) throw new ModelAccessError(400, "invalid_key", "That doesn't look like an OpenRouter key (it starts with sk-or-).");
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
@@ -56,7 +57,39 @@ export async function checkOpenRouterKey(key: string, options: { fetch?: FetchLi
   if (response.status === 401 || response.status === 403) throw new ModelAccessError(400, "invalid_key", "OpenRouter didn't accept this key. Check that you copied all of it.");
   if (!response.ok) throw new ModelAccessError(502, "check_failed", `OpenRouter couldn't check the key (HTTP ${response.status}). Try again in a moment.`);
   const body = (await response.json().catch(() => ({}))) as { data?: Record<string, unknown> };
-  const data = body.data ?? {};
+  return body.data ?? {};
+}
+
+/** Keep quota reads separate from the stored key status and never send key metadata to chat. */
+export function createFreeRequestReader(key: string, options: Pick<KeyOptions, "fetch" | "now"> = {}) {
+  const now = options.now ?? Date.now;
+  let cached: { until: number; result: Promise<FreeRequests | null> } | undefined;
+  return (afterRequest = false): Promise<FreeRequests | null> => {
+    const start = now();
+    if (!afterRequest && cached && start < cached.until) return cached.result;
+    const resetsAt = (Math.floor(start / 86_400_000) + 1) * 86_400_000;
+    const result = requestKeyData(key, options).then((data) => {
+      const daily = data.free_model_daily_requests as Partial<Record<"remaining" | "limit" | "used", unknown>> | undefined;
+      const limit = daily?.limit;
+      if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit <= 0) return null;
+      const used = daily?.used;
+      const left = daily?.remaining ?? (typeof used === "number" && Number.isSafeInteger(used) && used >= 0 ? limit - used : undefined);
+      if (typeof left !== "number" || !Number.isSafeInteger(left) || left > limit) return null;
+      return { limit, remaining: Math.max(0, left), resetsAt };
+    }).catch(() => null);
+    // Share concurrent lookups across tabs. A finished request or new UTC day always bypasses the cache.
+    cached = { until: Math.min(start + 10_000, resetsAt), result };
+    void result.then((quota) => {
+      if (!quota && cached?.result === result) cached = undefined; // Let Retry reach OpenRouter immediately.
+    });
+    return result;
+  };
+}
+
+/** Check a key with OpenRouter (GET /api/v1/key). Throws ModelAccessError when it is not usable. */
+export async function checkOpenRouterKey(key: string, options: KeyOptions = {}): Promise<ModelKeyInfo> {
+  const trimmed = key.trim();
+  const data = await requestKeyData(trimmed, options);
   const number = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
   const limit = number(data.limit) ?? null;
   const usage = number(data.usage);

@@ -49,7 +49,7 @@ import { installMedia, type MediaService } from "./media/index.js";
 import { uploadServiceFor } from "./uploads/index.js";
 import type { GatewayUsageMeter } from "./metering/meter.js";
 import { CreditsService, creditsMargin, type PaymentProvider } from "./tenancy/credits.js";
-import { ModelAccessService, readOwnModelKey, resolveModelAccess } from "./tenancy/model-access.js";
+import { type createFreeRequestReader, ModelAccessService, readOwnModelKey, resolveModelAccess } from "./tenancy/model-access.js";
 import { installVoiceEngines, type VoiceEngineService } from "./voice-engine/index.js";
 
 export interface GatewayRuntime {
@@ -58,6 +58,7 @@ export interface GatewayRuntime {
   modelEnv?: NodeJS.ProcessEnv;
   /** Which OpenRouter key model calls use; saving or removing the organization's own key (see docs/hosting.md). */
   modelAccess?: ModelAccessService;
+  readFreeRequests?: ReturnType<typeof createFreeRequestReader>;
   /** Hosted: the organization's AI credits (charged per call when it has no own key). */
   credits?: CreditsService;
   store: Store;

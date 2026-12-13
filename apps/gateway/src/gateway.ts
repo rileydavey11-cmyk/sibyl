@@ -25,6 +25,7 @@ import {
   parseClientMessage,
   type AudioChunkMessage,
   type ClientMessage,
+  type FreeRequests,
   type LlmDoneMessage,
   type ModelCatalog,
   type ServerMessage,
@@ -904,6 +905,8 @@ class GatewayConnection implements VoiceSessionPort {
   private disposed = false;
   /** Last budget check was close to a cap (cheaper models in use). */
   private economyMode = false;
+  private freeRequests?: FreeRequests | null;
+  private quotaRevision = 0;
   /** Recent request ids of this session (their costs go out with usage updates). */
   private readonly recentRequestIds = new Set<string>();
   private messageQueue = Promise.resolve();
@@ -1455,6 +1458,7 @@ class GatewayConnection implements VoiceSessionPort {
       // ── metering ──
       case WS_EVENTS.USAGE_REQUEST:
         this.pushUsage();
+        void this.refreshFreeRequests();
         return;
 
       // ── server-side conversations ──
@@ -1526,7 +1530,10 @@ class GatewayConnection implements VoiceSessionPort {
       this.send({ ...reply, error: error instanceof ProjectError ? error.message :
         kind === "organise" ? "Couldn’t organise chats. No conversations moved." : "Couldn’t load or save projects." });
     } finally {
-      if (run) this.projectRun = undefined;
+      if (run) {
+        this.projectRun = undefined;
+        void this.refreshFreeRequests(true);
+      }
     }
   }
 
@@ -1596,17 +1603,25 @@ class GatewayConnection implements VoiceSessionPort {
   }
 
   private pushUsage(): void {
-    this.send({
-      type: WS_EVENTS.USAGE_UPDATE,
-      usage: buildUsageView({
-        meter: this.config.runtime.meter,
-        ownerId: this.config.runtime.ownerId,
-        sessionId: this.session.sessionId,
-        economyMode: this.economyMode,
-        requestIds: this.recentRequestIds,
-        workspaceId: this.workspaceId
-      })
+    const usage = buildUsageView({
+      meter: this.config.runtime.meter,
+      ownerId: this.config.runtime.ownerId,
+      sessionId: this.session.sessionId,
+      economyMode: this.economyMode,
+      requestIds: this.recentRequestIds,
+      workspaceId: this.workspaceId
     });
+    if (this.freeChat) usage.freeRequests = this.freeRequests;
+    this.send({ type: WS_EVENTS.USAGE_UPDATE, usage });
+  }
+
+  private async refreshFreeRequests(afterRequest = false): Promise<void> {
+    if (this.disposed || this.options.headless || !this.freeChat || !this.can(PERMISSIONS.CHAT_USE)) return;
+    const revision = ++this.quotaRevision;
+    const quota = await this.config.runtime.readFreeRequests?.(afterRequest);
+    if (this.disposed || revision !== this.quotaRevision || !this.freeChat) return;
+    this.freeRequests = quota ?? null;
+    this.pushUsage();
   }
 
   private get freeChat(): boolean {
@@ -3609,6 +3624,8 @@ class GatewayConnection implements VoiceSessionPort {
     }
     this.noteRequestCost(run.requestId);
     if (stage !== "interrupted") this.pushUsage();
+    // Failed and interrupted requests can still consume the daily allowance.
+    void this.refreshFreeRequests(true);
     const pending = this.session.pendingSpeech;
     if (pending && pending.requestId !== run.requestId && !this.disposed) {
       this.session.pendingSpeech = undefined;
