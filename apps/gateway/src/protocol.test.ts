@@ -1,10 +1,36 @@
 import assert from "node:assert/strict";
 import {
   WS_EVENTS,
+  createRequestId,
   parseClientMessage,
   parseServerMessage
 } from "@open-gpt-live/protocol";
-import { test } from "vitest";
+import { test, vi } from "vitest";
+
+test("request IDs use native UUIDs where available", () => {
+  const crypto = globalThis.crypto;
+  const native = vi.spyOn(crypto, "randomUUID");
+  try {
+    assert.match(createRequestId(), /^[0-9a-f-]{36}$/);
+    assert.equal(native.mock.calls.length, 1);
+  } finally {
+    native.mockRestore();
+  }
+});
+
+test("HTTP clients without randomUUID still generate distinct v4 request IDs", () => {
+  const crypto = globalThis.crypto;
+  vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  try {
+    const ids = Array.from({ length: 32 }, () => createRequestId());
+    assert.equal(new Set(ids).size, ids.length);
+    for (const id of ids) {
+      assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test("parseClientMessage accepts a complete audio chunk", () => {
   const result = parseClientMessage({
