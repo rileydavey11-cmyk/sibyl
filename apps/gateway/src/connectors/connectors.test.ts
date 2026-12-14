@@ -484,3 +484,86 @@ describe("helpers", () => {
     ]);
   });
 });
+
+describe("personal Mail and Calendar", () => {
+  it("combines only the caller's accounts, classifies on demand and can undo without writing to either vendor", async () => {
+    const { personal } = await import("../personal/service.js");
+    const env = await setup();
+    await configureApps(env);
+    await connect(env, owner, "google", "personal", ["gmail_read", "calendar_read"]);
+    await connect(env, owner, "microsoft", "personal", ["mail_read", "calendar_read"]);
+    gmailRoutes(env.google);
+    env.microsoft.route("GET", "/v1.0/me/mailFolders/inbox/messages", () => ({
+      json: {
+        value: [
+          { id: "m1", subject: "News", inferenceClassification: "other", receivedDateTime: "2026-12-14T06:00:00Z" }
+        ]
+      }
+    }));
+    env.google.route("GET", "/calendar/v3/calendars/primary/events", () => ({
+      json: {
+        items: [
+          {
+            id: "1",
+            summary: "G",
+            start: { dateTime: "2026-12-14T08:00:00Z" },
+            end: { dateTime: "2026-12-14T09:00:00Z" }
+          }
+        ]
+      }
+    }));
+    env.microsoft.route("GET", "/v1.0/me/calendarView", () => ({
+      json: {
+        value: [
+          {
+            id: "1",
+            subject: "M",
+            start: { dateTime: "2026-12-14T08:30:00.0000000", timeZone: "UTC" },
+            end: { dateTime: "2026-12-14T10:00:00.0000000", timeZone: "UTC" }
+          }
+        ]
+      }
+    }));
+    let calls = 0;
+    const ctx = {
+      store: env.store,
+      ownerId: "owner",
+      connectors: env.service,
+      principal: owner,
+      workspaceId: "default",
+      env: {},
+      current: () => true,
+      classify: async (_: string, input: string) => {
+        calls++;
+        expect(input).toContain("Q3 report");
+        return "1";
+      }
+    };
+    const inbox = await personal(ctx, { kind: "mail", box: "inbox" });
+    expect(inbox.mail).toHaveLength(3);
+    expect(inbox.mail?.find((m) => m.subject === "News")?.focused).toBe(false);
+    expect((await personal({ ...ctx, principal: other }, { kind: "mail", box: "inbox" })).accounts).toEqual([]);
+    const message = inbox.mail!.find((m) => m.subject === "Q3 report")!;
+    await personal(ctx, { kind: "folder", name: "Work", description: "Reports" });
+    expect(calls).toBe(0);
+    const file = { kind: "file", message, folder: "auto" } as const;
+    await expect(personal({ ...ctx, classify: async () => "0" }, file)).rejects.toThrow(/No clear match/);
+    const sorted = await personal(ctx, file);
+    expect(calls).toBe(1);
+    expect(sorted.state?.filed[0]?.message.account).toBe(message.account);
+    expect(sorted.state?.filed[0]?.message).not.toHaveProperty("body");
+    expect((await personal({ ...ctx, workspaceId: "sales" }, { kind: "mail", box: "inbox" })).state?.filed).toEqual(
+      []
+    );
+    expect((await personal(ctx, { ...file, folder: "inbox" })).state?.filed).toEqual([]);
+    expect(calls).toBe(1);
+    const agenda = await personal(ctx, {
+      kind: "agenda",
+      start: Date.parse("2026-12-14"),
+      end: Date.parse("2026-12-15")
+    });
+    expect(agenda.events?.map((e) => e.title)).toEqual(["G", "M"]);
+    for (const vendor of [env.google, env.microsoft])
+      expect(vendor.requests.filter((r) => r.method !== "GET" && !r.path.includes("token"))).toEqual([]);
+  });
+});

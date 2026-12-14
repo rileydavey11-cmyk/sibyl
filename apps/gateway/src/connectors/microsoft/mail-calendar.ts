@@ -25,6 +25,8 @@ interface Recipient {
   emailAddress?: { address?: string; name?: string };
 }
 interface GraphMessage {
+  inferenceClassification?: string;
+  importance?: string;
   id: string;
   conversationId?: string;
   subject?: string;
@@ -56,7 +58,7 @@ interface GraphEvent {
 const me = (ctx: ConnectorActionContext) => `${ctx.base("graph")}/v1.0/me`;
 const address = (r: Recipient | undefined) => (r?.emailAddress ? (r.emailAddress.name ? `${r.emailAddress.name} <${r.emailAddress.address}>` : r.emailAddress.address) : undefined);
 const recipients = (list: string[]) => list.map((addressText) => ({ emailAddress: { address: addressText } }));
-const MESSAGE_SELECT = "id,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,hasAttachments,webLink";
+const MESSAGE_SELECT = "id,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,hasAttachments,webLink,inferenceClassification,importance";
 
 function messageSummary(m: GraphMessage) {
   return {
@@ -67,6 +69,8 @@ function messageSummary(m: GraphMessage) {
     subject: m.subject,
     received: m.receivedDateTime,
     preview: m.bodyPreview,
+    inferenceClassification: m.inferenceClassification,
+    importance: m.importance,
     unread: m.isRead === false ? true : undefined,
     hasAttachments: m.hasAttachments || undefined,
     link: m.webLink
@@ -128,6 +132,7 @@ export const outlookActions: ConnectorAction[] = [
         query: str("Search text / KQL."),
         folder: { type: "string", description: "Folder to look in (default all).", enum: ["inbox", "sentitems", "drafts", "archive", "deleteditems"] },
         unreadOnly: bool("Only unread messages (ignored with a query)."),
+        pageOffset: str("Continue a folder listing using its nextPageToken."),
         maxResults: int("Max messages (default 10).", 1, 50)
       },
       []
@@ -136,13 +141,15 @@ export const outlookActions: ConnectorAction[] = [
       const folder = typeof input.folder === "string" ? input.folder : undefined;
       const query = optionalString(input, "query", 500);
       const base = folder ? `${me(ctx)}/mailFolders/${seg(folder)}/messages` : `${me(ctx)}/messages`;
-      const result = await ctx.http.get<{ value?: GraphMessage[] }>(base, {
+      const offset = typeof input.pageOffset === "string" && /^\d{1,9}$/.test(input.pageOffset) ? Number(input.pageOffset) : 0;
+      const result = await ctx.http.get<{ value?: GraphMessage[]; "@odata.nextLink"?: string }>(base, {
+        ...(offset ? { $skip: offset } : {}),
         $select: MESSAGE_SELECT,
         $top: optionalInt(input, "maxResults", 1, 50, 10),
         ...(query ? { $search: `"${query.replace(/"/g, "'")}"` } : { $orderby: "receivedDateTime desc", ...(input.unreadOnly === true ? { $filter: "isRead eq false" } : {}) })
       });
       const items = (result.value ?? []).map(messageSummary);
-      return { summary: `Found ${items.length} message${items.length === 1 ? "" : "s"}.`, data: { messages: items } };
+      return { summary: `Found ${items.length} message${items.length === 1 ? "" : "s"}.`, data: { messages: items, ...(result["@odata.nextLink"] && items.length ? { nextPageToken: String(offset + items.length) } : {}) } };
     }
   },
   {

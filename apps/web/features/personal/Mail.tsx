@@ -1,0 +1,487 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import type { MailItem, MailFolder, MailState, Mailbox, PersonalAction, PersonalData } from "@open-gpt-live/protocol";
+import { ScreenFrame } from "../../components/ScreenFrame";
+import { Button, ButtonLink, Dialog, Input, Textarea, Field, Select } from "../../components/ui";
+import { Icon } from "../../components/Icon";
+import { useAppSession } from "../../lib/app-session";
+import { usePersonal } from "./client";
+import { clock, day } from "./dates";
+import s from "./personal.module.css";
+
+const names = { inbox: "Inbox", sent: "Sent", drafts: "Drafts" };
+const messageKey = (m: MailItem) => m.account + ":" + m.id;
+const ref = ({ id, account, box }: MailItem) => ({ id, account, box });
+const date = (ms: number) =>
+  !ms
+    ? ""
+    : ms >= +day(new Date())
+      ? clock(ms)
+      : new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+export function MailPage() {
+  const session = useAppSession();
+  return <Mail key={JSON.stringify([session.currentWorkspaceId, session.user?.id])} />;
+}
+
+function Mail() {
+  const { request, connected } = usePersonal();
+  const [items, setItems] = useState<MailItem[]>([]);
+  const [state, setState] = useState<MailState>({ folders: [], filed: [] });
+  const [sources, setSources] = useState<PersonalData["accounts"]>();
+  const [cursors, setCursors] = useState<Record<string, string>>({});
+  const [view, setView] = useState("inbox");
+  const [other, setOther] = useState(false);
+  const [showFolders, toggle] = useState(false);
+  const [edit, setEdit] = useState<MailFolder>();
+  const [opened, open] = useState<MailItem>();
+  const [undo, setUndo] = useState<{ mail: MailItem; folder: string }>();
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refresh, reload] = useState(0);
+  const [filter, setFilter] = useState("");
+  const [read, setRead] = useState(new Set<string>());
+  const box: Mailbox = view === "sent" || view === "drafts" ? view : "inbox";
+  const folder = state.folders.find((f) => f.id === view);
+  const title = folder?.name || names[box];
+  const account = (m: MailItem) => sources?.find((c) => c.id === m.account)?.label;
+  const locked = !!busy || !connected;
+
+  useEffect(() => {
+    if (!connected) return;
+    let live = true;
+    setBusy("Loading mail…");
+    setError("");
+    void Promise.resolve()
+      .then(async () => {
+        if (!live) return;
+        const data = await request({ kind: "mail", box });
+        if (!live) return;
+        setItems(data.mail || []);
+        setSources(data.accounts);
+        setCursors(data.cursors || {});
+        if (data.state) setState(data.state);
+        setNotice(data.notice || "");
+      })
+      .catch((e) => {
+        if (live) setError(e.message);
+      })
+      .finally(() => {
+        if (live) setBusy("");
+      });
+    return () => {
+      live = false;
+    };
+  }, [connected, request, box, refresh]);
+
+  async function run(action: PersonalAction, label: string, done: (data: PersonalData) => void) {
+    if (locked) return;
+    setBusy(label);
+    setError("");
+    setNotice("");
+    setUndo(undefined);
+    try {
+      const data = await request(action);
+      if (data.state) setState(data.state);
+      setNotice(data.notice || "");
+      done(data);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+  function go(id: string) {
+    setView(id);
+    setFilter("");
+    toggle(false);
+    setError("");
+    setNotice("");
+    setUndo(undefined);
+  }
+  function file(m: MailItem, target: string, restoring = false) {
+    if (target === "auto" && !state.folders.length) {
+      setError("Create a folder before sorting your email.");
+      setEdit({ id: "", name: "", description: "" });
+      return;
+    }
+    const previous = state.filed.find((f) => messageKey(f.message) === messageKey(m))?.folder || "inbox";
+    void run({ kind: "file", message: ref(m), folder: target }, target === "auto" ? "Sorting…" : "Moving…", () => {
+      open(undefined);
+      if (!restoring) setUndo({ mail: m, folder: previous });
+      if (target === "inbox")
+        setItems((list) => (list.some((row) => messageKey(row) === messageKey(m)) ? list : [...list, m]));
+    });
+  }
+  const filed = new Set(state.filed.map((f) => messageKey(f.message)));
+  const inbox = items.filter((m) => m.box === box && (box !== "inbox" || !filed.has(messageKey(m))));
+  const shown = (
+    folder
+      ? state.filed.filter((f) => f.folder === folder.id).map((f) => f.message)
+      : inbox.filter((m) => box !== "inbox" || m.focused !== other)
+  )
+    .filter((m) =>
+      [m.sender, m.subject, m.preview, m.recipient].join(" ").toLowerCase().includes(filter.trim().toLowerCase())
+    )
+    .sort((a, b) => b.time - a.time);
+  const editor = (f?: MailFolder) => {
+    setError("");
+    setEdit(f || { id: "", name: "", description: "" });
+  };
+  const menu = (
+    <div className={s.folders}>
+      {Object.entries(names).map(([id, label]) => (
+        <button key={id} aria-current={id === view} disabled={locked} onClick={() => go(id)}>
+          <Icon name={id === "sent" ? "send" : id === "drafts" ? "notes" : "mail"} />
+          {label}
+        </button>
+      ))}
+      <div className={s.line}>
+        <small>Folders</small>
+        <Button iconOnly variant="ghost" aria-label="New folder" onClick={() => editor()} disabled={locked}>
+          <Icon name="plus" />
+        </Button>
+      </div>
+      {state.folders.map((f) => (
+        <div className={s.folderRow} key={f.id}>
+          <button disabled={locked} aria-current={view === f.id} onClick={() => go(f.id)}>
+            <Icon name="folder" />
+            {f.name}
+          </button>
+          <Button iconOnly variant="ghost" disabled={locked} aria-label={"Edit " + f.name} onClick={() => editor(f)}>
+            <Icon name="pencil" size={15} />
+          </Button>
+        </div>
+      ))}
+      {!state.folders.length && (
+        <button disabled={locked} onClick={() => editor()}>
+          <Icon name="folder" />
+          Create folder
+        </button>
+      )}
+      <Link className={s.link} href="/integrations">
+        Manage accounts
+      </Link>
+    </div>
+  );
+  return (
+    <ScreenFrame
+      title="Mail"
+      actions={
+        <>
+          <Button
+            iconOnly
+            aria-label="Refresh mail"
+            disabled={locked}
+            onClick={() => {
+              setUndo(undefined);
+              reload((n) => n + 1);
+            }}
+          >
+            <Icon name="history" />
+          </Button>
+          <ButtonLink href="/integrations">
+            <Icon name="plug" />
+            Accounts
+          </ButtonLink>
+        </>
+      }
+    >
+      <div className={s.mail}>
+        <aside className={s.desktop}>{menu}</aside>
+        <div className={s.column}>
+          <div className={s.line}>
+            <h2>{title}</h2>
+            <Button className={s.phone} onClick={() => toggle(true)}>
+              <Icon name="folder" />
+              Folders
+            </Button>
+          </div>
+          {!folder && box === "inbox" && (
+            <div className={s.tabs}>
+              {["Focused", "Other"].map((label, i) => (
+                <button key={label} aria-pressed={other === !!i} onClick={() => setOther(!!i)}>
+                  {label} <small>{inbox.filter((m) => m.focused !== !!i).length}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {!!sources?.length && (
+            <Input
+              type="search"
+              placeholder="Filter messages"
+              aria-label="Filter messages"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          )}
+          {busy || !connected ? (
+            <p className={s.hint} role="status">
+              {connected ? busy : "Waiting for connection…"}
+            </p>
+          ) : null}
+          {error && !edit && !opened && <p role="alert">{error}</p>}
+          {notice && (
+            <div className={s.line} role="status">
+              <small>{notice}</small>
+              {undo && (
+                <Button size="sm" disabled={locked} onClick={() => file(undo.mail, undo.folder, true)}>
+                  Undo
+                </Button>
+              )}
+            </div>
+          )}
+          {sources && !sources.length && !busy ? (
+            <div className={s.empty}>
+              <Icon name="mail" size={32} />
+              <h2>Bring your inboxes together</h2>
+              <p>
+                Connect a personal Google or Microsoft account with mail access. IMAP accounts can also be added on
+                the server.
+              </p>
+              <ButtonLink href="/integrations" variant="primary">
+                Connect account
+              </ButtonLink>
+            </div>
+          ) : (
+            <>
+              {!busy && !shown.length && !!sources?.length && (
+                <p className={s.quiet}>{filter ? "No matches" : "No messages here"}</p>
+              )}
+              {!folder && box === "inbox" && !!sources?.length && (
+                <small className={s.hint}>
+                  Swipe left to share the sender, subject and an excerpt with your AI for sorting in Zenith.
+                </small>
+              )}
+              <div>
+                {shown.map((m) => (
+                  <MailRow
+                    key={messageKey(m)}
+                    mail={m}
+                    label={account(m) || ""}
+                    disabled={locked}
+                    unread={m.unread && !read.has(messageKey(m))}
+                    onSort={!folder && box === "inbox" ? () => file(m, "auto") : undefined}
+                    onRead={() =>
+                      void run({ kind: "read", message: ref(m) }, "Opening…", (data) => {
+                        open(data.message);
+                        setRead((prev) => new Set(prev).add(messageKey(m)));
+                      })
+                    }
+                  />
+                ))}
+              </div>
+              {!folder && Object.keys(cursors).length > 0 && (
+                <Button
+                  disabled={locked}
+                  onClick={() =>
+                    void run({ kind: "mail", box, cursors }, "Loading…", (data) => {
+                      setItems((prev) => [
+                        ...new Map([...prev, ...(data.mail || [])].map((m) => [messageKey(m), m])).values()
+                      ]);
+                      setCursors(data.cursors || {});
+                    })
+                  }
+                >
+                  Load older mail
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {showFolders && !edit && (
+        <Dialog
+          title="Mail folders"
+          onClose={() => toggle(false)}
+          actions={<Button onClick={() => toggle(false)}>Close</Button>}
+        >
+          {menu}
+        </Dialog>
+      )}
+      {edit && (
+        <Dialog
+          title={edit.id ? "Edit folder" : "New folder"}
+          onClose={() => {
+            setEdit(undefined);
+            setError("");
+          }}
+          onSubmit={(e) => {
+            const form = new FormData(e.currentTarget);
+            const name = String(form.get("name")).trim();
+            if (!name) return setError("Enter a folder name.");
+            void run(
+              {
+                kind: "folder",
+                name,
+                description: String(form.get("description")),
+                ...(edit.id ? { id: edit.id } : {})
+              },
+              "Saving…",
+              () => {
+                setEdit(undefined);
+                toggle(false);
+              }
+            );
+          }}
+          actions={
+            <>
+              {edit.id && (
+                <Button
+                  variant="danger"
+                  disabled={locked}
+                  onClick={() => {
+                    if (confirm("Remove this folder and return its mail to Inbox?"))
+                      void run({ kind: "removeFolder", id: edit.id }, "Removing…", () => {
+                        setEdit(undefined);
+                        go("inbox");
+                      });
+                  }}
+                >
+                  Delete
+                </Button>
+              )}
+              <Button type="submit" variant="primary" disabled={locked}>
+                Save folder
+              </Button>
+            </>
+          }
+        >
+          <Field label="Name">
+            <Input name="name" defaultValue={edit.name} required maxLength={60} />
+          </Field>
+          <Field label="What belongs here?">
+            <Textarea
+              name="description"
+              rows={3}
+              maxLength={300}
+              defaultValue={edit.description}
+              placeholder="Receipts, invoices and order confirmations"
+            />
+          </Field>
+          {error && <small role="alert">{error}</small>}
+        </Dialog>
+      )}
+      {opened && (
+        <Dialog
+          title={opened.subject}
+          wide
+          onClose={() => open(undefined)}
+          actions={<Button onClick={() => open(undefined)}>Close</Button>}
+        >
+          <div className={s.message}>
+            <strong>{opened.sender}</strong>
+            <small>To {opened.recipient}</small>
+            <small>
+              {account(opened)} · {new Date(opened.time).toLocaleString()}
+            </small>
+            {opened.box === "inbox" && (
+              <Select
+                aria-label="Move email"
+                disabled={locked}
+                value=""
+                onChange={(e) => file(opened, e.target.value)}
+              >
+                <option value="" disabled>
+                  Move to…
+                </option>
+                {folder ? <option value="inbox">Inbox</option> : <option value="auto">Sort with AI</option>}
+                {state.folders
+                  .filter((f) => f.id !== folder?.id)
+                  .map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+              </Select>
+            )}
+            {error && <small role="alert">{error}</small>}
+            <p>{opened.body || opened.preview || "No text in this message."}</p>
+          </div>
+        </Dialog>
+      )}
+    </ScreenFrame>
+  );
+}
+
+function MailRow({
+  mail: m,
+  label,
+  disabled,
+  unread,
+  onSort,
+  onRead
+}: {
+  mail: MailItem;
+  label: string;
+  disabled: boolean;
+  unread: boolean;
+  onSort: (() => void) | undefined;
+  onRead: () => void;
+}) {
+  const origin = useRef<{ x: number; y: number }>();
+  const moved = useRef(0);
+  const [offset, shift] = useState(0);
+  const person = m.box === "inbox" ? m.sender : m.recipient;
+  return (
+    <div className={s.swipe}>
+      {offset < 0 && <span>Sort</span>}
+      <div
+        className={s.row}
+        style={{ transform: "translateX(" + offset + "px)" }}
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          moved.current = 0;
+          origin.current = t && onSort && !disabled ? { x: t.clientX, y: t.clientY } : undefined;
+        }}
+        onTouchMove={(e) => {
+          const t = e.touches[0],
+            start = origin.current;
+          if (!t || !start) return;
+          const dx = t.clientX - start.x;
+          if (Math.abs(t.clientY - start.y) > Math.abs(dx)) {
+            origin.current = undefined;
+            shift(0);
+            return;
+          }
+          moved.current = dx;
+          shift(Math.max(-96, Math.min(0, dx)));
+        }}
+        onTouchCancel={() => {
+          origin.current = undefined;
+          shift(0);
+        }}
+        onTouchEnd={() => {
+          if (origin.current && moved.current < -65 && !disabled) onSort?.();
+          origin.current = undefined;
+          shift(0);
+        }}
+      >
+        <button
+          disabled={disabled}
+          className={s.rowMain}
+          onClick={(e) => {
+            if (e.detail === 0 || Math.abs(moved.current) < 10) onRead();
+          }}
+        >
+          <div className={s.line}>
+            <strong data-unread={unread}>
+              {person.split("<")[0]?.replaceAll('"', "").trim() || person || "(Unknown)"}
+            </strong>
+            <small>{date(m.time)}</small>
+          </div>
+          <span>{m.subject}</span>
+          <small>{m.preview}</small>
+          <small className={s.accent}>{label}</small>
+        </button>
+        {onSort && (
+          <Button disabled={disabled} variant="ghost" iconOnly aria-label={"Sort " + m.subject} onClick={onSort}>
+            <Icon name="sparkle" />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

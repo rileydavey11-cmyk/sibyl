@@ -18,7 +18,13 @@ export function settingsNav(can: (permission: string) => boolean, adminItems: Sc
   });
   // Section ids repeat across the two (usage): admin ids get a prefix.
   const admin = adminItems.map((item) => ({ ...item, id: adminNavId(item.id), group: ADMIN_NAV_GROUP }));
-  return [...settings, ...admin];
+  const tools = [
+    { label: "Integrations", href: paths.integrations, allowed: can("integrations.use") || can("mcp.manage") },
+    { label: "Knowledge", href: paths.knowledge, allowed: can("knowledge.view") },
+    { label: "Skills", href: paths.skills, allowed: can("skills.use") },
+    { label: "Plugins", href: paths.plugins, allowed: can("skills.use") }
+  ].filter(item => item.allowed).map(({ label, href }) => ({ id: href, label, href, group: "Connections and tools" }));
+  return [...settings, ...tools, ...admin];
 }
 
 /** The nav id of an admin section (to mark it open). */

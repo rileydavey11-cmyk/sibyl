@@ -39,8 +39,10 @@ export interface NavGroup {
 }
 
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { place: "chat", name: "Chat", icon: "chat", slot: "top", href: paths.newChat },
-  { place: "agents", name: "Agents", icon: "sparkle", slot: "top", href: paths.agents, anyOf: ["agents.use", "agents.create"] },
+  { place: "chat", name: "Ask Me", icon: "chat", slot: "top", href: paths.newChat },
+  { place: "mail", name: "Mail", icon: "mail", slot: "top", href: paths.mail, anyOf: ["integrations.use"] },
+  { place: "calendar", name: "Calendar", icon: "calendar", slot: "top", href: paths.calendar, anyOf: ["chat.use"] },
+  { place: "daily", name: "Daily", icon: "sun", slot: "top", href: paths.daily, anyOf: ["chat.use"] },
   {
     place: "meetings",
     name: "Meetings",
@@ -53,41 +55,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { id: "recordings", label: "Recordings", href: paths.recordings, anyOf: ["calls.record"], feature: "recordings" }
     ]
   },
-  {
-    place: "spaces",
-    name: "Spaces",
-    label: "Spaces: slides and media",
-    icon: "spaces",
-    slot: "top",
-    tabs: [
-      { id: "slides", label: "Slides", href: paths.slides, anyOf: ["slides.use", "slides.manage"] },
-      { id: "media", label: "Media", href: paths.media, anyOf: ["chat.use"] }
-    ]
-  },
-  {
-    place: "library",
-    name: "Library",
-    label: "Library: knowledge, skills, plugins and integrations",
-    icon: "library",
-    slot: "top",
-    tabs: [
-      { id: "knowledge", label: "Knowledge", href: paths.knowledge, anyOf: ["knowledge.view"] },
-      { id: "skills", label: "Skills", href: paths.skills, anyOf: ["skills.use"] },
-      { id: "plugins", label: "Plugins", href: paths.plugins, anyOf: ["skills.use"] },
-      { id: "integrations", label: "Integrations", href: paths.integrations, anyOf: ["integrations.use", "mcp.manage"] }
-    ]
-  },
-  {
-    place: "automations",
-    name: "Automations",
-    label: "Automations: routines and monitors",
-    icon: "routines",
-    slot: "top",
-    tabs: [
-      { id: "routines", label: "Routines", href: paths.routines, anyOf: ["routines.use", "routines.manage"] },
-      { id: "monitors", label: "Monitors", href: paths.monitors, anyOf: ["monitors.use", "monitors.manage"] }
-    ]
-  },
+  { place: "agents", name: "Agents", icon: "sparkle", slot: "top", href: paths.agents, anyOf: ["agents.use", "agents.create"] },
+  { place: "library", name: "Library", icon: "library", slot: "top", href: paths.library, anyOf: ["chat.use", "slides.use", "slides.manage"] },
   { place: "settings", name: "Settings", icon: "sliders", slot: "bottom", href: paths.settings() }
 ];
 

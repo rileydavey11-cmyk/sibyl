@@ -17,9 +17,10 @@ import {
   type ServerMessage
 } from "@open-gpt-live/protocol";
 import { isValidTimeZone } from "./cron.js";
-import { canChangeRoutine, canDecideRoutineApproval, canSeeRoutine, routineWorkspace, type RoutineCaller } from "./access.js";
+import { creatorId } from "../agents/access.js";
+import { canCreateRoutine, canChangeRoutine, canDecideRoutineApproval, canSeeRoutine, routineWorkspace, type RoutineCaller } from "./access.js";
 import { approvalWorkspace, canDecideChatApproval } from "../brain/approvals.js";
-import { RoutineInputError, applyRoutinePatch, toRoutineView } from "./records.js";
+import { createRoutineRecord, DEFAULT_ROUTINE_RUN_USD, RoutineInputError, applyRoutinePatch, toRoutineView } from "./records.js";
 import { RoutineApprovalGate, approvalView, createRoutineRunner } from "./runner.js";
 import { RoutineScheduler, type ScheduledJobType, type SchedulerOptions } from "./scheduler.js";
 import { ROUTINE_TOOL_NAMES, createRoutineTools } from "./tools.js";
@@ -353,6 +354,18 @@ export class RoutineService {
     const routine = await this.visible(caller, routineId);
     if (typeof routine === "string") return routine;
     return canChangeRoutine(caller, routine) ? routine : "Only its creator or someone who may manage routines can change it.";
+  }
+
+  async createDaily(caller: RoutineCaller, input: { name: string; instruction: string; cron: string; timezone: string }) {
+    if (!this.routinesEnabled) throw new RoutineInputError("Scheduled tasks are disabled on this server.");
+    if (!canCreateRoutine(caller)) throw new RoutineInputError("You cannot schedule tasks here.");
+    const { name, instruction, cron, timezone } = input;
+    const record = createRoutineRecord({
+      name, instruction, cron, timezone,
+      ...(this.options.meter.limits().perRoutineRunUsd === undefined ? { maxRunUsd: DEFAULT_ROUTINE_RUN_USD } : {})
+    }, { id: this.createId(), ownerId: this.options.ownerId, now: this.now(), workspaceId: caller.workspaceId, createdBy: creatorId(caller.principal) });
+    await this.options.store.routines.upsert(record);
+    this.changed();
   }
 
   async update(caller: RoutineCaller, routineId: string, patch: RoutinePatch): Promise<RoutineRecord | string> {

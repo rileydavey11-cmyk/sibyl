@@ -114,7 +114,7 @@ export function MeetingPage({ meetingId }: { meetingId: string }) {
           return next;
         });
         if (message.status === "created") {
-          setNotice("Task created. It's under Automations → Routines.");
+          setNotice("Task created. It's under Daily → Scheduled tasks.");
           void load();
         } else if (message.status === "failed") setError(message.message ?? "Couldn't create the task.");
       }),

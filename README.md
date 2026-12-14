@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://opensibyl.world">Website</a> ·
   <a href="docs/getting-started.md">Get started</a> ·
+  <a href="docs/personal-workspace.md">Mail, Calendar and Daily</a> ·
   <a href="docs/agents.md">Agents</a> ·
   <a href="docs/voice.md">Voice</a> ·
   <a href="docs/integrations.md">Integrations</a> ·

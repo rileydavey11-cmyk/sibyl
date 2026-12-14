@@ -35,7 +35,7 @@ const PRESET_INITIAL: Record<string, string> = {
 };
 
 export function Sidebar(props: SidebarProps) {
-  const places = useRailEntries().filter((entry) => entry.place !== "chat");
+  const places = useRailEntries();
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const { currentWorkspaceId, user } = useAppSession();
@@ -65,7 +65,7 @@ export function Sidebar(props: SidebarProps) {
         </ul>
       </nav>
       <div className="sidebarHead">
-        <span className="sidebarTitle">Chat</span>
+        <span className="sidebarTitle">Conversations</span>
         <button
           type="button"
           className="iconBtn"

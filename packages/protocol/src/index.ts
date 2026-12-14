@@ -1,3 +1,5 @@
+import { personalAction, type PersonalRequest, type PersonalResult } from "./personal";
+export * from "./personal";
 export const WS_EVENTS = {
   SESSION_START: "session.start",
   USER_TEXT: "user.text",
@@ -32,6 +34,8 @@ export const WS_EVENTS = {
   USAGE_UPDATE: "usage.update",
   BUDGET_BLOCKED: "budget.blocked",
   // Server-side conversations
+  PERSONAL_REQUEST: "personal.request",
+  PERSONAL_RESULT: "personal.result",
   PROJECTS_REQUEST: "projects.request",
   PROJECTS_RESULT: "projects.result",
   CONVERSATIONS_REQUEST: "conversations.request",
@@ -540,6 +544,7 @@ export type ClientMessage =
   | ClientSessionUpdateMessage
   | ApprovalDecisionMessage
   | UsageRequestMessage
+  | PersonalRequest
   | ProjectsRequest
   | ConversationsRequestMessage
   | ConversationOpenMessage
@@ -579,6 +584,7 @@ export type ServerMessage =
   | ApprovalResolvedMessage
   | UsageUpdateMessage
   | BudgetBlockedMessage
+  | PersonalResult
   | ProjectsResult
   | ConversationsListMessage
   | ConversationStateMessage
@@ -800,6 +806,12 @@ export function parseClientMessage(input: unknown): ClientMessageValidationResul
     case WS_EVENTS.USAGE_REQUEST:
       return valid({ type: WS_EVENTS.USAGE_REQUEST });
 
+    case WS_EVENTS.PERSONAL_REQUEST: {
+      const { workspaceId, requestId, action } = input;
+      if (!isNonEmptyString(workspaceId) || !isNonEmptyString(requestId) || requestId.length > 100 || !personalAction(action)) return invalid("Invalid workspace action");
+      return valid({ type: WS_EVENTS.PERSONAL_REQUEST, workspaceId, requestId, action });
+    }
+
     case WS_EVENTS.PROJECTS_REQUEST: {
       const { workspaceId, action } = input;
       if (!isNonEmptyString(workspaceId) || !isRecord(action)) return invalid("Invalid project request");
@@ -1005,6 +1017,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
     [WS_EVENTS.APPROVAL_RESOLVED]: (v) => isNonEmptyString(v.id) && isEnum(v.status, ["approved", "declined", "expired"] as const),
     [WS_EVENTS.USAGE_UPDATE]: (v) => isRecord(v.usage) && isFiniteNumber(v.usage.todayUsd) && isFiniteNumber(v.usage.monthUsd),
     [WS_EVENTS.BUDGET_BLOCKED]: (v) => isEnum(v.scope, ["daily", "monthly", "routine_run", "routine_daily", "policy"] as const) && typeof v.message === "string",
+    [WS_EVENTS.PERSONAL_RESULT]: (v) => isNonEmptyString(v.workspaceId) && isNonEmptyString(v.requestId) && (typeof v.error === "string" || isRecord(v.data)),
     [WS_EVENTS.PROJECTS_RESULT]: (v) => isNonEmptyString(v.workspaceId) && isNonEmptyString(v.kind) &&
       (typeof v.error === "string" || (isRecord(v.state) && Array.isArray(v.state.projects) &&
         isRecord(v.state.assignments) && Array.isArray(v.state.undo))),

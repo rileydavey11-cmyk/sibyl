@@ -4681,6 +4681,8 @@ button.attachmentChip.sent:hover {
 }
 
 .rail {
+  overflow-y: auto;
+  scrollbar-width: none;
   background: var(--bg);
 }
 

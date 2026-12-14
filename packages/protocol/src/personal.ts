@@ -1,0 +1,125 @@
+export interface AgendaEvent {
+  id: string;
+  title: string;
+  start: number;
+  end: number;
+  note: string;
+  source?: string;
+  link?: string;
+  allDay?: boolean;
+}
+
+export type Mailbox = "inbox" | "sent" | "drafts";
+export interface MailRef {
+  account: string;
+  id: string;
+  box: Mailbox;
+}
+export interface MailItem extends MailRef {
+  sender: string;
+  subject: string;
+  preview: string;
+  time: number;
+  focused: boolean;
+  unread: boolean;
+  recipient: string;
+  body?: string;
+}
+export interface MailFolder {
+  id: string;
+  name: string;
+  description: string;
+}
+export interface FiledMail {
+  folder: string;
+  message: MailItem;
+}
+export interface MailState {
+  folders: MailFolder[];
+  filed: FiledMail[];
+}
+export type PersonalAction =
+  | { kind: "agenda"; start: number; end: number }
+  | { kind: "event"; id?: string; title: string; note: string; start: number; end: number }
+  | { kind: "removeEvent"; id: string }
+  | { kind: "schedule"; name: string; instruction: string; cron: string; timezone: string }
+  | { kind: "mail"; box: Mailbox; cursors?: Record<string, string> }
+  | { kind: "read"; message: MailRef }
+  | { kind: "folder"; name: string; description: string; id?: string }
+  | { kind: "removeFolder"; id: string }
+  | { kind: "file"; message: MailRef; folder: string };
+export interface PersonalData {
+  events?: AgendaEvent[];
+  accounts?: { id: string; label: string }[];
+  mail?: MailItem[];
+  cursors?: Record<string, string>;
+  message?: MailItem;
+  state?: MailState;
+  notice?: string;
+}
+export interface PersonalRequest {
+  type: "personal.request";
+  workspaceId: string;
+  requestId: string;
+  action: PersonalAction;
+}
+export interface PersonalResult {
+  type: "personal.result";
+  workspaceId: string;
+  requestId: string;
+  data?: PersonalData;
+  error?: string;
+}
+
+const text = (s: unknown, max = 512) => typeof s === "string" && !!s.trim() && s.length <= max;
+const box = (s: unknown) => s === "inbox" || s === "sent" || s === "drafts";
+const ref = (m: MailRef | undefined) => m && text(m.account) && text(m.id) && box(m.box);
+const dates = (a: { start: number; end: number }) =>
+  Number.isSafeInteger(a.start) &&
+  Number.isSafeInteger(a.end) &&
+  a.start > 0 &&
+  a.end < 8640000000000000 &&
+  a.start < a.end;
+export function personalAction(value: unknown): value is PersonalAction {
+  if (!value || typeof value !== "object") return false;
+  const a = value as PersonalAction;
+  switch (a.kind) {
+    case "agenda":
+      return dates(a) && a.end - a.start <= 50 * 86400000;
+    case "event":
+      return (
+        dates(a) &&
+        (a.id === undefined || text(a.id)) &&
+        text(a.title, 160) &&
+        typeof a.note === "string" &&
+        a.note.length <= 4000
+      );
+    case "removeEvent":
+    case "removeFolder":
+      return text(a.id);
+    case "schedule":
+      return text(a.name, 120) && text(a.instruction, 4000) && text(a.cron, 120) && text(a.timezone, 64);
+    case "mail":
+      return (
+        box(a.box) &&
+        (a.cursors === undefined ||
+          (!!a.cursors &&
+            typeof a.cursors === "object" &&
+            !Array.isArray(a.cursors) &&
+            Object.values(a.cursors).every((s) => text(s, 2048))))
+      );
+    case "read":
+      return !!ref(a.message);
+    case "folder":
+      return (
+        (a.id === undefined || text(a.id)) &&
+        text(a.name, 60) &&
+        typeof a.description === "string" &&
+        a.description.length <= 300
+      );
+    case "file":
+      return !!ref(a.message) && a.message.box === "inbox" && text(a.folder);
+    default:
+      return false;
+  }
+}

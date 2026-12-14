@@ -80,7 +80,9 @@ import { OnboardingService, handleOnboardingHttp } from "./onboarding/index.js";
 import { DROID_ROUTE } from "./droid.js";
 import { chatCatalog, FREE_ROUTER_MODEL } from "./models.js";
 import { ProjectError, updateProjects } from "./projects.js";
-import type { ProjectsRequest } from "@open-gpt-live/protocol";
+import { personal, PersonalError } from "./personal/service.js";
+import { RoutineInputError } from "./routines/records.js";
+import type { PersonalRequest, ProjectsRequest } from "@open-gpt-live/protocol";
 import { ConversationRecorder, historyFromMessages } from "./conversations.js";
 import { ApprovalBroker, approvalWorkspace, canDecideChatApproval, chatApprovalBroker } from "./brain/approvals.js";
 import { identitySecrets, isSecretsClientMessage, loadOrgKey, type SecretsSession } from "./secrets/index.js";
@@ -1469,6 +1471,9 @@ class GatewayConnection implements VoiceSessionPort {
         return;
 
       // ── server-side conversations ──
+      case WS_EVENTS.PERSONAL_REQUEST:
+        void this.handlePersonal(message);
+        return;
       case WS_EVENTS.PROJECTS_REQUEST:
         // Classification can span several calls. Keep chat and voice responsive.
         if (message.action.kind === "organise") void this.handleProjects(message);
@@ -1487,6 +1492,56 @@ class GatewayConnection implements VoiceSessionPort {
         }
         this.send({ type: WS_EVENTS.CONVERSATIONS_LIST, items: await this.conversations.list() });
         return;
+    }
+  }
+
+  private async classifyText(system: string, input: string, selectedModel: string | undefined, run: AbortController, current: () => boolean) {
+    if (run.signal.aborted || !current()) throw new ProjectError("Workspace or provider changed.");
+    const requestId = this.config.createId();
+    const budget = this.budgetFor("brain", selectedModel, requestId);
+    if (!budget) throw new ProjectError("AI access or budget blocked this run. Nothing was moved.");
+    let text = "";
+    for await (const chunk of this.chatProvider(budget.model).streamText(
+      [{ role: "system", content: system }, { role: "user", content: input }],
+      {
+        signal: AbortSignal.any([run.signal, AbortSignal.timeout(60000)]),
+        model: budget.model,
+        extraBody: { ...this.llmParamsFor(budget.model), max_tokens: 512 },
+        meta: this.usageMeta("brain", requestId)
+      }
+    )) text += chunk.delta;
+    this.noteRequestCost(requestId);
+    this.pushUsage();
+    return text;
+  }
+
+  private async handlePersonal({ workspaceId, requestId, action }: PersonalRequest) {
+    const { store, ownerId, connectors, routines } = this.config.runtime;
+    const principal = this.auth.principal;
+    const current = () => !this.disposed && workspaceId === this.workspaceId && principal === this.auth.principal;
+    const reply = { type: WS_EVENTS.PERSONAL_RESULT, workspaceId, requestId } as const;
+    const ai = action.kind === "file" && action.folder === "auto";
+    if (!current() || (ai && (this.projectRun || !this.can(PERMISSIONS.CHAT_USE)))) {
+      this.send({ ...reply, error: "Workspace changed or AI sorting unavailable. Try again." });
+      return;
+    }
+    const run = new AbortController();
+    if (ai) this.projectRun = run;
+    const model = this.chatOnlyModel ?? this.session.settings.llmModel;
+    try {
+      const data = await personal({ store, ownerId, principal, workspaceId, connectors, routines, env: this.config.env,
+        current: () => current() && !run.signal.aborted,
+        classify: (system, input) => this.classifyText(system, input, model, run, current)
+      }, action);
+      if (current()) this.send({ ...reply, data });
+    } catch (e) {
+      if (current()) this.send({ ...reply, error: e instanceof PersonalError || e instanceof RoutineInputError || e instanceof ProjectError ?
+        e.message : ai ? "AI sorting failed. Your message is still in Inbox." : "Could not complete this request. Check your connections." });
+    } finally {
+      if (ai) {
+        this.projectRun = undefined;
+        void this.refreshFreeRequests(true);
+      }
     }
   }
 
@@ -1512,25 +1567,7 @@ class GatewayConnection implements VoiceSessionPort {
         scope: { workspaceId, userId, viewAll },
         list: () => this.conversations.list(),
         current: () => current() && !run?.signal.aborted,
-        classify: async (system, input) => {
-          if (!run || run.signal.aborted || !current()) throw new ProjectError("Workspace or provider changed.");
-          const requestId = this.config.createId();
-          const budget = this.budgetFor("brain", selectedModel, requestId);
-          if (!budget) throw new ProjectError("AI access or budget blocked this run. No conversations moved.");
-          let text = "";
-          for await (const chunk of this.chatProvider(budget.model).streamText(
-            [{ role: "system", content: system }, { role: "user", content: input }],
-            {
-              signal: AbortSignal.any([run.signal, AbortSignal.timeout(60000)]),
-              model: budget.model,
-              extraBody: { ...this.llmParamsFor(budget.model), max_tokens: 512 },
-              meta: this.usageMeta("brain", requestId)
-            }
-          )) text += chunk.delta;
-          this.noteRequestCost(requestId);
-          this.pushUsage();
-          return text;
-        }
+        classify: (system, input) => this.classifyText(system, input, selectedModel, run!, current)
       }, action);
       if (current()) this.send({ ...reply, ...result });
     } catch (error) {

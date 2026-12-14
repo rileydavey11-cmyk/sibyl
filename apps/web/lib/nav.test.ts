@@ -21,15 +21,15 @@ describe("rail groups", () => {
       ["/meetings/m1", "meetings", "meetings"],
       ["/meetings/recordings", "meetings", "recordings"],
       ["/call/m1", "meetings", null],
-      ["/library/slides", "spaces", "slides"],
-      ["/media", "spaces", "media"],
-      ["/media/x", "spaces", "media"],
-      ["/knowledge", "library", "knowledge"],
-      ["/skills", "library", "skills"],
-      ["/skills/plugins", "library", "plugins"],
-      ["/integrations", "library", "integrations"],
-      ["/routines", "automations", "routines"],
-      ["/monitors", "automations", "monitors"],
+      ["/library/slides", "library", null],
+      ["/media", "library", null],
+      ["/media/x", "library", null],
+      ["/knowledge", "settings", null],
+      ["/skills", "settings", null],
+      ["/skills/plugins", "settings", null],
+      ["/integrations", "settings", null],
+      ["/routines", "daily", null],
+      ["/monitors", "daily", null],
       ["/inbox", "inbox", null],
       ["/settings", "settings", null],
       ...SETTINGS_SECTIONS.map((section): [string, string, null] => [paths.settings(section), "settings", null]),
@@ -54,11 +54,12 @@ describe("rail groups", () => {
   it("shows an owner every group and tab", () => {
     expect(summary(roleCan("owner"))).toEqual([
       ["chat", "/", []],
-      ["agents", "/agents", []],
+      ["mail", "/mail", []],
+      ["calendar", "/calendar", []],
+      ["daily", "/daily", []],
       ["meetings", "/meetings", ["meetings"]],
-      ["spaces", "/library/slides", ["slides", "media"]],
-      ["library", "/knowledge", ["knowledge", "skills", "plugins", "integrations"]],
-      ["automations", "/routines", ["routines", "monitors"]],
+      ["agents", "/agents", []],
+      ["library", "/library", []],
       ["settings", "/settings", []]
     ]);
   });
@@ -66,11 +67,11 @@ describe("rail groups", () => {
   it("hides what a viewer can't use", () => {
     expect(summary(roleCan("viewer"))).toEqual([
       ["chat", "/", []],
-      ["agents", "/agents", []],
+      ["calendar", "/calendar", []],
+      ["daily", "/daily", []],
       ["meetings", "/meetings", ["meetings"]],
-      ["spaces", "/library/slides", ["slides", "media"]],
-      ["library", "/knowledge", ["knowledge", "skills", "plugins"]],
-      ["automations", "/routines", ["routines", "monitors"]],
+      ["agents", "/agents", []],
+      ["library", "/library", []],
       ["settings", "/settings", []]
     ]);
   });
@@ -79,8 +80,7 @@ describe("rail groups", () => {
     const only = (...granted: string[]) => (permission: string) => granted.includes(permission);
     expect(summary(only("monitors.use", "integrations.use"))).toEqual([
       ["chat", "/", []],
-      ["library", "/integrations", ["integrations"]],
-      ["automations", "/monitors", ["monitors"]],
+      ["mail", "/mail", []],
       ["settings", "/settings", []]
     ]);
     expect(summary(() => false).map(([place]) => place)).toEqual(["chat", "settings"]);

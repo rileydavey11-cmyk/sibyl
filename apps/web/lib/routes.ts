@@ -6,13 +6,12 @@
  *
  *   /                          new chat
  *   /c/<conversationId>        a saved conversation
- *   /library/slides[?space=…]  the Slides library (Spaces)
- *   /media                     generated images and videos (Spaces)
+ *   /mail, /calendar, /daily, /library   personal workspace
  *   /agents                    your agents (create, edit, review what they learned)
  *   /agents/<id>/computer      an agent's computer: live screen and what it did
  *   /knowledge                 knowledge bases
  *   /skills, /skills/plugins   skills and plugins
- *   /routines, /monitors       scheduled routines and monitors (Automations)
+ *   /routines, /monitors       scheduled routines and monitors
  *   /inbox                     approvals waiting for you
  *   /integrations              connectors (custom MCP servers for now)
  *   /settings/<section>        settings, one section per address
@@ -24,11 +23,6 @@
  *   /call/<id>                 a meeting's room (realtime layer; ?host=1 for the host)
  *   /join/<id>?k=…             the guest link (no account: knock, the host admits)
  *   /slides/presentation?id=…  the deck editor (Sibyl Slides engine)
- *
- * The rail groups places (apps/web/lib/nav.ts): Chat, Agents, Meetings,
- * Spaces (Slides, Media), Library (Knowledge, Skills, Plugins, Integrations),
- * Automations (Routines, Monitors) and Settings (with Admin). The inbox is a
- * bell. `placeOf` names the group an address belongs to.
  *
  * Older links used `?panel=<name>` (or `?open=<name>`) over the chat; they
  * still work: `legacyRedirect` maps them to the new addresses.
@@ -80,12 +74,16 @@ export const ADMIN_SECTION_TITLES: Record<AdminSection, string> = {
 };
 
 /** A rail group (one rail entry), plus the inbox (the bell). */
-export type Place = "chat" | "agents" | "meetings" | "spaces" | "library" | "automations" | "inbox" | "settings";
+export type Place = "chat" | "agents" | "meetings" | "mail" | "calendar" | "daily" | "library" | "inbox" | "settings";
 
 const CONVERSATION_PATH = /^\/c\/([A-Za-z0-9_-]{1,100})\/?$/;
 
 export const paths = {
   newChat: "/",
+  mail: "/mail",
+  calendar: "/calendar",
+  daily: "/daily",
+  library: "/library",
   conversation: (id: string) => `/c/${encodeURIComponent(id)}`,
   slides: "/library/slides",
   media: "/media",
@@ -125,13 +123,16 @@ const PLACE_BY_SEGMENT: Readonly<Record<string, Place>> = {
   agents: "agents",
   meetings: "meetings",
   call: "meetings",
-  library: "spaces",
-  media: "spaces",
-  knowledge: "library",
-  skills: "library",
-  integrations: "library",
-  routines: "automations",
-  monitors: "automations",
+  mail: "mail",
+  calendar: "calendar",
+  daily: "daily",
+  library: "library",
+  media: "library",
+  knowledge: "settings",
+  skills: "settings",
+  integrations: "settings",
+  routines: "daily",
+  monitors: "daily",
   inbox: "inbox",
   settings: "settings",
   admin: "settings"
