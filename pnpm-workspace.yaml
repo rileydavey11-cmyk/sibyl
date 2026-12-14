@@ -8,5 +8,7 @@ packages:
 onlyBuiltDependencies:
   - esbuild
 allowBuilds:
+  # Droid ships its platform binaries directly. Its optional launcher optimisation is unnecessary.
+  droid: false
   '@openuidev/lang-core': false
   esbuild: true

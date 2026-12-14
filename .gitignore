@@ -4,6 +4,7 @@ node_modules
 dist
 .turbo
 .env
+.env.*.tmp
 .env.local
 *.log
 *.tsbuildinfo

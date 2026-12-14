@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "node --watch --import tsx src/server.ts",
     "build": "node build.mjs",
     "start": "node dist/server.cjs",
     "typecheck": "tsc -p tsconfig.json",
@@ -36,5 +36,8 @@
     "esbuild": "^0.28.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
+  },
+  "optionalDependencies": {
+    "droid": "1.33.0"
   }
 }

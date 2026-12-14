@@ -30,7 +30,7 @@ else console.log(JSON.stringify({type:"result",subtype:"success",is_error:false,
       return out;
     };
     expect(await run("hello")).toEqual(["Reply"]);
-    await expect(run("failure")).rejects.toThrow(/^Droid needs sign-in.*authentication\.$/);
+    await expect(run("failure")).rejects.toThrow(/^Droid needs sign-in.*then retry\.$/);
     await expect(run("wait here", AbortSignal.timeout(100))).rejects.toThrow();
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -1643,7 +1643,7 @@ class GatewayConnection implements VoiceSessionPort {
     if (model !== DROID_ROUTE) return this.providers.llm;
     // A remembered selection must fail closed if the Mac was restarted without Droid.
     return this.providers.droid ?? {
-      async *streamText() { throw new Error("Droid is disabled. Start Sibyl with SIBYL_DROID=true on your Mac."); }
+      async *streamText() { throw new Error("Droid is disabled. Open Connect Droid.command on your Mac, then restart Sibyl."); }
     };
   }
 
@@ -1788,7 +1788,7 @@ class GatewayConnection implements VoiceSessionPort {
       if (this.config.providerName !== "openrouter") return reject("Provider selection requires OpenRouter.");
       if (patch.chatProvider === "droid" && !this.providers.droid) {
         // Keep an unavailable saved provider selected, so the next prompt cannot go to OpenRouter.
-        this.send({ type: "error", message: "Droid is disabled. Start Sibyl with SIBYL_DROID=true on your Mac." });
+        this.send({ type: "error", message: "Droid is disabled. Open Connect Droid.command on your Mac, then restart Sibyl." });
       }
       next.chatProvider = patch.chatProvider;
     } else if (patch.llmModel && next.chatProvider === "droid") {

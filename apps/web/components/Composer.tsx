@@ -441,7 +441,7 @@ function ModelMenu(props: {
             </div>
           ) : null}
           {props.capabilities?.provider === "openrouter" && !droidModel ? (
-            <p className="providerNote">Start Sibyl with SIBYL_DROID=true on your Mac to enable Droid.</p>
+            <p className="providerNote">Open Connect Droid.command on your Mac, then restart Sibyl.</p>
           ) : null}
           {droid ? (
             <div className="providerNote">

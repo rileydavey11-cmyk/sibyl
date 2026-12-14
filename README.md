@@ -93,20 +93,28 @@ Each of these was recorded live from the app (waiting is sped up).
 
 ## Quickstart
 
-You need Node.js 22.13 or newer and an [OpenRouter](https://openrouter.ai/keys) API key. pnpm comes through corepack, which ships with Node up to version 24 (on Node 25 or newer, run `npm install -g corepack` first).
+### Mac and iPhone
+
+1. [Download this version of Sibyl](https://github.com/rileydavey11-cmyk/sibyl/archive/refs/heads/feature/personal-projects.zip), unzip it and open **Start Sibyl.command** on your Mac. Keep the folder for future launches. The first run needs internet access and automatically downloads Node.js if needed, pnpm, Factory Droid and the app dependencies.
+2. If prompted, paste your own [OpenRouter key](https://openrouter.ai/keys) into Terminal. Sibyl still uses OpenRouter for its main services, including voice. The launcher saves the key locally in the ignored `.env` file and disables paid model probes.
+3. Optionally enable Droid for text chat. Sign in to your own Factory account, select the model in Droid and quit Droid to continue. To connect later or change models, open **Connect Droid.command** and restart Sibyl. Choose Droid in the chat model picker.
+4. Keep Terminal open. Use <http://localhost:3000> on the Mac or the displayed Wi-Fi address on your iPhone. Create the owner account on first use. Press Control-C to stop the server. Open **Start Sibyl.command** again to restart.
+
+Use a trusted private network. Anyone with chat access to this running server can use its configured accounts. Share the GitHub download link and keep your own configured folder private.
+
+### Manual setup
+
+With Node.js 22.13 or newer and npm installed, run the following commands.
 
 ```bash
-git clone https://github.com/Suryanandx/sibyl.git
+git clone --branch feature/personal-projects https://github.com/rileydavey11-cmyk/sibyl.git
 cd sibyl
-corepack enable
-corepack pnpm install
-cp .env.example .env        # then set OPENROUTER_API_KEY
-corepack pnpm dev
+npx --yes pnpm@11.7.0 install --frozen-lockfile
+cp .env.example .env        # set your own OPENROUTER_API_KEY before starting
+MODEL_SELECTION=auto SCOUT_PROBE=false npx --yes pnpm@11.7.0 dev
 ```
 
-Open <http://localhost:3000> and create the owner account. A short, skippable setup follows: model access, a style, your tools, a first agent, some knowledge and your team. Then type a message, or tap the mic and start talking.
-
-On the first start the model scout checks the OpenRouter catalog in the background (about a minute). Sibyl works right away on the models in `models.config.example.json` and switches to the scout's picks when they are ready. The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
+For optional Droid text chat on a personal server, sign in with `npx --yes pnpm@11.7.0 --filter @open-gpt-live/gateway exec droid`, set `SIBYL_DROID=true` in `.env` and restart. The gateway uses the project’s Droid package first and can use a system installation if optional packages were omitted.
 
 ### With Docker
 
