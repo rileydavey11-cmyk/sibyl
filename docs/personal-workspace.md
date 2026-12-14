@@ -1,13 +1,38 @@
 # Zenith personal workspace
 
-## Connect mail and calendars
+## Connect Google on your iPhone
 
-On the Mac running Zenith, open [Zenith](http://localhost:3000/mail) and select **Mail → Accounts**. You can also use **Settings → Integrations**.
+Zenith runs on your Mac. Its private HTTPS address works while the Mac is awake, Zenith is running, and both devices are on your personal Tailscale network. Use your own network because other devices with access to these ports can reach the sign-in screen. Anyone with your Zenith credentials can use your connected mail.
 
-1. Choose Google Workspace for Gmail or Microsoft 365 for Outlook.
-2. If the app isn't configured, open **Setup guide**. Register the app with [Google](integrations.md#google-workspace) or [Microsoft](integrations.md#microsoft-365), copy the exact redirect URI shown in Zenith, then save the client ID and secret in the guide. For a personal Outlook.com address, choose a registration that supports personal Microsoft accounts and use the `common` tenant. Keep secrets out of chat and Git.
-3. Connect with **Just me**. Enable mail reading and calendar reading as needed. Neither screen requires write access. Repeat for the second provider. Each supports one personal connection. Shared workspace accounts stay out of personal Mail and Calendar.
-4. Return to Mail on your iPhone. Tap the refresh button if necessary.
+### One-time Mac setup
+
+1. Create a Zenith owner account if you haven't already. Install [Tailscale](https://tailscale.com/download) on your Mac and iPhone. Sign in to the same private network and enable MagicDNS and HTTPS certificates. Tailscale Serve uses your Mac's stable DNS name. Changing the machine or network name will require a new redirect URI.
+2. Stop the running Zenith process with **Control+C**. In Terminal, run the commands below.
+
+```bash
+cd ~/sibyl
+git pull --ff-only
+./"Start Zenith.command" --setup-google
+```
+
+3. Keep Terminal open. It prints and copies your exact authorised redirect URI. The private website uses HTTPS on port 443. The gateway uses HTTPS and secure WebSockets on port 8443. The callback includes `:8443/api/connectors/oauth/callback` with no final slash.
+4. In [Google Cloud](https://console.cloud.google.com/projectcreate), create a project for Zenith. Enable [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) and [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
+5. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), set the app name and support email. Choose **External** for a personal Gmail account. Under **Audience**, add yourself as a test user. During external Testing, [Google expires refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). For ongoing use, review the publishing and verification requirements before leaving Testing.
+6. Under **Data Access**, use only `gmail.readonly`, `gmail.compose` and `calendar.readonly`. The compose permission includes sending. At [Clients](https://console.cloud.google.com/auth/clients), create a **Web application** OAuth client. Paste the copied URL under **Authorised redirect URIs**. Download the client JSON to Downloads, outside the repository.
+7. Press Return in Terminal and select the downloaded JSON in the Mac file picker. The importer checks the registered URI and saves the client credentials to the encrypted backend vault. After import, remove the downloaded copy and protect your Zenith data directory and encryption key. Do not paste the JSON, client secret or any token into chat, GitHub or the Zenith web app.
+8. Follow any Tailscale Serve enablement prompt. Open the HTTPS app address printed in Terminal in Safari, sign in to Zenith and tap **Mail → Connect Google**. Approve the requested permissions. Save the HTTPS page to your Home Screen. An old Wi-Fi shortcut still points to the previous address.
+
+On future starts use **Start Zenith.command** normally. The setup enables private Tailscale Serve in the background. It never enables public Funnel. To stop sharing these two ports run `tailscale serve --https=443 off` and `tailscale serve --https=8443 off`. Stop Serve before running a different service on those local ports.
+
+### Mac testing only
+
+For a local test without Tailscale, use `./"Start Zenith.command" --google-local` and register `http://localhost:8787/api/connectors/oauth/callback`. Open [Zenith on the Mac](http://localhost:3000). This mode replaces the private URL settings. Run the iPhone setup again to switch back.
+
+### Compose and send
+
+Tap **Compose**, enter recipients, subject and message, and choose **Send**. Review and confirm the recipients. **Save draft** stores the plain-text message in Gmail. **Reply** uses the Gmail thread. **Use as new** copies a draft's text into a separate message and leaves the original draft in place. Use Gmail directly for attachments or changes to an existing draft.
+
+Zenith only connects personal Google accounts here. Microsoft Graph setup is deferred. Previously linked Outlook and configured IMAP mailboxes still feed the same inbox.
 
 ### Other mail providers
 
@@ -25,7 +50,7 @@ Inbox, Sent and Drafts combine mail from connected accounts. Open **Folders** on
 
 Create folders and describe what belongs in each. Swipe a message left or tap the sparkle to send its sender, subject, up to 2,400 characters of text and your folder names and descriptions to the selected AI model. If the model can't pick a folder, the message stays in Inbox. You can also open a message and use **Move to** without AI.
 
-**Undo** reverses a move. Later, open a filed email and move it back to Inbox or to a different folder. Removing a folder clears its assignments. Zenith stores folder assignments and message metadata including previews in your personal workspace. It reads message text from the provider when needed. Browsing and filing here leave your external mailbox unchanged. Use the provider's mail app for sending, editing drafts and attachments.
+**Undo** reverses a move. Later, open a filed email and move it back to Inbox or to a different folder. Removing a folder clears its assignments. Zenith stores folder assignments and message metadata including previews in your personal workspace. It reads message text from the provider when needed. Browsing and filing here leave your external mailbox unchanged. Use the provider's mail app for sending from other providers.
 
 ## Calendar and Daily
 

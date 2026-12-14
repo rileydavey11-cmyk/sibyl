@@ -1,16 +1,6 @@
 # Integrations (native connectors)
 
-Sibyl connects to a short list of business apps so the assistant can use them
-for you: **Google Workspace**, **Microsoft 365** and **Slack** (open source), and
-**HubSpot** and **Salesforce** (Agent Serve). Anything else can be added as
-a custom connector through MCP (Integrations → Advanced).
-
-![The Integrations screen: Google Workspace, Microsoft 365 and Slack, HubSpot and Salesforce marked Enterprise, and custom connectors through MCP](assets/screens/integrations.png)
-
-Connectors bundle no prompts. Each one is a list of actions the brain can call
-(for example `google_gmail_search` or `microsoft_outlook_send`). Actions that
-change something (`write`) always show an approval card first; actions that
-send, post or share are marked as high-risk on that card.
+Zenith's Mail and Accounts screens offer one personal Google connection. See the [Mac and iPhone setup guide](personal-workspace.md). Other connector sections below document the upstream backend and are not offered in the new Mail connection flow.
 
 - [How it works](#how-it-works)
 - [Google Workspace](#google-workspace)
@@ -25,58 +15,13 @@ send, post or share are marked as high-risk on that card.
 
 ## How it works
 
-1. **An organization owner or admin sets up the app once** (Integrations →
-   connector → *Setup guide*): register an OAuth app with the vendor using
-   your organization's own account, add the redirect URI Sibyl shows, and paste
-   the client ID and client secret. They are stored as secrets in Sibyl's
-   encrypted vault (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, …).
-   Admins can also switch **action groups** off for everyone (for example
-   "Gmail: send").
-2. **People connect their accounts.** *Just me* creates a **personal**
-   connection that only you can see and use (`integrations.connect_personal`,
-   members and up). *Whole workspace* creates a **shared** connection everyone
-   in the workspace can use (`integrations.connect_shared`, workspace admins).
-   You pick which action groups Sibyl may use; Sibyl asks the vendor only for
-   the scopes those groups need.
-3. **The assistant uses them.** A connector's tools are offered to a person only
-   when a connection they may use exists (`integrations.use`) with that
-   action group on. A personal connection wins over the workspace's shared one.
-   Routines (no person attached) use the workspace's shared connections.
+The owner imports the Google Web application credentials on the server. **Connect Google** starts personal consent. The gateway handles the code exchange and stores credentials encrypted in its vault. Mail and Calendar only read the signed-in person's connected accounts. Gmail sends and draft saves require a user action. The assistant's separate write approval flow stays in place.
 
-Status is live: when a token can't be refreshed (the person revoked access,
-the password changed, the admin removed the app), the connection shows
-**Reconnect** and its tools stop being offered until it is reconnected.
-
-The redirect URI is `https://<your gateway>/api/connectors/oauth/callback`.
-Set `SIBYL_PUBLIC_GATEWAY_URL` when the gateway sits behind a proxy so the URI
-is built from the public address; otherwise it is derived from the request.
+Refresh failures can require reconnecting through Accounts. The gateway uses an explicit HTTPS address for remote Google callbacks. Only Mac testing can use the localhost callback.
 
 ## Google Workspace
 
-Gmail, Calendar, Drive, Docs and Sheets.
-
-1. Open the [Google Cloud console](https://console.cloud.google.com/apis/credentials)
-   and create (or choose) a project for Sibyl.
-2. **APIs & Services → Library**: enable the *Gmail API*, *Google Calendar
-   API*, *Google Drive API*, *Google Docs API* and *Google Sheets API* (only the
-   ones you will use).
-3. **APIs & Services → OAuth consent screen**:
-   - User type **Internal** if only your Google Workspace domain will connect
-     (no Google review needed), otherwise **External**.
-   - Add an app name and support e-mail.
-   - Add the scopes of the action groups you plan to allow (table below).
-     External apps that request restricted scopes (Gmail, Drive) need Google's
-     verification before people outside your test-user list can connect.
-4. **APIs & Services → Credentials → Create credentials → OAuth client ID**,
-   application type **Web application**. Under **Authorized redirect URIs** add
-   the redirect URI shown in Sibyl. Create.
-5. In Sibyl: Integrations → Google Workspace → Setup guide → paste the
-   **Client ID** and **Client secret** → Save.
-6. Connect: *Continue to Google*, pick the account, approve.
-
-Sibyl asks Google for offline access (a refresh token) and keeps earlier grants
-when you turn on more groups later. Removing a connection revokes the token at
-Google.
+Zenith uses a personal Google connection for Gmail and Calendar. See [Connect Google on your iPhone](personal-workspace.md#connect-google-on-your-iphone) for the one-time server setup, exact callback and Mac testing instructions. Only Gmail reading, Gmail compose and Calendar reading are requested. The web app has no Google client-secret form. Existing Google Drive, Docs and Sheets action definitions are inactive.
 
 ## Microsoft 365
 
@@ -176,9 +121,7 @@ accepts Salesforce hosts (`*.salesforce.com`, `*.force.com`, …) there.
 
 ## Scopes per action group
 
-Every connection also requests the sign-in basics (Google: `openid email
-profile`; Microsoft: `openid profile email offline_access User.Read`).
-Default groups are on for new connections; the others are opt-in.
+The personal Google connection uses Gmail's profile endpoint to identify the mailbox. It requests no additional profile scopes.
 
 ### Google Workspace
 
@@ -186,15 +129,8 @@ Default groups are on for new connections; the others are opt-in.
 |---|---|---|---|
 | Gmail: search and read | `google_gmail_search`, `google_gmail_read_message`, `google_gmail_read_thread` | `gmail.readonly` | on |
 | Gmail: drafts | `google_gmail_create_draft` | `gmail.compose` | on |
-| Gmail: send | `google_gmail_send` (high risk) | `gmail.send` | off |
-| Gmail: labels and archive | `google_gmail_modify_labels` | `gmail.modify` | off |
+| Gmail: send | `google_gmail_send` (high risk) | `gmail.compose` | on |
 | Calendar: read | `google_calendar_list_events`, `google_calendar_find_free_time` | `calendar.readonly` | on |
-| Calendar: create and update | `google_calendar_create_event`, `google_calendar_update_event` | `calendar.events` | on |
-| Drive: search and read | `google_drive_search`, `google_drive_read_file` | `drive.readonly` | on |
-| Docs: read | `google_docs_read` | `documents.readonly` | on |
-| Docs: create and append | `google_docs_create`, `google_docs_append` | `documents` | off |
-| Sheets: read | `google_sheets_read_range` | `spreadsheets.readonly` | on |
-| Sheets: append and update | `google_sheets_append_rows`, `google_sheets_update_range` | `spreadsheets` | off |
 
 ### Microsoft 365 (Microsoft Graph, delegated)
 
@@ -271,7 +207,7 @@ reconnect.
 | Variable | What it does |
 |---|---|
 | `SIBYL_PUBLIC_GATEWAY_URL` | Public base URL of the gateway (`https://sibyl.example.com`), used for the OAuth redirect URI. |
-| `SIBYL_GOOGLE_CLIENT_ID`, `SIBYL_GOOGLE_CLIENT_SECRET` | Google app credentials from the environment (the vault, set in the UI, takes precedence). |
+| `SIBYL_GOOGLE_CLIENT_ID`, `SIBYL_GOOGLE_CLIENT_SECRET` | Optional server credentials. Credentials imported into the vault take precedence. |
 | `SIBYL_MICROSOFT_CLIENT_ID`, `SIBYL_MICROSOFT_CLIENT_SECRET`, `SIBYL_MICROSOFT_TENANT` | Microsoft app credentials and tenant (`common` by default). |
 | `SIBYL_SLACK_CLIENT_ID`, `SIBYL_SLACK_CLIENT_SECRET`, `SIBYL_SLACK_SIGNING_SECRET` | Slack app credentials and signing secret from the environment (the vault, set in the UI, takes precedence). |
 | `SIBYL_HUBSPOT_CLIENT_ID`, `SIBYL_HUBSPOT_CLIENT_SECRET` | HubSpot OAuth app (Enterprise). |

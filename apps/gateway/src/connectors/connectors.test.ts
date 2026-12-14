@@ -5,6 +5,8 @@ import { SecretVault } from "../secrets/vault.js";
 import { redactSecrets } from "../secrets/redact.js";
 import { freeSlots } from "./common.js";
 import { googleConnector } from "./google/index.js";
+import { personalGoogle, personalCallbackAllowed } from "./google/personal.js";
+import { personalAction } from "@open-gpt-live/protocol";
 import { createConnectorHttp, retryAfterMs } from "./http-client.js";
 import { microsoftConnector } from "./microsoft/index.js";
 import { ConnectorService } from "./service.js";
@@ -26,14 +28,14 @@ afterEach(async () => {
   while (cleanup.length) await cleanup.pop()!();
 });
 
-async function setup() {
+async function setup(googleDef = googleConnector) {
   const store = createMemoryStore();
   const key = randomBytes(32);
   const logs: Array<{ event: string; fields?: Record<string, unknown> }> = [];
   const log = (event: string, fields?: Record<string, unknown>) => void logs.push({ event, ...(fields ? { fields } : {}) });
   const vault = new SecretVault({ store, key, log });
   const tools: ToolRegistry = createToolRegistry();
-  const google = await startFakeVendor({ clientId: "google-client", clientSecret: "google-secret-value", scope: GOOGLE_SCOPES });
+  const google = await startFakeVendor({ clientId: "google-client", clientSecret: "google-secret-value", scope: googleDef === personalGoogle ? [...new Set(googleDef.groups.flatMap(g => g.scopes))].join(" ") : GOOGLE_SCOPES });
   const microsoft = await startFakeVendor({ clientId: "ms-client", clientSecret: "ms-secret-value", scope: MS_SCOPES });
   const clock = { now: 1_800_000_000_000 };
   const sleeps: number[] = [];
@@ -43,7 +45,7 @@ async function setup() {
     key,
     vault,
     tools,
-    builtins: [googleConnector, microsoftConnector],
+    builtins: [googleDef, microsoftConnector],
     env: {},
     log,
     now: () => clock.now,
@@ -565,5 +567,91 @@ describe("personal Mail and Calendar", () => {
     expect(agenda.events?.map((e) => e.title)).toEqual(["G", "M"]);
     for (const vendor of [env.google, env.microsoft])
       expect(vendor.requests.filter((r) => r.method !== "GET" && !r.path.includes("token"))).toEqual([]);
+  });
+});
+
+describe("Zenith personal Google", () => {
+  it("pins the callback and never accepts an unconfigured LAN or remote host", () => {
+    const path = "/api/connectors/oauth/callback";
+    const host = "https://zenith.example.com:8443";
+    expect(personalCallbackAllowed("http://localhost:8787" + path)).toBe(true);
+    expect(personalCallbackAllowed("http://192.168.1.167:8787" + path)).toBe(false);
+    expect(personalCallbackAllowed(host + path)).toBe(false);
+    expect(personalCallbackAllowed(host + path, host)).toBe(true);
+    expect(personalCallbackAllowed(host + path + "/", host)).toBe(false);
+    expect(personalCallbackAllowed("https://other.example.com" + path, host)).toBe(false);
+  });
+  it("requests only Gmail and Calendar, saves a draft and sends only for its owner", async () => {
+    const { personal } = await import("../personal/service.js");
+    const env = await setup(personalGoogle);
+    await configureApps(env);
+    const uri = "http://localhost:8787/api/connectors/oauth/callback";
+    const actor = { principal: owner, binding: "owner" };
+    const input = { connectorId: "google", scope: "personal", workspaceId: "default", groups: ["drive_read"] };
+    await expect(env.service.beginOAuth(actor, { ...input, scope: "workspace" }, uri)).rejects.toThrow(
+      /personal only/
+    );
+    const { authorizeUrl } = await env.service.beginOAuth(actor, input, uri);
+    const q = new URL(authorizeUrl).searchParams;
+    expect(q.get("redirect_uri")).toBe(uri);
+    expect(q.get("include_granted_scopes")).toBe("false");
+    expect(q.get("scope")!.split(" ").sort()).toEqual(
+      ["calendar.readonly", "gmail.compose", "gmail.readonly"].map((s) => "https://www.googleapis.com/auth/" + s)
+    );
+    expect(env.tools.get("google_drive_search")).toBeUndefined();
+    expect(authorizeUrl).not.toContain("google-secret-value");
+    const params = authorizeParams(authorizeUrl);
+    env.google.route("GET", "/gmail/v1/users/me/profile", () => ({ json: { emailAddress: "personal@example.com" } }));
+    const { connection } = await env.service.completeOAuth(
+      { state: params.state, code: env.google.approve(params.challenge) },
+      async () => ({ ok: true })
+    );
+    expect(connection.scope).toBe("personal");
+    expect(connection.account).toBe("personal@example.com");
+    gmailRoutes(env.google);
+    const ctx = {
+      store: env.store,
+      ownerId: "owner",
+      principal: owner,
+      workspaceId: "default",
+      env: {},
+      connectors: env.service,
+      current: () => true,
+      classify: async () => "0"
+    };
+    const { accounts } = await personal(ctx, { kind: "mail", box: "inbox" });
+    expect(accounts![0]).toMatchObject({ canSend: true, canDraft: true });
+    const mail = {
+      kind: "compose",
+      operation: "send",
+      account: accounts![0]!.id,
+      to: ["one@example.com"],
+      cc: ["copy@example.com"],
+      bcc: ["hidden@example.com"],
+      subject: "Test",
+      body: "Hi"
+    } as const;
+    const action = { ...mail, to: [...mail.to], cc: [...mail.cc], bcc: [...mail.bcc] };
+    expect(personalAction(action)).toBe(true);
+    expect(personalAction({ ...action, subject: "Hi\nCc: wrong@example.com" })).toBe(false);
+    expect(personalAction({ ...action, to: [] })).toBe(false);
+    expect(personalAction({ ...action, operation: "other" })).toBe(false);
+    let sent = "",
+      draft = "";
+    env.google.route("POST", "/gmail/v1/users/me/drafts", (req) => {
+      draft = JSON.parse(req.body).message.raw;
+      return { json: { id: "draft1" } };
+    });
+    env.google.route("POST", "/gmail/v1/users/me/messages/send", (req) => {
+      sent = JSON.parse(req.body).raw;
+      return { json: { id: "sent1" } };
+    });
+    await expect(personal({ ...ctx, principal: member }, action)).rejects.toThrow(/Reconnect/);
+    await personal(ctx, { ...action, operation: "draft" });
+    expect(draft).toBeTruthy();
+    expect(sent).toBe("");
+    await personal(ctx, action);
+    expect(sent).toBe(draft);
+    expect(Buffer.from(sent, "base64url").toString()).toContain("Cc: copy@example.com\r\nBcc: hidden@example.com");
   });
 });

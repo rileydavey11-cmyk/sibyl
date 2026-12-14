@@ -7,6 +7,8 @@ import { ScreenFrame } from "../../components/ScreenFrame";
 import { Button, ButtonLink, Dialog, Input, Textarea, Field, Select } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { useAppSession } from "../../lib/app-session";
+import { Compose } from "./Compose";
+import { ConnectGoogle } from "../integrations";
 import { usePersonal } from "./client";
 import { clock, day } from "./dates";
 import s from "./personal.module.css";
@@ -32,6 +34,12 @@ function Mail() {
   const [sources, setSources] = useState<PersonalData["accounts"]>();
   const [cursors, setCursors] = useState<Record<string, string>>({});
   const [view, setView] = useState("inbox");
+  const [writing, setWriting] = useState<{
+    sender: NonNullable<PersonalData["accounts"]>[number];
+    original?: MailItem;
+  }>();
+  const sender = sources?.find((account) => account.canSend);
+  const [receipt, setReceipt] = useState("");
   const [other, setOther] = useState(false);
   const [showFolders, toggle] = useState(false);
   const [edit, setEdit] = useState<MailFolder>();
@@ -95,6 +103,7 @@ function Mail() {
   }
   function go(id: string) {
     setView(id);
+    setReceipt("");
     setFilter("");
     toggle(false);
     setError("");
@@ -182,10 +191,15 @@ function Mail() {
           >
             <Icon name="history" />
           </Button>
-          <ButtonLink href="/integrations">
+          <ButtonLink href="/integrations" iconOnly aria-label="Accounts">
             <Icon name="plug" />
-            Accounts
           </ButtonLink>
+          {sender && (
+            <Button disabled={locked} variant="primary" onClick={() => setWriting({ sender })}>
+              <Icon name="pencil" size={16} />
+              Compose
+            </Button>
+          )}
         </>
       }
     >
@@ -223,6 +237,15 @@ function Mail() {
             </p>
           ) : null}
           {error && !edit && !opened && <p role="alert">{error}</p>}
+          {receipt && (
+            <div className={s.line} role="status">
+              <small>{receipt}</small>
+              <Button size="sm" variant="ghost" onClick={() => setReceipt("")}>
+                Dismiss
+              </Button>
+            </div>
+          )}
+          {sources?.length && !sender ? <ConnectGoogle /> : null}
           {notice && (
             <div className={s.line} role="status">
               <small>{notice}</small>
@@ -235,15 +258,7 @@ function Mail() {
           )}
           {sources && !sources.length && !busy ? (
             <div className={s.empty}>
-              <Icon name="mail" size={32} />
-              <h2>Bring your inboxes together</h2>
-              <p>
-                Connect a personal Google or Microsoft account with mail access. IMAP accounts can also be added on
-                the server.
-              </p>
-              <ButtonLink href="/integrations" variant="primary">
-                Connect account
-              </ButtonLink>
+              <ConnectGoogle />
             </div>
           ) : (
             <>
@@ -364,12 +379,40 @@ function Mail() {
           {error && <small role="alert">{error}</small>}
         </Dialog>
       )}
+      {writing && (
+        <Compose
+          sender={writing.sender}
+          original={writing.original}
+          close={() => setWriting(undefined)}
+          done={(message) => {
+            setWriting(undefined);
+            setReceipt(message);
+            setUndo(undefined);
+            if (box !== "inbox") reload((n) => n + 1);
+          }}
+        />
+      )}
       {opened && (
         <Dialog
           title={opened.subject}
           wide
           onClose={() => open(undefined)}
-          actions={<Button onClick={() => open(undefined)}>Close</Button>}
+          actions={
+            <>
+              <Button onClick={() => open(undefined)}>Close</Button>
+              {sender && sender.id === opened.account && opened.box !== "sent" && (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setWriting({ sender, original: opened });
+                    open(undefined);
+                  }}
+                >
+                  {opened.box === "drafts" ? "Use as new" : "Reply"}
+                </Button>
+              )}
+            </>
+          }
         >
           <div className={s.message}>
             <strong>{opened.sender}</strong>

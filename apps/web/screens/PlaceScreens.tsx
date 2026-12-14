@@ -1,8 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import type { ConnectionsListener } from "../components/ConnectionsPanel";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Inbox, countByRoutine } from "../components/Inbox";
 import { RoutinesPanel } from "../components/RoutinesPanel";
 import { ScreenFrame } from "../components/ScreenFrame";
@@ -12,10 +11,6 @@ import { useGateway } from "../lib/gateway";
 import {
   MONITOR_EVENTS,
   NOTIFICATION_EVENTS,
-  isConnectionsServerMessage,
-  INTEGRATIONS_EVENTS,
-  type IntegrationsServerMessage,
-  type IntegrationsClientMessage,
   type MonitorEventView,
   type MonitorStatusView
 } from "@open-gpt-live/protocol";
@@ -106,45 +101,11 @@ export function InboxScreen() {
 }
 
 export function IntegrationsScreen() {
-  const gateway = useGateway();
   const session = useAppSession();
-  const allowed = session.can("integrations.use") || session.can("mcp.manage");
-  const subscribeMcp = useCallback(
-    (listener: ConnectionsListener) =>
-      gateway.subscribe((message) => {
-        if (isConnectionsServerMessage(message)) listener(message);
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gateway.subscribe]
-  );
-  const live = useMemo(
-    () => ({
-      connected: gateway.connected,
-      send: (message: IntegrationsClientMessage) => gateway.send(message),
-      subscribe: (listener: (message: IntegrationsServerMessage) => void) =>
-        gateway.subscribe((message) => {
-          if (message.type === INTEGRATIONS_EVENTS.STATE) listener(message);
-        })
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gateway.connected, gateway.send, gateway.subscribe]
-  );
   return (
-    <ScreenFrame
-      title="Integrations"
-      subtitle="Connect Google, Microsoft, Slack and business apps. Zenith and your agents can then read and act in them, with your approval for anything that changes data."
-    >
+    <ScreenFrame title="Accounts">
       <OfflineHint />
-      {allowed ? (
-        <IntegrationsFeature
-          live={live}
-          {...(session.can("mcp.manage")
-            ? { mcp: { connected: gateway.connected, send: gateway.send, subscribe: subscribeMcp } }
-            : {})}
-        />
-      ) : (
-        <NoAccess what="integrations" />
-      )}
+      {session.can("integrations.use") ? <IntegrationsFeature key={session.currentWorkspaceId} /> : <NoAccess what="integrations" />}
     </ScreenFrame>
   );
 }

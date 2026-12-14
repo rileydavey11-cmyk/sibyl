@@ -24,6 +24,7 @@ export interface MailItem extends MailRef {
   unread: boolean;
   recipient: string;
   body?: string;
+  threadId?: string;
 }
 export interface MailFolder {
   id: string;
@@ -38,7 +39,19 @@ export interface MailState {
   folders: MailFolder[];
   filed: FiledMail[];
 }
+export interface ComposeMail {
+  kind: "compose";
+  account: string;
+  operation: "send" | "draft";
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  body: string;
+  threadId?: string;
+}
 export type PersonalAction =
+  | ComposeMail
   | { kind: "agenda"; start: number; end: number }
   | { kind: "event"; id?: string; title: string; note: string; start: number; end: number }
   | { kind: "removeEvent"; id: string }
@@ -50,7 +63,7 @@ export type PersonalAction =
   | { kind: "file"; message: MailRef; folder: string };
 export interface PersonalData {
   events?: AgendaEvent[];
-  accounts?: { id: string; label: string }[];
+  accounts?: { id: string; label: string; canSend: boolean; canDraft: boolean }[];
   mail?: MailItem[];
   cursors?: Record<string, string>;
   message?: MailItem;
@@ -99,6 +112,27 @@ export function personalAction(value: unknown): value is PersonalAction {
       return text(a.id);
     case "schedule":
       return text(a.name, 120) && text(a.instruction, 4000) && text(a.cron, 120) && text(a.timezone, 64);
+    case "compose": {
+      const addresses = (items: string[]) =>
+        Array.isArray(items) &&
+        items.length <= 100 &&
+        items.every(
+          (v) =>
+            text(v, 254) && /^[^\s@<>(),;:"\x00-\x1f]+@[^\s@<>(),;:"\x00-\x1f]+\.[^\s@<>(),;:"\x00-\x1f]+$/.test(v)
+        );
+      return (
+        text(a.account) &&
+        (a.operation === "send" || a.operation === "draft") &&
+        addresses(a.to) &&
+        a.to.length > 0 &&
+        addresses(a.cc) &&
+        addresses(a.bcc) &&
+        text(a.subject, 500) &&
+        !/[\r\n]/.test(a.subject) &&
+        text(a.body, 50000) &&
+        (a.threadId === undefined || (text(a.threadId, 200) && /^[a-zA-Z0-9_-]+$/.test(a.threadId)))
+      );
+    }
     case "mail":
       return (
         box(a.box) &&

@@ -57,6 +57,24 @@ export async function personal(ctx: Context, a: PersonalAction): Promise<Persona
 type MailAction = Exclude<PersonalAction, { kind: "schedule" | "agenda" | "event" | "removeEvent" }>;
 export async function mailbox(ctx: Context, a: MailAction, sources: Account[], key: string): Promise<PersonalData> {
   const { store, ownerId } = ctx;
+  const mayWrite = authorize(ctx.principal, PERMISSIONS.TOOLS_WRITE, { workspaceId: ctx.workspaceId });
+  if (a.kind === "compose") {
+    const source = sources.find((s) => s.id === a.account);
+    const write = a.operation === "send" ? source?.send : source?.draft;
+    if (!mayWrite || !write || !ctx.current())
+      throw new PersonalError("Reconnect your personal Gmail account with mail access.");
+    try {
+      await write(a);
+    } catch {
+      // An interrupted response can arrive after Gmail accepted the message. Don't retry a send.
+      throw new PersonalError(
+        a.operation === "send"
+          ? "Delivery unconfirmed. Check Sent before retrying."
+          : "Save unconfirmed. Check Drafts before retrying."
+      );
+    }
+    return { notice: a.operation === "send" ? "Message sent." : "Draft saved in Gmail." };
+  }
   const saved = await store.kv.get<MailState>(ownerId, key);
   const state: MailState = structuredClone(saved ?? { folders: [], filed: [] });
   const visible = () => ({
@@ -81,7 +99,12 @@ export async function mailbox(ctx: Context, a: MailAction, sources: Account[], k
       })
     );
     return {
-      accounts: sources.map(({ id, label }) => ({ id, label })),
+      accounts: sources.map(({ id, label, send, draft }) => ({
+        id,
+        label,
+        canSend: mayWrite && !!send,
+        canDraft: mayWrite && !!draft
+      })),
       state: visible(),
       mail,
       cursors,

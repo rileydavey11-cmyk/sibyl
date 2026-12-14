@@ -23,7 +23,6 @@ import { ThemeProvider, useSystemThemeMode } from "@openuidev/react-ui";
 import { AppRail } from "./AppRail";
 import { NotificationToast } from "./Inbox";
 import { SignIn } from "./SignIn";
-import { VisualInspector } from "./VisualInspector";
 import { ChatScreen } from "../screens/chat/ChatScreen";
 import { useOwnerSetup } from "../lib/useOwnerSetup";
 import { useGateway } from "../lib/gateway";
@@ -156,7 +155,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ChatScreen active={place === "chat"} />
           {place !== "chat" ? <div className="screenSlot">{children}</div> : null}
           <NotificationToast notification={gateway.notifications.toast} onDismiss={gateway.notifications.dismissToast} onOpen={(href) => router.push(href)} />
-          <VisualInspector />
         </div>
       </ThemeProvider>
     </ShellContext.Provider>

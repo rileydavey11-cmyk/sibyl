@@ -9,7 +9,7 @@
 import type { AuditEvent, Store, ToolRegistry } from "@open-gpt-live/core";
 import { loadOrgKey, SecretKeyError } from "../secrets/crypto.js";
 import type { SecretVault } from "../secrets/vault.js";
-import { googleConnector } from "./google/index.js";
+import { personalGoogle } from "./google/personal.js";
 import type { FetchLike } from "./http-client.js";
 import { microsoftConnector } from "./microsoft/index.js";
 import { slackConnector } from "./slack/index.js";
@@ -24,7 +24,7 @@ export { microsoftConnector } from "./microsoft/index.js";
 export { slackConnector, SLACK_EVENTS_PATH, SLACK_SIGNING_SECRET } from "./slack/index.js";
 export type * from "./types.js";
 
-export const BUILTIN_CONNECTORS = [googleConnector, microsoftConnector, slackConnector];
+export const BUILTIN_CONNECTORS = [personalGoogle, microsoftConnector, slackConnector];
 
 export interface InstallConnectorsInput {
   store: Store;

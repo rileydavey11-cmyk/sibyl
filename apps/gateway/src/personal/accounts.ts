@@ -1,12 +1,14 @@
 import { accountKey, focus } from "./messages.js";
 import type { Principal } from "@open-gpt-live/core";
-import type { AgendaEvent, MailItem, Mailbox } from "@open-gpt-live/protocol";
+import type { AgendaEvent, MailItem, Mailbox, ComposeMail } from "@open-gpt-live/protocol";
 import type { ConnectorService } from "../connectors/service.js";
 import { imapAccounts } from "./imap.js";
 
 export interface Account {
   id: string;
   label: string;
+  send?(mail: ComposeMail): Promise<void>;
+  draft?(mail: ComposeMail): Promise<void>;
   list(box: Mailbox, cursor?: string): Promise<{ items: MailItem[]; next?: string }>;
   read(box: Mailbox, id: string): Promise<MailItem>;
 }
@@ -29,6 +31,7 @@ interface RawMessage {
   from?: string;
   to?: string | string[];
   subject?: string;
+  threadId?: string;
   labels?: string[];
   snippet?: string;
   preview?: string;
@@ -60,9 +63,23 @@ export function accounts(s: Services): Account[] {
       unread: !!v.unread,
       focused: focus(v.from ?? "", v.subject ?? "", v.labels ?? [], v.importance, v.inferenceClassification),
       preview: (v.snippet || v.preview || v.body || "").slice(0, 280),
+      ...(google && v.threadId ? { threadId: v.threadId } : {}),
       ...(v.body !== undefined ? { body: v.body.slice(0, 100000) } : {})
     });
+    // Bind writes to the same personal account used for reading. Never fall back to a shared sender.
+    const writable = (group: string) => google && !!record.account && connected(s, "google", group)?.id === record.id;
+    const write =
+      (name: string) =>
+      async ({ to, cc, bcc, subject, body, threadId }: ComposeMail) => {
+        const data = (await run(name, { to, cc, bcc, subject, body, threadId })) as {
+          messageId?: string;
+          draftId?: string;
+        };
+        if (!(name === "gmail_send" ? data.messageId : data.draftId)) throw new Error("No confirmation from Gmail");
+      };
     result.push({
+      ...(writable("gmail_send") ? { send: write("gmail_send") } : {}),
+      ...(writable("gmail_draft") ? { draft: write("gmail_create_draft") } : {}),
       id,
       label: record.account || (google ? "Gmail" : "Outlook"),
       async list(box, cursor) {

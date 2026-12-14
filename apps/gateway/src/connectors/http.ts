@@ -9,6 +9,7 @@
  * valid, unused `state` that belongs to the same signed-in person and
  * browser session that started the flow.
  */
+import { personalGoogle } from "./google/personal.js";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { IdentityService } from "../identity/service.js";
@@ -76,6 +77,10 @@ async function serve(options: ConnectorsHttpOptions, request: IncomingMessage, r
 
     // /api/connectors/apps/:id
     if (segments[0] === "apps" && segments.length === 2 && ID.test(segments[1]!)) {
+      if (service.definition(segments[1]!) === personalGoogle) {
+        request.resume();
+        return reply(403, {error:"forbidden",message:"Google credentials are managed on the server."});
+      }
       if (method === "PUT") {
         const input = await body();
         await service.setApp(principal, segments[1]!, input);
@@ -164,6 +169,15 @@ async function callback(options: ConnectorsHttpOptions, request: IncomingMessage
       }
     );
     options.log?.("connectors.oauth_completed", { connector: connector.id, connectionId: connection.id });
+    if (connector === personalGoogle) {
+      const remote = options.env?.SIBYL_PUBLIC_GATEWAY_URL?.startsWith("https://");
+      const app = options.env?.SIBYL_APP_URL?.trim().replace(/\/+$/, "") || "http://localhost:3000";
+      if (remote ? app.startsWith("https://") : app === "http://localhost:3000") {
+        response.writeHead(303, { location: app + "/mail", "cache-control": "no-store", "referrer-policy": "no-referrer" });
+        response.end();
+        return;
+      }
+    }
     return page(response, options, 200, { ok: true, connectorId: connector.id, message: `${connector.name} is connected${connection.account ? ` as ${connection.account}` : ""}.` });
   } catch (error) {
     const known = error instanceof ConnectorError;

@@ -8,7 +8,7 @@
  * agree on:
  *
  *  - where the gateway is (`gatewayHttpUrl`): NEXT_PUBLIC_GATEWAY_HTTP_URL,
- *    else the origin of NEXT_PUBLIC_GATEWAY_WS_URL, else localhost:8787;
+ *    else the WebSocket host. Loopback is for local testing only.
  *  - who is asking: the session cookie (`credentials: "include"`) plus the
  *    stored owner token as a Bearer header (never in a URL);
  *  - which workspace: the `x-sibyl-workspace` header from the app session;
@@ -17,22 +17,37 @@
 import { currentWorkspaceId } from "./app-session";
 import { readOwnerToken } from "../components/SignIn";
 
-const DEFAULT_GATEWAY = "http://localhost:8787";
-
-/** The gateway's WebSocket address (the live session). */
-export const gatewayWsUrl = process.env.NEXT_PUBLIC_GATEWAY_WS_URL ?? "ws://localhost:8787";
-
-/** The gateway's HTTP origin (no trailing slash). */
+// A saved Mac development setting must never point an iPhone back at itself.
+// HTTPS hosts use the private Serve port or the existing same-origin Caddy route.
+function addresses() {
+  const ws = process.env.NEXT_PUBLIC_GATEWAY_WS_URL?.trim();
+  const http = process.env.NEXT_PUBLIC_GATEWAY_HTTP_URL?.trim().replace(/\/+$/, "");
+  const page = typeof window === "undefined" ? undefined : window.location;
+  const local = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+  const remote = page && !local(page.hostname);
+  const secure = page?.protocol === "https:";
+  const allowed = (address: string | undefined) => {
+    if (!address) return false;
+    try {
+      const url = new URL(address);
+      return !(remote && local(url.hostname)) && (!secure || ["wss:", "https:"].includes(url.protocol));
+    } catch {
+      return false;
+    }
+  };
+  const fallback = secure
+    ? page.hostname.endsWith(".ts.net")
+      ? `https://${page.hostname}:8443`
+      : page.origin + "/gateway"
+    : `http://${remote ? page.hostname : "localhost"}:8787`;
+  const base =
+    http && allowed(http) ? http : ws && allowed(ws) ? new URL(ws.replace(/^ws/, "http")).origin : fallback;
+  return { http: base, ws: ws && allowed(ws) ? ws : base.replace(/^http/, "ws") + "/" };
+}
+const gateway = addresses();
+export const gatewayWsUrl = gateway.ws;
 export function gatewayHttpUrl(): string {
-  const explicit = process.env.NEXT_PUBLIC_GATEWAY_HTTP_URL?.trim();
-  if (explicit) return explicit.replace(/\/+$/, "");
-  try {
-    const url = new URL(gatewayWsUrl);
-    url.protocol = url.protocol === "wss:" ? "https:" : "http:";
-    return url.origin;
-  } catch {
-    return DEFAULT_GATEWAY;
-  }
+  return gateway.http;
 }
 
 /** Absolute gateway URL for a path such as `/api/knowledge`. */
@@ -181,7 +196,11 @@ export function gatewayUpload<T>(
   const promise = new Promise<T>((resolve, reject) => {
     xhr.open("POST", gatewayUrlFor(path));
     xhr.withCredentials = true;
-    const headers = { ...gatewayHeaders(), "content-type": body.type || "application/octet-stream", ...(options.headers ?? {}) };
+    const headers = {
+      ...gatewayHeaders(),
+      "content-type": body.type || "application/octet-stream",
+      ...(options.headers ?? {})
+    };
     for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);

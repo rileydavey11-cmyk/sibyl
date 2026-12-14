@@ -38,7 +38,7 @@ const nextConfig = {
     // ("ai") for its AI SDK stream adapter. This app streams over its own
     // WebSocket protocol, so stub it out instead of installing it.
     // @openuidev/devtools is the third-party overlay react-lang auto-mounts in
-    // development; Sibyl ships its own Visual inspector instead.
+    // development. Keep the overlay disabled.
     config.resolve.alias = { ...config.resolve.alias, ai: false, "@openuidev/devtools": false };
     return config;
   }

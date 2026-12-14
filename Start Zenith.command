@@ -75,6 +75,10 @@ if [[ ${1:-} == --connect-droid ]]; then
 fi
 
 touch .env
+if [[ ${1:-} == --setup-google || ${1:-} == --google-local ]]; then
+  source scripts/setup-zenith-google.sh
+  setup_zenith_google "$1"
+fi
 if ! node --env-file=.env -e '
   const key = process.env.OPENROUTER_API_KEY;
   process.exit(key && key !== "sk-or-your-key" ? 0 : 1)
@@ -99,10 +103,22 @@ if [[ -z "$(node --env-file=.env -p 'process.env.SIBYL_DROID || ""')" ]]; then
   esac
 fi
 
-echo "Open http://localhost:3000 when ready. Keep this window open while using Zenith."
-if [[ $(uname -s) == Darwin ]]; then
-  ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1 || true)
-  if [[ -n "$ip" ]]; then echo "On your iPhone using the same Wi-Fi, open http://$ip:3000"; fi
-fi
 export MODEL_SELECTION=auto SCOUT_PROBE=false
+app_url=$(node --env-file=.env -p 'process.env.SIBYL_APP_URL || "http://localhost:3000"')
+echo "Open $app_url when ready. Keep this window open while using Zenith."
+if [[ $app_url == https://*.ts.net ]]; then
+  # Serve a production build over the private HTTPS connection. Refresh it after updates.
+  export HOSTNAME=127.0.0.1
+  build="$(git rev-parse HEAD 2>/dev/null || echo unversioned)-$app_url"
+  if [[ ! -f apps/web/.next/standalone/apps/web/server.js || ! -f apps/gateway/dist/server.cjs ||
+        ! -f node_modules/.zenith-build || $(cat node_modules/.zenith-build) != "$build" ]]; then
+    npx --prefer-offline --yes "$manager" build
+    printf '%s' "$build" > node_modules/.zenith-build
+  fi
+  exec npx --prefer-offline --yes "$manager" start
+fi
+if [[ $(uname -s) == Darwin && $(node --env-file=.env -p 'process.env.GATEWAY_HOST || ""') != 127.0.0.1 ]]; then
+  ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1 || true)
+  if [[ -n "$ip" ]]; then echo "Local Wi-Fi preview only (Google requires HTTPS on iPhone) http://$ip:3000"; fi
+fi
 exec npx --prefer-offline --yes "$manager" dev

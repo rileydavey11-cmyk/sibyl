@@ -260,7 +260,7 @@ function Agenda({ daily }: { daily: boolean }) {
                 })}
               </div>
               <Link className={s.link} href={paths.integrations}>
-                Connect Google or Outlook
+                Calendar accounts
               </Link>
             </section>
             {list(selected, +today === +selected ? "Today" : "Schedule")}

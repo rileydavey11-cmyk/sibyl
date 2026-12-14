@@ -17,6 +17,7 @@
  * - Calls are logged (connector, action, status, duration) — never inputs,
  *   outputs or credentials. Nothing here calls a model.
  */
+import { personalGoogle, personalCallbackAllowed } from "./google/personal.js";
 import { randomUUID } from "node:crypto";
 import {
   AUDIT_ACTIONS,
@@ -267,7 +268,9 @@ export class ConnectorService {
     // Per-resource grants (Enterprise): a policy may limit who can use a given shared connection.
     const granted = (record: ConnectionRecord) =>
       record.scope === "personal" || !principal || authorize(principal, PERMISSIONS.INTEGRATIONS_USE, { workspaceId: ws, resource: { kind: "connection", id: record.id } });
-    const usable = (record: ConnectionRecord) => this.groupConsented(def, record, group) && granted(record);
+    const usable = (record: ConnectionRecord) =>
+      (def !== personalGoogle || (record.scope === "personal" && def.groups.some(g => g.id === group))) &&
+      this.groupConsented(def, record, group) && granted(record);
     return (
       (key ? records.find((record) => record.scope === "personal" && record.ownerKey === key && usable(record)) : undefined) ??
       records.find((record) => record.scope === "workspace" && record.workspaceId === ws && usable(record))
@@ -752,9 +755,18 @@ export class ConnectorService {
       existing = this.store.get(input.connectionId);
       if (!existing || existing.connectorId !== def.id || !this.canManage(actor.principal, existing)) throw new ConnectorError("not_found", "Connection not found", 404);
     }
-    const groups = input.groups === undefined ? (existing?.groups ?? this.defaultGroups(def)) : this.validGroups(def, input.groups, true);
+    if (def === personalGoogle) {
+      if (scope !== "personal" || (existing && existing.scope !== "personal"))
+        throw new ConnectorError("forbidden", "Google is personal only.", 403);
+      if (!personalCallbackAllowed(redirectUri, this.options.env.SIBYL_PUBLIC_GATEWAY_URL))
+        throw new ConnectorError("bad_request", "Open Zenith at its configured HTTPS address or use localhost on the Mac.");
+    }
+    const groups = def === personalGoogle
+      ? this.validGroups(def, def.groups.map(g => g.id), true)
+      : input.groups === undefined ? (existing?.groups ?? this.defaultGroups(def)) : this.validGroups(def, input.groups, true);
     const client = await this.clientCredentials(def);
     if (!client) {
+      if (def === personalGoogle) throw new ConnectorError("not_configured", "Google hasn’t been configured on the Zenith server yet.", 409);
       throw new ConnectorError("not_configured", `${def.name} isn't set up yet: an organization admin needs to add the ${def.vendor} app's client ID and secret (Integrations → ${def.name} → Set up).`, 409);
     }
     const scopes = unique([...def.auth.baseScopes, ...groups.flatMap((id) => def.groups.find((g) => g.id === id)?.scopes ?? [])]);
@@ -818,7 +830,7 @@ export class ConnectorService {
         ...(pending.verifier ? { code_verifier: pending.verifier } : {})
       });
     } catch (error) {
-      const detail = error instanceof ConnectorHttpError && error.detail ? ` (${error.detail})` : "";
+      const detail = def !== personalGoogle && error instanceof ConnectorHttpError && error.detail ? ` (${error.detail})` : "";
       throw new ConnectorError("token_exchange_failed", `${def.vendor} did not accept the sign-in${detail}. Check the app's client secret and redirect URI.`, 502);
     }
     const metadata = this.validMetadata(def, def.tokenMetadata?.(token) ?? {});
@@ -830,6 +842,9 @@ export class ConnectorService {
       ...(userGrant?.accessToken ? { userAccessToken: userGrant.accessToken } : {})
     };
     const appScopes = typeof token.scope === "string" && token.scope.trim() ? splitScopes(token.scope) : pending.scopes;
+    if (def === personalGoogle && (!token.refresh_token || pending.scopes.some(s => !appScopes.includes(s)))) {
+      throw new ConnectorError("not_connected", "Reconnect Google and approve Gmail and Calendar access.", 409);
+    }
     const record = await this.saveConnection(def, {
       scope: pending.scope,
       workspaceId: pending.workspaceId,
@@ -929,6 +944,10 @@ export class ConnectorService {
     delete record.statusMessage;
     delete record.refreshFailures;
     delete record.retryAfter;
+    if (def === personalGoogle) {
+      delete record.account;
+      delete record.accountName;
+    }
     if (existing && existing.authKind === "oauth2" && input.authKind === "oauth2" && !credentials.refreshToken) {
       const previous = this.store.credentialsOf(existing.id)?.refreshToken;
       if (previous) credentials = { ...credentials, refreshToken: previous };

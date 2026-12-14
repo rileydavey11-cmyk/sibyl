@@ -5,8 +5,7 @@ import { useEffect } from "react";
 import { MemoryTab } from "../../components/MemoryTab";
 import { ModelAccessCard } from "../../components/ModelAccessCard";
 import { SecretsPanel } from "../../components/SecretsPanel";
-import { ModelsSettings, Toggle, UsageSettings, VoiceSettings } from "../../components/SettingsPanel";
-import { useVisualInspectorSetting, visualInspectorInDevelopment } from "../../components/VisualInspector";
+import { ModelsSettings, UsageSettings, VoiceSettings } from "../../components/SettingsPanel";
 import { useGateway } from "../../lib/gateway";
 import { paths } from "../../lib/routes";
 import type { TurnMetrics } from "@open-gpt-live/protocol";
@@ -93,20 +92,8 @@ export function SecretsSection() {
 export function DiagnosticsSection() {
   const { gatewayUrl, sessionId, capabilities, status } = useGateway();
   const { latency, turn, vad, liveMode, adaptiveEnabled } = useVoiceDiagnostics();
-  const inspector = useVisualInspectorSetting();
   return (
     <div className="fieldStack">
-      <Toggle
-        label="Visual inspector"
-        description={
-          visualInspectorInDevelopment
-            ? "Always on in development. Shows each generated visual: errors, warnings, timing and its source."
-            : "A small Visuals button in the corner shows each generated visual: errors, warnings, timing and its source. Stays in this browser."
-        }
-        checked={visualInspectorInDevelopment || inspector.enabled}
-        disabled={visualInspectorInDevelopment}
-        onChange={inspector.setEnabled}
-      />
       <TurnMetricsPanel turn={turn} />
       <LatencyPanel snapshot={latency} />
       <VadPanel snapshot={vad} liveMode={liveMode} adaptiveEnabled={adaptiveEnabled} />
