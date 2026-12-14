@@ -4,7 +4,7 @@ import { presetPriceShort } from "../lib/pricing";
 import type { ReactNode } from "react";
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import type { ModelCatalog, ModelPreset, SessionSettings } from "@open-gpt-live/protocol";
+import type { ModelCatalog, ModelPreset, SessionCapabilities, SessionSettings } from "@open-gpt-live/protocol";
 import { Icon } from "./Icon";
 import { VoiceWave } from "./VoiceWave";
 import { VOICE_LABELS, type VoiceState } from "./voice-state";
@@ -35,6 +35,7 @@ interface ComposerProps {
   catalog: ModelCatalog | null;
   settings: SessionSettings | null;
   activePresetId: string | null;
+  capabilities: SessionCapabilities | null;
   onChangeSettings: (patch: Partial<SessionSettings>) => void;
   onOpenSettings: () => void;
   /** Spend in this session (USAGE_UPDATE), shown in the model menu. */
@@ -116,7 +117,8 @@ export function Composer(props: ComposerProps) {
     input.style.overflowY = input.scrollHeight > 168 ? "auto" : "hidden";
   }, [props.value]);
 
-  const free = props.activePresetId === "free";
+  const droid = props.settings?.chatProvider === "droid";
+  const chatOnly = droid || props.activePresetId === "free";
   const voiceActive = props.liveMode || props.pushToTalk;
   const activePreset = props.catalog?.presets?.find((preset) => preset.id === props.activePresetId);
   const voiceModel = props.catalog?.voice?.find((model) => model.id === props.settings?.voiceModel);
@@ -266,13 +268,14 @@ export function Composer(props: ComposerProps) {
             </>
           ) : null}
           {props.hideModelMenu ? null : props.agentSlot}
-          {!free && props.mediaControls}
+          {!chatOnly && props.mediaControls}
           {props.hideModelMenu ? null : (
             <ModelMenu
               catalog={props.catalog}
               settings={props.settings}
               activePreset={activePreset}
-              label={activePreset?.label ?? voiceModel?.label ?? "Models"}
+              capabilities={props.capabilities}
+              label={droid ? "Droid" : activePreset?.label ?? voiceModel?.label ?? "Models"}
               onChange={props.onChangeSettings}
               onOpenSettings={props.onOpenSettings}
               sessionUsd={props.sessionUsd}
@@ -286,9 +289,9 @@ export function Composer(props: ComposerProps) {
               type="button"
               className={`roundBtn voiceBtn${props.liveMode ? " on" : ""}${props.pushToTalk ? " holding" : ""}`}
               aria-pressed={props.liveMode}
-              aria-label={free ? "Voice unavailable in Free" : props.liveMode ? "End voice conversation" : "Talk to Sibyl (hold to talk once)"}
-              title={free ? "Switch from Free to use voice" : props.liveMode ? "End voice" : "Tap for hands-free · hold to talk"}
-              disabled={free || !props.connected || (props.responding && !props.liveMode && !props.pushToTalk)}
+              aria-label={chatOnly ? (droid ? "Voice unavailable in Droid" : "Voice unavailable in Free") : props.liveMode ? "End voice conversation" : "Talk to Sibyl (hold to talk once)"}
+              title={chatOnly ? "Select a voice-enabled OpenRouter preset" : props.liveMode ? "End voice" : "Tap for hands-free · hold to talk"}
+              disabled={chatOnly || !props.connected || (props.responding && !props.liveMode && !props.pushToTalk)}
               onPointerDown={(event) => {
                 event.preventDefault();
                 pressStart();
@@ -363,6 +366,7 @@ function ModelMenu(props: {
   catalog: ModelCatalog | null;
   settings: SessionSettings | null;
   activePreset?: ModelPreset;
+  capabilities: SessionCapabilities | null;
   label: string;
   onChange: (patch: Partial<SessionSettings>) => void;
   onOpenSettings: () => void;
@@ -394,6 +398,8 @@ function ModelMenu(props: {
   const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
   const presets = (props.catalog?.presets ?? []).filter((preset) => matches(preset.label));
   const free = props.activePreset?.id === "free";
+  const droid = props.settings?.chatProvider === "droid";
+  const droidModel = props.capabilities?.droidModel;
   const voices = free ? [] : (props.catalog?.voice ?? []).filter((model) => matches(`${model.label} ${model.id}`));
   const brains = needle ? (props.catalog?.llm ?? []).filter((model) => matches(`${model.label} ${model.id}`)) : [];
 
@@ -416,6 +422,35 @@ function ModelMenu(props: {
 
       {open ? (
         <div className="popover" role="menu">
+          {props.capabilities?.provider === "openrouter" ? (
+            <div className="segmented providerPicker" role="group" aria-label="Chat provider">
+              {(["openrouter", "droid"] as const).map((provider) => {
+                const selected = (provider === "droid") === droid;
+                return (
+                  <button key={provider} type="button" role="menuitemradio" aria-checked={selected}
+                    className={selected ? "active" : ""}
+                    disabled={provider === "droid" && !droidModel}
+                    onClick={() => {
+                      setQuery("");
+                      if (!selected) props.onChange({ chatProvider: provider });
+                    }}>
+                    {provider === "droid" ? "Droid" : "OpenRouter"}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {props.capabilities?.provider === "openrouter" && !droidModel ? (
+            <p className="providerNote">Start Sibyl with SIBYL_DROID=true on your Mac to enable Droid.</p>
+          ) : null}
+          {droid ? (
+            <div className="providerNote">
+              <strong>{droidModel ?? "Droid unavailable"}</strong>
+              {droidModel ? "Text chats and project sorting use the Droid CLI on your Mac. Usage depends on your Droid account and model." :
+                "Select OpenRouter to continue chatting."}
+            </div>
+          ) : (
+          <>
           <input
             className="popoverSearch"
             autoFocus={window.matchMedia("(pointer: fine)").matches}
@@ -512,6 +547,8 @@ function ModelMenu(props: {
             <p className="popoverEmpty">No models match “{query}”.</p>
           ) : null}
 
+          </>
+          )}
           <div className="popoverDivider" />
           <button
             type="button"
@@ -527,7 +564,7 @@ function ModelMenu(props: {
             <span className="popoverLabel">All models &amp; voice settings</span>
             <span className="popoverChevron" aria-hidden>›</span>
           </button>
-          {props.sessionUsd !== undefined && props.onOpenUsage ? (
+          {!droid && props.sessionUsd !== undefined && props.onOpenUsage ? (
             <button
               type="button"
               className="popoverItem usageSpend"

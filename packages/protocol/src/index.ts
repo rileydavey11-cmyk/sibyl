@@ -301,6 +301,8 @@ export interface ModelCatalog {
 }
 
 export interface SessionSettings extends VoiceEngineSettings, VoiceLatencySettings {
+  /** The separate provider choice preserves the previous OpenRouter model. */
+  chatProvider?: "openrouter" | "droid";
   /** Voice brain: hears the user's audio and replies conversationally. */
   voiceModel?: string;
   /** Deep brain (or the only model when no voice brain is configured). */
@@ -316,6 +318,8 @@ export interface SessionSettings extends VoiceEngineSettings, VoiceLatencySettin
 
 export interface SessionCapabilities {
   provider: string;
+  /** Present only when the self-hosted gateway has enabled its local Droid bridge. */
+  droidModel?: string;
   genUi: boolean;
   tts: boolean;
   realtimeStt: boolean;
@@ -1100,6 +1104,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
       settings: settings as SessionSettings,
       capabilities: {
         provider: caps.provider,
+        ...(isNonEmptyString(caps.droidModel) ? { droidModel: caps.droidModel } : {}),
         genUi: caps.genUi,
         tts: caps.tts,
         realtimeStt: caps.realtimeStt,
@@ -1137,6 +1142,10 @@ function parseSettingsPatch(
 ): ParseResult<Partial<SessionSettings>> {
   if (!isRecord(input)) return fail("settings must be an object");
   const out: Partial<SessionSettings> = {};
+  if (input.chatProvider !== undefined) {
+    if (input.chatProvider !== "openrouter" && input.chatProvider !== "droid") return fail("Unknown chat provider");
+    out.chatProvider = input.chatProvider;
+  }
   for (const key of ["voiceModel", "llmModel", "sttModel", "ttsModel", "ttsVoice"] as const) {
     const value = input[key];
     if (value === undefined) continue;

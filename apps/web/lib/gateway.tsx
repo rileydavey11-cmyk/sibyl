@@ -128,6 +128,7 @@ function storedPatch(
   speech?: SpeechProviderCapability
 ): Partial<SessionSettings> {
   const patch: Partial<SessionSettings> = {};
+  if (stored.chatProvider === "droid") patch.chatProvider = "droid";
   if (stored.llmModel && stored.llmModel !== current.llmModel && catalog.llm.some((m) => m.id === stored.llmModel)) {
     patch.llmModel = stored.llmModel;
   }
@@ -254,7 +255,12 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const updateSettings = useCallback((patch: Partial<SessionSettings>, persist = true) => {
-    if (persist) writeStoredSettings({ ...readStoredSettings(), ...patch });
+    if (persist) {
+      const stored = readStoredSettings();
+      // Choosing an OpenRouter preset from Settings or the sidebar also exits Droid.
+      if (patch.llmModel && !patch.chatProvider && stored.chatProvider === "droid") patch = { ...patch, chatProvider: "openrouter" };
+      writeStoredSettings({ ...stored, ...patch });
+    }
     const socket = socketRef.current;
     if (socket) sendRaw(socket, { type: WS_EVENTS.SESSION_UPDATE, settings: patch });
   }, []);
@@ -487,7 +493,7 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
   const agentsClient = useMemo(() => ({ send, subscribe, connected }), [send, subscribe, connected]);
   const agents = useAgents(agentsClient);
 
-  const activePresetId =
+  const activePresetId = settings?.chatProvider === "droid" ? null :
     catalog?.presets?.find(
       (preset) =>
         settings &&

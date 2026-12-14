@@ -136,3 +136,17 @@ test("parseServerMessage validates Gateway messages before browser state", () =>
     }
   );
 });
+
+test("provider selection is limited to supported values and the gateway advertises its configured Droid model", () => {
+  const type = WS_EVENTS.SESSION_UPDATE;
+  assert.equal(parseClientMessage({ type, settings: { chatProvider: "other" } }).success, false);
+  const result = parseServerMessage({
+    type: WS_EVENTS.SESSION_CONFIG,
+    settings: { llmModel: "openrouter/free", chatProvider: "droid", sttModel: "test", speak: false, genUi: false },
+    catalog: { llm: [], stt: [], tts: [] },
+    capabilities: { provider: "openrouter", droidModel: "Droid default", realtimeStt: false, genUi: false, tts: false }
+  });
+  assert.ok(result.success && result.data.type === WS_EVENTS.SESSION_CONFIG);
+  assert.equal(result.data.capabilities.droidModel, "Droid default");
+  assert.equal(result.data.settings.chatProvider, "droid");
+});

@@ -219,6 +219,8 @@ export function ChatScreen({ active }: { active: boolean }) {
     updateSettings,
     activePresetId
   } = gateway;
+  const droid = settings?.chatProvider === "droid";
+  const chatOnly = droid || activePresetId === "free";
   const router = useRouter();
   const pathname = usePathname() ?? "/";
   const shell = useShell();
@@ -349,14 +351,14 @@ export function ChatScreen({ active }: { active: boolean }) {
   });
 
   useEffect(() => {
-    if (activePresetId !== "free") return;
+    if (!chatOnly) return;
     if (liveModeRef.current || realtime.activeRef.current) cleanupLiveMode(true);
     cancelPushToTalkRecording();
-  }, [activePresetId]);
+  }, [chatOnly]);
 
   useEffect(() => {
-    if (activePresetId === "free" && chatMedia.mode !== "chat") chatMedia.setMode("chat");
-  }, [activePresetId, chatMedia.mode, chatMedia.setMode]);
+    if (chatOnly && chatMedia.mode !== "chat") chatMedia.setMode("chat");
+  }, [chatOnly, chatMedia.mode, chatMedia.setMode]);
 
   const canSend = useMemo(
     () =>
@@ -2160,6 +2162,10 @@ export function ChatScreen({ active }: { active: boolean }) {
     const prepared = fromComposer ? chatMedia.prepare(uploaded) : { attachments: [] as AttachmentRef[] };
     const files = [...uploaded, ...prepared.attachments.filter((ref) => !uploaded.some((file) => file.id === ref.id))];
     if (!text && files.length === 0) return;
+    if (droid && files.some((file) => isImageMime(file.mime))) {
+      setError("Switch to OpenRouter or remove the image to send this message.");
+      return;
+    }
     if (fromComposer) {
       setInput("");
       clearAttachments();
@@ -2743,6 +2749,7 @@ export function ChatScreen({ active }: { active: boolean }) {
                 catalog={catalog}
                 settings={settings}
                 activePresetId={activePresetId}
+                capabilities={gateway.capabilities}
                 onChangeSettings={(patch) => updateSettings(patch)}
                 onOpenSettings={() => openSettings("models")}
                 sessionUsd={usage?.sessionUsd}

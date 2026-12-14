@@ -42,7 +42,7 @@ export function Sidebar(props: SidebarProps) {
 
   const presets = props.catalog?.presets ?? [];
   const isActivePreset = (preset: { settings: Partial<SessionSettings> }) =>
-    Boolean(props.settings) &&
+    Boolean(props.settings) && props.settings?.chatProvider !== "droid" &&
     Object.entries(preset.settings).every(
       ([key, value]) => props.settings?.[key as keyof SessionSettings] === value
     );

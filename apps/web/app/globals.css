@@ -1842,6 +1842,30 @@ code {
   color: var(--ink-text);
 }
 
+.segmented.providerPicker {
+  margin: 2px 2px 6px;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-box);
+  background: var(--subtle);
+}
+.providerPicker button {
+  flex: 1;
+  height: 40px;
+  background: transparent;
+  border-color: transparent;
+  font-size: 14px;
+}
+.providerPicker button:disabled { opacity: .55; }
+.providerNote {
+  margin: 10px 12px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.providerNote strong { display: block; color: var(--text); margin-bottom: 4px; }
+
 .planGrid {
   display: grid;
   gap: 16px;

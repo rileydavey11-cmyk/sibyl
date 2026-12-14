@@ -25,6 +25,7 @@ import { createMeteredFetch } from "./metering/fetch.js";
 import type { GatewayProviders, GatewayServerHandle, GatewayTenant, ModelUpdate } from "./gateway.js";
 import { loadProjectEnvironment } from "./environment.js";
 import { createGatewayServer } from "./gateway.js";
+import { createDroidProvider } from "./droid.js";
 import { liveKitSpeechFromEnv } from "./voice/livekit-inference.js";
 import { createJsonLogger } from "./logger.js";
 import { deploymentMode } from "./tenancy/mode.js";
@@ -161,6 +162,12 @@ async function main(): Promise<void> {
     const holder: { current: ModelUpdate } = { current: tenantModels };
     const tenantModelsNow = () => holder.current;
     const providers = createProviders(tenantConfig);
+    if (!hosted && tenantConfig.provider === "openrouter" && process.env.SIBYL_DROID === "true") {
+      providers.droid = createDroidProvider({
+        model: process.env.SIBYL_DROID_MODEL?.trim(),
+        apiKey: process.env.FACTORY_API_KEY?.trim()
+      });
+    }
     // Knowledge OCR (images, scanned PDFs) picks its vision model from the live catalog.
     runtime.knowledge?.ocr?.useCatalog(() => tenantModelsNow().catalog);
     const brain = () => ({

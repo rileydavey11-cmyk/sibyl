@@ -454,3 +454,58 @@ test("OpenRouter Free survives catalog refresh, budget downgrade and provider fa
     await gateway.close();
   }
 });
+
+test("Droid handles chat and project sorting without OpenRouter fallback and preserves the Free choice", async () => {
+  const runtime = createTestRuntime();
+  runtime.meter.check = () => ({ allowed: true, downgrade: true });
+  const router: Recorded = { llm: [] };
+  const droid: Recorded = { llm: [] };
+  const mock = providers(() => "Router reply", router);
+  mock.droid = providers((_, n) => {
+    if (n === 2) throw new Error("Droid needs sign-in");
+    return n === 3 ? "[1]" : "Droid reply";
+  }, droid).llm;
+  await withGateway(mock, async ({ port }) => {
+    const { client, close } = await connect(port);
+    try {
+      const config = (after: number) => client.waitFor<ServerSessionConfigMessage>((m) => m.type === WS_EVENTS.SESSION_CONFIG, after);
+      assert.equal((await config(0)).capabilities.droidModel, "Droid default");
+      const before = client.messages.length;
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { chatProvider: "droid", llmModel: "openrouter/free" } });
+      assert.equal((await config(before)).settings.chatProvider, "droid");
+      for (const id of ["one", "two"]) {
+        client.send({ type: WS_EVENTS.USER_TEXT, requestId: id, text: "Test " + id });
+        await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === id);
+      }
+      assert.ok(client.messages.some((m) => m.type === "error" && m.message.includes("Droid needs sign-in")));
+      assert.ok(droid.llm[1]?.messages.some((m) => m.content === "Droid reply"));
+      await listAfter(client);
+      client.send({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId: "default", action: { kind: "save", name: "Test", description: "" } });
+      client.send({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId: "default", action: { kind: "organise" } });
+      await client.waitFor((m) => m.type === WS_EVENTS.PROJECTS_RESULT && m.kind === "organise");
+      assert.equal(droid.llm.length, 3);
+      assert.equal(router.llm.length, 0);
+      const switched = client.messages.length;
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { chatProvider: "openrouter" } });
+      assert.equal((await config(switched)).settings.llmModel, "openrouter/free");
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: "back", text: "Back" });
+      await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === "back");
+      assert.equal(router.llm[0]?.model, "openrouter/free");
+    } finally { close(); }
+  }, { runtime, providerName: "openrouter", modelCatalog: {
+    ...liveCatalog, presets: [{ id: "cheapest", label: "Cheapest", settings: { llmModel: "brain/deep" } }]
+  } });
+});
+
+test("a restored Droid selection with a disabled bridge never sends a message to OpenRouter", async () => {
+  const rec: Recorded = { llm: [] };
+  await withGateway(providers(() => "Router", rec), async ({ port }) => {
+    const { client, close } = await connect(port);
+    try {
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { chatProvider: "droid" } });
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: "disabled", text: "Test" });
+      await client.waitFor((m) => m.type === "error" && m.requestId === "disabled" && m.message.includes("Droid is disabled"));
+      assert.equal(rec.llm.length, 0);
+    } finally { close(); }
+  }, { providerName: "openrouter" });
+});

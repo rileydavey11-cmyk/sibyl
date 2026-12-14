@@ -77,6 +77,7 @@ import { userView } from "./identity/service.js";
 import { handleSignupHttp } from "./identity/signup-http.js";
 import type { SignupService } from "./identity/signup.js";
 import { OnboardingService, handleOnboardingHttp } from "./onboarding/index.js";
+import { DROID_ROUTE } from "./droid.js";
 import { chatCatalog, FREE_ROUTER_MODEL } from "./models.js";
 import { ProjectError, updateProjects } from "./projects.js";
 import type { ProjectsRequest } from "@open-gpt-live/protocol";
@@ -138,8 +139,13 @@ export const DEFAULT_MAX_AUDIO_TURN_BYTES = 25 * 1024 * 1024;
 const defaultSystemPrompt =
   "You are Sibyl, a concise realtime AI assistant. Answer clearly and keep context from the conversation.";
 
+function chatOnly(model?: string): boolean {
+  return model === FREE_ROUTER_MODEL || model === DROID_ROUTE;
+}
+
 export interface GatewayProviders {
   llm: LLMProvider;
+  droid?: LLMProvider;
   stt: STTProvider;
   streamingStt?: StreamingSTTProvider;
   tts?: TTSProvider;
@@ -1244,14 +1250,14 @@ class GatewayConnection implements VoiceSessionPort {
       return;
     }
 
-    if (this.freeChat && (
+    if (this.chatOnlyModel && (
       message.type === WS_EVENTS.VAD_SPEECH_START || message.type === WS_EVENTS.VAD_SPEECH_END ||
       message.type === WS_EVENTS.AUDIO_CHUNK || message.type === VOICE_LATENCY_EVENTS.SPEECH_PAUSE ||
       message.type === REALTIME_EVENTS.JOIN || message.type === AGENT_EVENTS.VOICE_PREVIEW ||
       (message.type === WS_EVENTS.USER_TEXT && message.media)
     )) {
       const requestId = "requestId" in message ? message.requestId : undefined;
-      this.send({ type: "error", requestId, message: "Switch from Free to use voice or generate media." });
+      this.send({ type: "error", requestId, message: "Select an OpenRouter voice or media preset to use this feature." });
       if (requestId && message.type === WS_EVENTS.USER_TEXT) {
         this.send({ type: WS_EVENTS.LLM_DONE, requestId, reason: "error" });
       }
@@ -1497,21 +1503,21 @@ class GatewayConnection implements VoiceSessionPort {
     }
     const run = kind === "organise" ? new AbortController() : undefined;
     if (run) this.projectRun = run;
-    const selectedModel = this.session.settings.llmModel;
+    const selectedModel = this.chatOnlyModel ?? this.session.settings.llmModel;
     try {
       const result = await updateProjects({
         store: this.config.runtime.store,
         ownerId: this.config.runtime.ownerId,
         scope: { workspaceId, userId, viewAll },
         list: () => this.conversations.list(),
-        current,
+        current: () => current() && !run?.signal.aborted,
         classify: async (system, input) => {
-          if (!run || !current()) throw new ProjectError("Workspace changed.");
+          if (!run || run.signal.aborted || !current()) throw new ProjectError("Workspace or provider changed.");
           const requestId = this.config.createId();
           const budget = this.budgetFor("brain", selectedModel, requestId);
           if (!budget) throw new ProjectError("AI access or budget blocked this run. No conversations moved.");
           let text = "";
-          for await (const chunk of this.providers.llm.streamText(
+          for await (const chunk of this.chatProvider(budget.model).streamText(
             [{ role: "system", content: system }, { role: "user", content: input }],
             {
               signal: AbortSignal.any([run.signal, AbortSignal.timeout(60000)]),
@@ -1624,8 +1630,21 @@ class GatewayConnection implements VoiceSessionPort {
     this.pushUsage();
   }
 
+  private get chatOnlyModel(): string | undefined {
+    if (this.session.settings.chatProvider === "droid") return DROID_ROUTE;
+    return this.session.settings.llmModel === FREE_ROUTER_MODEL ? FREE_ROUTER_MODEL : undefined;
+  }
+
   private get freeChat(): boolean {
-    return this.session.settings.llmModel === FREE_ROUTER_MODEL;
+    return this.chatOnlyModel === FREE_ROUTER_MODEL;
+  }
+
+  private chatProvider(model?: string): LLMProvider {
+    if (model !== DROID_ROUTE) return this.providers.llm;
+    // A remembered selection must fail closed if the Mac was restarted without Droid.
+    return this.providers.droid ?? {
+      async *streamText() { throw new Error("Droid is disabled. Start Sibyl with SIBYL_DROID=true on your Mac."); }
+    };
   }
 
   /** Labels for metered provider calls. */
@@ -1643,11 +1662,10 @@ class GatewayConnection implements VoiceSessionPort {
     model: string | undefined,
     requestId: string
   ): { model: string | undefined } | undefined {
-    // Agent preferences and economy mode must never override a free turn.
-    if (this.freeChat) {
-      if (feature === "voice") return undefined;
-      model = FREE_ROUTER_MODEL;
-    }
+    // Never redirect a pending turn to a different provider while context is loading.
+    if ((this.chatOnlyModel === DROID_ROUTE) !== (model === DROID_ROUTE)) return undefined;
+    if (feature === "voice" && this.chatOnlyModel) return undefined;
+    if (this.freeChat) model = FREE_ROUTER_MODEL;
     const budget = checkTurnBudget({
       meter: this.config.runtime.meter,
       ownerId: this.config.runtime.ownerId,
@@ -1671,7 +1689,7 @@ class GatewayConnection implements VoiceSessionPort {
       this.economyMode = budget.economy;
       this.pushUsage();
     }
-    const chosen = model === FREE_ROUTER_MODEL ? model : budget.model ?? model;
+    const chosen = chatOnly(model) ? model : budget.model ?? model;
     // Organization policy: the model must be on the allowlist (when there is one).
     const refusal = chosen ? this.modelRefusal(chosen) : undefined;
     if (refusal) {
@@ -1746,6 +1764,7 @@ class GatewayConnection implements VoiceSessionPort {
   private capabilities(): SessionCapabilities {
     return {
       provider: this.config.providerName,
+      ...(this.providers.droid ? { droidModel: this.config.env.SIBYL_DROID_MODEL?.trim() || "Droid default" } : {}),
       genUi: Boolean(this.config.genUiSystemPrompt),
       tts: Boolean(this.providers.tts),
       realtimeStt: this.config.realtimeSttEnabled,
@@ -1765,6 +1784,16 @@ class GatewayConnection implements VoiceSessionPort {
       this.send({ type: "error", message });
     };
 
+    if (patch.chatProvider) {
+      if (this.config.providerName !== "openrouter") return reject("Provider selection requires OpenRouter.");
+      if (patch.chatProvider === "droid" && !this.providers.droid) {
+        // Keep an unavailable saved provider selected, so the next prompt cannot go to OpenRouter.
+        this.send({ type: "error", message: "Droid is disabled. Start Sibyl with SIBYL_DROID=true on your Mac." });
+      }
+      next.chatProvider = patch.chatProvider;
+    } else if (patch.llmModel && next.chatProvider === "droid") {
+      next.chatProvider = "openrouter";
+    }
     for (const key of ["voiceModel", "llmModel"] as const) {
       const refusal = patch[key] !== undefined ? this.modelRefusal(patch[key]!) : undefined;
       if (refusal) return reject(refusal);
@@ -1826,12 +1855,15 @@ class GatewayConnection implements VoiceSessionPort {
       next.speechProvider = patch.speechProvider;
     }
 
-    if (next.llmModel === FREE_ROUTER_MODEL && !this.freeChat) {
-      this.interruptCurrentRun("Free selected");
-      for (const controller of this.session.brainRuns.values()) controller.abort("Free selected");
-      this.preemptive.cancel(undefined, "Free selected");
-      for (const id of this.session.audioTurns.keys()) this.cancelAudioTurn(id, "Free selected");
-      this.realtimeVoice?.close("Free selected");
+    const providerChanged = (next.chatProvider === "droid") !== (this.session.settings.chatProvider === "droid");
+    if (providerChanged || (next.llmModel === FREE_ROUTER_MODEL && this.session.settings.llmModel !== FREE_ROUTER_MODEL)) {
+      const reason = "Chat provider or preset changed";
+      this.interruptCurrentRun(reason);
+      this.projectRun?.abort(reason);
+      for (const controller of this.session.brainRuns.values()) controller.abort(reason);
+      this.preemptive.cancel(undefined, reason);
+      for (const id of this.session.audioTurns.keys()) this.cancelAudioTurn(id, reason);
+      this.realtimeVoice?.close(reason);
       this.realtimeVoice = undefined;
       this.session.pendingSpeech = undefined;
     }
@@ -1893,7 +1925,7 @@ class GatewayConnection implements VoiceSessionPort {
     if (this.session.current) {
       this.interruptCurrentRun("new user message");
     }
-    const free = this.freeChat;
+    const pinnedModel = this.chatOnlyModel;
     const picked = await this.pickAgent(requestId, text, agentId);
     if (picked === false) {
       this.send({ type: WS_EVENTS.LLM_DONE, requestId, reason: "error" });
@@ -1901,7 +1933,7 @@ class GatewayConnection implements VoiceSessionPort {
     }
     text = picked;
     if (attachments?.length) {
-      await this.handleAttachedText(requestId, text, timing, attachments, free);
+      await this.handleAttachedText(requestId, text, timing, attachments, pinnedModel);
       return;
     }
 
@@ -1918,7 +1950,7 @@ class GatewayConnection implements VoiceSessionPort {
     const entry: LLMMessage = { role: "user", content: text };
     this.session.history.push(entry);
     this.beginStoredTurn(requestId, entry, timing);
-    await this.streamAssistantResponse(requestId, timing, undefined, { typed, model: free ? FREE_ROUTER_MODEL : undefined });
+    await this.streamAssistantResponse(requestId, timing, undefined, { typed, model: pinnedModel });
   }
 
   /**
@@ -1931,7 +1963,7 @@ class GatewayConnection implements VoiceSessionPort {
     text: string,
     timing: RequestTiming,
     attachments: AttachmentRef[],
-    free: boolean
+    pinnedModel?: string
   ): Promise<void> {
     const typed = this.isLive();
     if (typed) this.session.turnCounter += 1;
@@ -1952,8 +1984,8 @@ class GatewayConnection implements VoiceSessionPort {
       if (file.kind !== "image") step(`file-${file.id}`, `Read ${file.name}`, "ok", file.summary);
     }
     // The Free router selects an image-capable free model or fails. Never use the paid vision fallback.
-    let model = free ? FREE_ROUTER_MODEL : undefined;
-    if (prepared.imageCount > 0 && !free && !this.freeChat) {
+    let model = pinnedModel;
+    if (prepared.imageCount > 0 && !model && !this.chatOnlyModel) {
       const current = this.session.settings.llmModel;
       const vision = pickVisionModel(current, (this.config.modelCatalog?.llm ?? []).map((option) => option.id), this.config.env);
       if (!vision) {
@@ -1991,7 +2023,7 @@ class GatewayConnection implements VoiceSessionPort {
   /** Memory, then the enabled skills list and "Relevant knowledge" for the latest user message (deep brain and typed chat). */
   private async withBrainContext(prompt: string, agent?: AgentTurn, model?: string): Promise<string> {
     // Local memory is safe. Knowledge search may call a paid embedding model.
-    if (this.freeChat || model === FREE_ROUTER_MODEL) return this.withMemory(prompt);
+    if (this.chatOnlyModel || chatOnly(model)) return this.withMemory(prompt);
     const runtime = this.config.runtime;
     const last = [...this.session.history].reverse().find((entry) => entry.role === "user");
     const content = last?.content as unknown;
@@ -2614,7 +2646,7 @@ class GatewayConnection implements VoiceSessionPort {
   private warmUpVoice(): void {
     const live = this.config.live;
     const model = this.session.settings.voiceModel;
-    if (!live?.warmUp || !model || this.disposed || this.freeChat) return;
+    if (!live?.warmUp || !model || this.disposed || this.chatOnlyModel) return;
     if (this.config.providerName === "openrouter" && !this.session.userChosen.has("voiceModel")) return;
     // No warm-up spend when the budget (or an organization's AI credits) would block the turn anyway.
     const { meter, ownerId } = this.config.runtime;
@@ -2692,7 +2724,7 @@ class GatewayConnection implements VoiceSessionPort {
 
   private llmParamsFor(model: string | undefined): Record<string, unknown> | undefined {
     // Custom provider parameters can contain paid fallback models or plugins.
-    if (model === FREE_ROUTER_MODEL) return undefined;
+    if (chatOnly(model)) return undefined;
     return model ? this.config.llmParams[model] : undefined;
   }
 
@@ -2859,7 +2891,7 @@ class GatewayConnection implements VoiceSessionPort {
    */
   private async runDeepBrain(parentRequestId: string, task: string, options: { speak?: boolean } = {}): Promise<{ requestId: string; gist: string; visual: boolean; entry: LLMMessage } | undefined> {
     const live = this.config.live;
-    if (!live || !this.session.settings.llmModel || this.freeChat) return;
+    if (!live || !this.session.settings.llmModel || this.chatOnlyModel) return;
     const brainId = this.config.createId();
     // The agent that answered the voice turn also does the deep work.
     const agent = this.agentTurn?.requestId === parentRequestId ? this.agentTurn : undefined;
@@ -3074,7 +3106,7 @@ class GatewayConnection implements VoiceSessionPort {
     const chatSystemPrompt = plan
       ? undefined
       : (await this.withBrainContext(
-          this.session.settings.genUi && this.config.genUiSystemPrompt ? this.config.genUiSystemPrompt : this.config.systemPrompt,
+          model !== DROID_ROUTE && this.session.settings.genUi && this.config.genUiSystemPrompt ? this.config.genUiSystemPrompt : this.config.systemPrompt,
           agent,
           model
         )) + (agent?.systemBlock ?? "");
@@ -3096,7 +3128,7 @@ class GatewayConnection implements VoiceSessionPort {
     }
     timing.llmStartedAt = prestarted?.startedAt ?? this.config.now();
     const run: ActiveRun = {
-      speak: !chat.typed && model !== FREE_ROUTER_MODEL,
+      speak: !chat.typed && !chatOnly(model),
       requestId,
       controller: new AbortController(),
       stage: "llm_streaming",
@@ -3170,7 +3202,7 @@ class GatewayConnection implements VoiceSessionPort {
     };
 
     const genUi =
-      !plan && this.session.settings.genUi && Boolean(this.config.genUiSystemPrompt);
+      !plan && model !== DROID_ROUTE && this.session.settings.genUi && Boolean(this.config.genUiSystemPrompt);
     const splitter =
       genUi || plan?.parser === "genui" ? new SpeechUiSplitter() : undefined;
     const voiceParser = plan?.parser === "voice" ? new VoiceReplyParser() : undefined;
@@ -3201,7 +3233,7 @@ class GatewayConnection implements VoiceSessionPort {
     const messages = plan ? plan.messages : this.session.history;
     let winningModel = model;
     // A tool can independently call a paid service, even when inference is free.
-    const tools = plan || model === FREE_ROUTER_MODEL ? [] : this.availableTools(agent);
+    const tools = plan || chatOnly(model) ? [] : this.availableTools(agent);
     const voiceReply =
       plan?.parser === "voice" && plan.speakOnly === undefined
         ? prestarted ?? this.voiceBrainStream(requestId, messages, model, plan.backupModel, run.controller.signal)
@@ -3225,7 +3257,7 @@ class GatewayConnection implements VoiceSessionPort {
         ? singleChunk(plan.speakOnly)
         : voiceReply
           ? voiceReply.stream
-          : this.providers.llm.streamText(messages, {
+          : this.chatProvider(model).streamText(messages, {
               signal: run.controller.signal,
               meta: this.usageMeta(feature, requestId),
               ...(model ? { model } : {}),
@@ -3985,7 +4017,7 @@ class GatewayConnection implements VoiceSessionPort {
   /** Provider + cheap model for the learning loop's reflection call. */
   private reflectWith(model: string | undefined): { reflectWith?: { provider: NonNullable<GatewayProviders["toolLlm"]>; model: string } } {
     const provider = this.providers.toolLlm;
-    if (model === FREE_ROUTER_MODEL || this.freeChat) return {};
+    if (chatOnly(model) || this.chatOnlyModel) return {};
     const cheap = economyModel("brain", this.config.modelCatalog) ?? model;
     return provider && cheap ? { reflectWith: { provider, model: cheap } } : {};
   }
