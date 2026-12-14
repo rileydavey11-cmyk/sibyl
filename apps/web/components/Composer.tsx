@@ -275,7 +275,7 @@ export function Composer(props: ComposerProps) {
               settings={props.settings}
               activePreset={activePreset}
               capabilities={props.capabilities}
-              label={droid ? "Droid" : activePreset?.label ?? voiceModel?.label ?? "Models"}
+              label={activePreset?.label ?? voiceModel?.label ?? "Models"}
               onChange={props.onChangeSettings}
               onOpenSettings={props.onOpenSettings}
               sessionUsd={props.sessionUsd}
@@ -400,6 +400,20 @@ function ModelMenu(props: {
   const free = props.activePreset?.id === "free";
   const droid = props.settings?.chatProvider === "droid";
   const droidModel = props.capabilities?.droidModel;
+  const models = props.capabilities?.droidModels ?? [];
+  const selectedId = props.settings?.droidModelId;
+  const selectedModel = models.find((model) => model.id === selectedId);
+  const label = !droid ? props.label : selectedId ? selectedModel?.label ?? "Select model" : "Droid";
+  const rank = (model: (typeof models)[number]) =>
+    model.id === selectedId ? 0 : model.description === "ChatGPT plan" ? 1 :
+    model.description !== "Droid" ? 2 : model.id.startsWith("gpt-") ? 3 : 4;
+  const filtered = models.filter((model) => matches(`${model.label} ${model.id} ${model.description}`))
+    .sort((a, b) => rank(a) - rank(b));
+  const selectDroid = (id: string | null) => {
+    props.onChange({ chatProvider: "droid", droidModelId: id });
+    setQuery("");
+    setOpen(false);
+  };
   const voices = free ? [] : (props.catalog?.voice ?? []).filter((model) => matches(`${model.label} ${model.id}`));
   const brains = needle ? (props.catalog?.llm ?? []).filter((model) => matches(`${model.label} ${model.id}`)) : [];
 
@@ -415,7 +429,7 @@ function ModelMenu(props: {
         <span className="modelPillIcon" aria-hidden>
           <Icon name="sparkle" size={14} />
         </span>
-        <span className="modelPillLabel">{props.label}</span>
+        <span className="modelPillLabel" title={droid ? `Droid · ${label}` : label}>{label}</span>
         {props.activePreset ? <span className="badge">Auto</span> : null}
         <Icon name="chevronDown" size={14} />
       </button>
@@ -443,22 +457,51 @@ function ModelMenu(props: {
           {props.capabilities?.provider === "openrouter" && !droidModel ? (
             <p className="providerNote">Open Connect Droid.command on your Mac, then restart Sibyl.</p>
           ) : null}
-          {droid ? (
-            <div className="providerNote">
-              <strong>{droidModel ?? "Droid unavailable"}</strong>
-              {droidModel ? "Text chats and project sorting use the Droid CLI on your Mac. Usage depends on your Droid account and model." :
-                "Select OpenRouter to continue chatting."}
-            </div>
-          ) : (
-          <>
           <input
             className="popoverSearch"
             autoFocus={window.matchMedia("(pointer: fine)").matches}
-            placeholder="Search models…"
+            aria-label="Search models"
+            placeholder={droid ? "Search Droid models…" : "Search models…"}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
 
+          {droid ? (
+            !droidModel ? <p className="providerNote">Droid unavailable. Select OpenRouter to continue chatting.</p> :
+            <>
+              {selectedId && !selectedModel ? (
+                <p className="providerNote" role="alert">Your saved model is unavailable. Choose another Droid model.</p>
+              ) : null}
+              {!needle ? (
+                <button type="button" role="menuitemradio" aria-checked={!selectedId}
+                  className={`popoverItem${!selectedId ? " selected" : ""}`}
+                  onClick={() => selectDroid(null)}>
+                  <span className="monogram"><Icon name="sparkle" size={14} /></span>
+                  <span className="popoverLabel">{droidModel === "Droid default" ? droidModel : `Default · ${droidModel}`}</span>
+                  {!selectedId ? <Icon name="check" size={16} className="popoverCheck" /> : null}
+                </button>
+              ) : null}
+              {!models.length ? (
+                <p className="providerNote">Couldn’t load models. Check your Droid sign-in on the Mac and restart Sibyl.</p>
+              ) : !filtered.length ? (
+                <p className="popoverEmpty">No Droid models match “{query}”.</p>
+              ) : (
+                <div className="droidModels">
+                  <p className="popoverSection">Text chat &amp; project sorting · Account limits apply</p>
+                  {filtered.map((model) => (
+                    <button key={model.id} type="button" role="menuitemradio" aria-checked={model.id === selectedId}
+                      className={`popoverItem${model.id === selectedId ? " selected" : ""}`}
+                      onClick={() => selectDroid(model.id)} title={model.id}>
+                      <span className="popoverLabel">{model.label}</span>
+                      <span className="badge subtle">{model.description}</span>
+                      {model.id === selectedId ? <Icon name="check" size={16} className="popoverCheck" /> : null}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+          <>
           {presets.length ? (
             <>
               <p className="popoverSection">Auto-picked presets</p>

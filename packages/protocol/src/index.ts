@@ -303,6 +303,8 @@ export interface ModelCatalog {
 export interface SessionSettings extends VoiceEngineSettings, VoiceLatencySettings {
   /** The separate provider choice preserves the previous OpenRouter model. */
   chatProvider?: "openrouter" | "droid";
+  /** Null restores the gateway's configured Droid default. */
+  droidModelId?: string | null;
   /** Voice brain: hears the user's audio and replies conversationally. */
   voiceModel?: string;
   /** Deep brain (or the only model when no voice brain is configured). */
@@ -320,6 +322,7 @@ export interface SessionCapabilities {
   provider: string;
   /** Present only when the self-hosted gateway has enabled its local Droid bridge. */
   droidModel?: string;
+  droidModels?: ModelOption[];
   genUi: boolean;
   tts: boolean;
   realtimeStt: boolean;
@@ -1098,6 +1101,8 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
     ) {
       return invalidServer("session.config requires capabilities");
     }
+    const droidModels = caps.droidModels === undefined ? undefined : parseModelOptions(caps.droidModels);
+    if (droidModels && !droidModels.success) return invalidServer("Invalid Droid model list");
     return validServer({
       type: WS_EVENTS.SESSION_CONFIG,
       catalog: catalog.data,
@@ -1105,6 +1110,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
       capabilities: {
         provider: caps.provider,
         ...(isNonEmptyString(caps.droidModel) ? { droidModel: caps.droidModel } : {}),
+        ...(droidModels?.success ? { droidModels: droidModels.data } : {}),
         genUi: caps.genUi,
         tts: caps.tts,
         realtimeStt: caps.realtimeStt,
@@ -1145,6 +1151,13 @@ function parseSettingsPatch(
   if (input.chatProvider !== undefined) {
     if (input.chatProvider !== "openrouter" && input.chatProvider !== "droid") return fail("Unknown chat provider");
     out.chatProvider = input.chatProvider;
+  }
+  if (input.droidModelId === null) out.droidModelId = null;
+  else if (input.droidModelId !== undefined) {
+    if (!isNonEmptyString(input.droidModelId) || input.droidModelId.length > MAX_MODEL_ID_LENGTH) {
+      return fail("Invalid Droid model ID");
+    }
+    out.droidModelId = input.droidModelId;
   }
   for (const key of ["voiceModel", "llmModel", "sttModel", "ttsModel", "ttsVoice"] as const) {
     const value = input[key];

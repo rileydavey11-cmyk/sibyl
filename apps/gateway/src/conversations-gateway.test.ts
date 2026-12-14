@@ -461,6 +461,7 @@ test("Droid handles chat and project sorting without OpenRouter fallback and pre
   const router: Recorded = { llm: [] };
   const droid: Recorded = { llm: [] };
   const mock = providers(() => "Router reply", router);
+  mock.droidModels = [{ id: "plan:gpt", label: "My GPT", description: "ChatGPT plan" }];
   mock.droid = providers((_, n) => {
     if (n === 2) throw new Error("Droid needs sign-in");
     return n === 3 ? "[1]" : "Droid reply";
@@ -470,8 +471,9 @@ test("Droid handles chat and project sorting without OpenRouter fallback and pre
     try {
       const config = (after: number) => client.waitFor<ServerSessionConfigMessage>((m) => m.type === WS_EVENTS.SESSION_CONFIG, after);
       assert.equal((await config(0)).capabilities.droidModel, "Droid default");
+      assert.deepEqual((await config(0)).capabilities.droidModels, mock.droidModels);
       const before = client.messages.length;
-      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { chatProvider: "droid", llmModel: "openrouter/free" } });
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { chatProvider: "droid", droidModelId: "plan:gpt", llmModel: "openrouter/free" } });
       assert.equal((await config(before)).settings.chatProvider, "droid");
       for (const id of ["one", "two"]) {
         client.send({ type: WS_EVENTS.USER_TEXT, requestId: id, text: "Test " + id });
@@ -483,7 +485,15 @@ test("Droid handles chat and project sorting without OpenRouter fallback and pre
       client.send({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId: "default", action: { kind: "save", name: "Test", description: "" } });
       client.send({ type: WS_EVENTS.PROJECTS_REQUEST, workspaceId: "default", action: { kind: "organise" } });
       await client.waitFor((m) => m.type === WS_EVENTS.PROJECTS_RESULT && m.kind === "organise");
+      assert.deepEqual(droid.llm.map((call) => call.model), ["plan:gpt", "plan:gpt", "plan:gpt"]);
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { droidModelId: "missing" } });
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: "stale", text: "No fallback" });
+      await client.waitFor((m) => m.type === "error" && m.requestId === "stale" && m.message.includes("unavailable"));
       assert.equal(droid.llm.length, 3);
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { droidModelId: null } });
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: "default", text: "Default" });
+      await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === "default");
+      assert.equal(droid.llm[3]?.model, "sibyl:droid");
       assert.equal(router.llm.length, 0);
       const switched = client.messages.length;
       client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { chatProvider: "openrouter" } });

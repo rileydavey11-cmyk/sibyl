@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline";
+import type { ModelOption } from "@open-gpt-live/protocol";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LLMMessage, LLMProvider } from "@open-gpt-live/adapters";
@@ -18,6 +20,64 @@ export async function droidBinary(): Promise<string> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ERR_MODULE_NOT_FOUND") return "droid";
     throw error;
+  }
+}
+
+type DroidConfig = { model?: string; binary?: string; apiKey?: string };
+
+function droidEnv(apiKey?: string) {
+  const { HOME, PATH, USER, TMPDIR, LANG } = process.env;
+  return { HOME, PATH, USER, TMPDIR, LANG, ...(apiKey ? { FACTORY_API_KEY: apiKey } : {}) };
+}
+
+async function isolatedSettings(cwd: string) {
+  const settings = join(cwd, "settings.json");
+  await writeFile(settings, JSON.stringify({ hooks: { hooksDisabled: true } }), { mode: 0o600 });
+  return ["--disable-builtin-skills", "--require-folder-trust", "--no-cloud-sync", "--settings", settings];
+}
+
+/** Ask the installed CLI for its catalog without starting a chat or sending a prompt.
+ * Only expose picker fields, never raw account metadata or custom provider configuration. */
+export async function listDroidModels(config: DroidConfig): Promise<ModelOption[]> {
+  const binary = config.binary ?? await droidBinary();
+  const cwd = await mkdtemp(join(tmpdir(), "sibyl-models-"));
+  try {
+    const args = ["exec", "--input-format", "stream-jsonrpc", "--output-format", "stream-jsonrpc",
+      ...await isolatedSettings(cwd)];
+    const child = execFile(binary, args, { cwd, env: droidEnv(config.apiKey), timeout: 12000, maxBuffer: 4194304 });
+    const lines = createInterface({ input: child.stdout! });
+    // Spawn errors can close stdout without emitting the EOF readline expects.
+    child.once("error", () => lines.close());
+    child.stdin?.on("error", () => {}).end(JSON.stringify({
+      jsonrpc: "2.0", type: "request", factoryApiVersion: "1.0.0", factoryProtocolVersion: "1.406.0",
+      id: "models", method: "droid.list_models", params: { includeDisabled: false }
+    }) + "\n");
+    try {
+      for await (const line of lines) {
+        let reply;
+        try { reply = JSON.parse(line); } catch { continue; }
+        if (reply?.id !== "models" || !Array.isArray(reply.result?.models)) continue;
+        const found = new Map<string, ModelOption>();
+        for (const item of reply.result.models) {
+          if (!item || item.disabled || item.deprecated || typeof item.id !== "string" ||
+              !item.id.trim() || item.id.length > 200 || /^-|[\x00-\x1f]/.test(item.id) ||
+              item.id === DROID_ROUTE || typeof item.displayName !== "string" || !item.displayName.trim()) continue;
+          const description = item.credentialSource === "chatgpt-plan" ? "ChatGPT plan"
+            : item.credentialSource === "openrouter-account" ? "OpenRouter account"
+            : item.credentialSource === "github-copilot-plan" ? "GitHub Copilot"
+            : item.credentialSource === "vercel-ai-gateway-account" ? "Vercel AI Gateway"
+            : item.isCustom ? "Custom" : "Droid";
+          found.set(item.id, { id: item.id, label: item.displayName.trim(), description });
+        }
+        return [...found.values()];
+      }
+      return [];
+    } finally {
+      lines.close();
+      child.kill();
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
 }
 
@@ -48,26 +108,21 @@ function failure(diagnostic: string): Error {
 
 /** Each turn is independent. Sibyl owns the history, and the CLI owns its login.
  * No shell, inherited gateway secrets, project hooks or filesystem tools. */
-export function createDroidProvider(config: { model?: string; binary?: string; apiKey?: string } = {}): LLMProvider {
+export function createDroidProvider(config: DroidConfig = {}): LLMProvider {
   return {
-    async *streamText(messages, { signal } = {}) {
+    async *streamText(messages, { signal, model } = {}) {
       signal?.throwIfAborted();
       const prompt = promptFor(messages);
       const binary = config.binary ?? await droidBinary();
       const cwd = await mkdtemp(join(tmpdir(), "sibyl-droid-"));
       try {
-        const settings = join(cwd, "settings.json");
-        await writeFile(settings, JSON.stringify({ hooks: { hooksDisabled: true } }), { mode: 0o600 });
-        const args = [
-          "exec", "--output-format", "json", "--only-tools", "TodoWrite",
-          "--disable-builtin-skills", "--require-folder-trust", "--no-cloud-sync", "--settings", settings
-        ];
-        if (config.model) args.push("--model", config.model);
-        const { HOME, PATH, USER, TMPDIR, LANG } = process.env;
+        const args = ["exec", "--output-format", "json", "--only-tools", "TodoWrite", ...await isolatedSettings(cwd)];
+        const selected = model && model !== DROID_ROUTE ? model : config.model;
+        if (selected) args.push("--model", selected);
         const reply = await new Promise<string>((resolve, reject) => {
           const child = execFile(binary, args, {
             cwd, signal, timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
-            env: { HOME, PATH, USER, TMPDIR, LANG, ...(config.apiKey ? { FACTORY_API_KEY: config.apiKey } : {}) }
+            env: droidEnv(config.apiKey)
           }, (error, stdout, stderr) => {
             if (signal?.aborted) return reject(signal.reason);
             if (error?.code === "ENOENT") return reject(new Error("Open Start Sibyl.command on the Mac to install the included Droid package."));

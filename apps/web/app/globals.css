@@ -1864,7 +1864,12 @@ code {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.providerNote strong { display: block; color: var(--text); margin-bottom: 4px; }
+.droidModels .popoverLabel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+}
+.droidModels .badge { flex: none; }
 
 .planGrid {
   display: grid;

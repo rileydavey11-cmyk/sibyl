@@ -140,6 +140,9 @@ test("parseServerMessage validates Gateway messages before browser state", () =>
 test("provider selection is limited to supported values and the gateway advertises its configured Droid model", () => {
   const type = WS_EVENTS.SESSION_UPDATE;
   assert.equal(parseClientMessage({ type, settings: { chatProvider: "other" } }).success, false);
+  for (const droidModelId of [false, "", "a".repeat(201)]) {
+    assert.equal(parseClientMessage({ type, settings: { droidModelId } }).success, false);
+  }
   const result = parseServerMessage({
     type: WS_EVENTS.SESSION_CONFIG,
     settings: { llmModel: "openrouter/free", chatProvider: "droid", sttModel: "test", speak: false, genUi: false },

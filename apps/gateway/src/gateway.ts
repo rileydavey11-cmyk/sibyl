@@ -146,6 +146,7 @@ function chatOnly(model?: string): boolean {
 export interface GatewayProviders {
   llm: LLMProvider;
   droid?: LLMProvider;
+  droidModels?: ModelCatalog["llm"];
   stt: STTProvider;
   streamingStt?: StreamingSTTProvider;
   tts?: TTSProvider;
@@ -1642,9 +1643,17 @@ class GatewayConnection implements VoiceSessionPort {
   private chatProvider(model?: string): LLMProvider {
     if (model !== DROID_ROUTE) return this.providers.llm;
     // A remembered selection must fail closed if the Mac was restarted without Droid.
-    return this.providers.droid ?? {
+    const droid = this.providers.droid;
+    if (!droid) return {
       async *streamText() { throw new Error("Droid is disabled. Open Connect Droid.command on your Mac, then restart Sibyl."); }
     };
+    const id = this.session.settings.droidModelId;
+    if (!id) return droid;
+    // Never fall back to a potentially billable default when a saved model disappears.
+    if (!this.providers.droidModels?.some((entry) => entry.id === id)) return {
+      async *streamText() { throw new Error("This Droid model is unavailable. Select another model in the chat picker."); }
+    };
+    return { streamText: (messages, options) => droid.streamText(messages, { ...options, model: id }) };
   }
 
   /** Labels for metered provider calls. */
@@ -1691,7 +1700,8 @@ class GatewayConnection implements VoiceSessionPort {
     }
     const chosen = chatOnly(model) ? model : budget.model ?? model;
     // Organization policy: the model must be on the allowlist (when there is one).
-    const refusal = chosen ? this.modelRefusal(chosen) : undefined;
+    const refusal = (chosen ? this.modelRefusal(chosen) : undefined) ??
+      (chosen === DROID_ROUTE && this.session.settings.droidModelId ? this.modelRefusal(this.session.settings.droidModelId) : undefined);
     if (refusal) {
       this.send({ type: "error", requestId, scope: "llm", message: refusal });
       return undefined;
@@ -1764,7 +1774,10 @@ class GatewayConnection implements VoiceSessionPort {
   private capabilities(): SessionCapabilities {
     return {
       provider: this.config.providerName,
-      ...(this.providers.droid ? { droidModel: this.config.env.SIBYL_DROID_MODEL?.trim() || "Droid default" } : {}),
+      ...(this.providers.droid ? {
+        droidModel: this.config.env.SIBYL_DROID_MODEL?.trim() || "Droid default",
+        droidModels: this.providers.droidModels ?? []
+      } : {}),
       genUi: Boolean(this.config.genUiSystemPrompt),
       tts: Boolean(this.providers.tts),
       realtimeStt: this.config.realtimeSttEnabled,
@@ -1784,6 +1797,7 @@ class GatewayConnection implements VoiceSessionPort {
       this.send({ type: "error", message });
     };
 
+    if (patch.droidModelId !== undefined) next.droidModelId = patch.droidModelId;
     if (patch.chatProvider) {
       if (this.config.providerName !== "openrouter") return reject("Provider selection requires OpenRouter.");
       if (patch.chatProvider === "droid" && !this.providers.droid) {
@@ -1856,7 +1870,8 @@ class GatewayConnection implements VoiceSessionPort {
     }
 
     const providerChanged = (next.chatProvider === "droid") !== (this.session.settings.chatProvider === "droid");
-    if (providerChanged || (next.llmModel === FREE_ROUTER_MODEL && this.session.settings.llmModel !== FREE_ROUTER_MODEL)) {
+    const droidChanged = next.chatProvider === "droid" && next.droidModelId !== this.session.settings.droidModelId;
+    if (providerChanged || droidChanged || (next.llmModel === FREE_ROUTER_MODEL && this.session.settings.llmModel !== FREE_ROUTER_MODEL)) {
       const reason = "Chat provider or preset changed";
       this.interruptCurrentRun(reason);
       this.projectRun?.abort(reason);
