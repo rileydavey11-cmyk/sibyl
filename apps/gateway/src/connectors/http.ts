@@ -9,7 +9,7 @@
  * valid, unused `state` that belongs to the same signed-in person and
  * browser session that started the flow.
  */
-import { personalGoogle } from "./google/personal.js";
+import { personalGoogle, googleGateway } from "./google/personal.js";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { IdentityService } from "../identity/service.js";
@@ -118,7 +118,7 @@ async function serve(options: ConnectorsHttpOptions, request: IncomingMessage, r
         const result = await service.beginOAuth(
           actor,
           { connectorId: record.connectorId, scope: record.scope, ...(input.groups !== undefined ? { groups: input.groups } : {}), workspaceId: record.workspaceId, connectionId: id },
-          service.redirectUri(origin)
+          service.redirectUri(origin, record.connectorId)
         );
         return reply(200, result);
       }
@@ -132,7 +132,7 @@ async function serve(options: ConnectorsHttpOptions, request: IncomingMessage, r
         const record = await service.connectApiKey(actor, { connectorId, scope: input.scope, groups: input.groups, workspaceId, credentials: input.credentials });
         return reply(201, { connection: service.connectionView(principal, record) });
       }
-      const result = await service.beginOAuth(actor, { connectorId, scope: input.scope, ...(input.groups !== undefined ? { groups: input.groups } : {}), workspaceId }, service.redirectUri(origin));
+      const result = await service.beginOAuth(actor, { connectorId, scope: input.scope, ...(input.groups !== undefined ? { groups: input.groups } : {}), workspaceId }, service.redirectUri(origin, connectorId));
       return reply(200, result);
     }
 
@@ -170,7 +170,7 @@ async function callback(options: ConnectorsHttpOptions, request: IncomingMessage
     );
     options.log?.("connectors.oauth_completed", { connector: connector.id, connectionId: connection.id });
     if (connector === personalGoogle) {
-      const remote = options.env?.SIBYL_PUBLIC_GATEWAY_URL?.startsWith("https://");
+      const remote = googleGateway(options.env ?? {})?.startsWith("https://");
       const app = options.env?.SIBYL_APP_URL?.trim().replace(/\/+$/, "") || "http://localhost:3000";
       if (remote ? app.startsWith("https://") : app === "http://localhost:3000") {
         response.writeHead(303, { location: app + "/mail", "cache-control": "no-store", "referrer-policy": "no-referrer" });

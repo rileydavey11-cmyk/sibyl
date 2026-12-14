@@ -14,7 +14,7 @@ export function ConnectGoogle({ reconnect = false }: { reconnect?: boolean }) {
   async function connect() {
     if (busy) return;
     if (location.protocol !== "https:" && location.hostname !== "localhost") {
-      setError("Use the private HTTPS address on your iPhone or open Zenith on localhost on the Mac.");
+      setError("Connect Google once on the Mac at http://localhost:3000 or use your Zenith server’s HTTPS address.");
       return;
     }
     setBusy(true);

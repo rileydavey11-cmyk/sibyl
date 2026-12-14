@@ -2,7 +2,7 @@
 # Serve only inside the user's tailnet. Never enable public Funnel.
 setup_zenith_google() {
   local app gateway ts dns json_path
-  if [[ "$1" == --google-local ]]; then
+  if [[ "$1" != --google-tailscale ]]; then
     app=http://localhost:3000
     gateway=http://localhost:8787
   else
@@ -34,18 +34,19 @@ setup_zenith_google() {
       }' "$dns"
   fi
 
-  echo "Create a Google Cloud project, enable Gmail API and Google Calendar API, and add your email as an External test user."
+  echo "Use Google Personal mode with the account whose Gmail and Calendar you want in Zenith."
+  echo "https://console.cloud.google.com/auth/overview/personal"
   echo "Create a Web application OAuth client with this exact authorised redirect URI"
   echo "$gateway/api/connectors/oauth/callback"
   printf '%s' "$gateway/api/connectors/oauth/callback" | pbcopy
   echo "Copied the callback to your clipboard."
-  echo "https://console.cloud.google.com/auth/clients"
+  echo "Enable the Gmail and Google Calendar APIs in this same project."
   echo "Download the Web client JSON outside this repository. Press Return to select it."
   read -r
   json_path=$(osascript -e 'POSIX path of (choose file with prompt "Select the downloaded Google OAuth Web client JSON")')
   (cd apps/gateway && node --import tsx src/connectors/google/import-client.ts "$json_path" "$gateway")
   echo "Saved to the encrypted Zenith vault. Remove the downloaded JSON from Downloads."
-  if [[ "$1" == --google-local ]]; then
+  if [[ "$1" != --google-tailscale ]]; then
     save_setting SIBYL_PUBLIC_GATEWAY_URL ""
     save_setting ALLOWED_ORIGINS "$app"
   else
@@ -56,9 +57,10 @@ setup_zenith_google() {
   save_setting GATEWAY_HOST 127.0.0.1
   save_setting NEXT_PUBLIC_GATEWAY_HTTP_URL "$gateway"
   save_setting NEXT_PUBLIC_GATEWAY_WS_URL "${gateway/http/ws}"
-  if [[ "$1" != --google-local ]]; then
+  if [[ "$1" == --google-tailscale ]]; then
     "$ts" serve --bg --https=8443 http://127.0.0.1:8787
     "$ts" serve --bg --https=443 http://127.0.0.1:3000
   fi
-  echo "Open $app and select Mail → Connect Google."
+  echo "After Zenith starts, open $app and select Mail → Connect Google."
+  echo "Launch Zenith normally next time. Only repeat setup to change Google clients."
 }

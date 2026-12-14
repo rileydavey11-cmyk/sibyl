@@ -38,6 +38,16 @@ export const personalGoogle: ConnectorDefinition = {
   }
 };
 
+// A server behind the standard Zenith proxy needs only its canonical app URL.
+// Never infer a public OAuth destination from an incoming Host header.
+export function googleGateway(env: NodeJS.ProcessEnv): string | undefined {
+  const explicit = env.SIBYL_PUBLIC_GATEWAY_URL?.trim().replace(/\/+$/, "");
+  if (explicit) return explicit;
+  const app = env.SIBYL_APP_URL?.trim().replace(/\/+$/, "");
+  if (!app?.startsWith("https://")) return undefined;
+  return app + "/gateway";
+}
+
 export function personalCallbackAllowed(uri: string, configured?: string) {
   const path = "/api/connectors/oauth/callback";
   const base = configured?.trim().replace(/\/+$/, "");

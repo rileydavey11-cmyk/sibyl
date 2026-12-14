@@ -2,12 +2,22 @@
 
 ## Connect Google on your iPhone
 
-Zenith runs on your Mac. Its private HTTPS address works while the Mac is awake, Zenith is running, and both devices are on your personal Tailscale network. Use your own network because other devices with access to these ports can reach the sign-in screen. Anyone with your Zenith credentials can use your connected mail.
+If the laptop is temporary, you can keep testing Zenith and connect Google once you have your permanent HTTPS address. Use **Google Personal mode** with your own Google Account. Only the account that created the Personal project can authorise it. [Personal mode](https://support.google.com/cloud/answer/15544987) avoids the seven-day expiry of External test grants. Google can still expire or revoke access.
 
-### One-time Mac setup
+Zenith sign-in and Gmail access are separate. Your Zenith login renews with regular use on the same site. Expect to sign in to Zenith again on a new domain. Gmail and Calendar share a backend connection that refreshes automatically.
 
-1. Create a Zenith owner account if you haven't already. Install [Tailscale](https://tailscale.com/download) on your Mac and iPhone. Sign in to the same private network and enable MagicDNS and HTTPS certificates. Tailscale Serve uses your Mac's stable DNS name. Changing the machine or network name will require a new redirect URI.
-2. Stop the running Zenith process with **Control+C**. In Terminal, run the commands below.
+### Set up the permanent server
+
+1. Use a stable HTTPS address. Follow the [deployment guide](deployment.md) to proxy the app at `/` and the gateway at `/gateway/`. Keep the gateway data directory on persistent storage, including across container replacement. Configure your Zenith owner account before allowing public access.
+2. Set `SIBYL_APP_URL` and `ALLOWED_ORIGINS` to your HTTPS site origin. Remove any Mac or Tailscale overrides for `SIBYL_PUBLIC_GATEWAY_URL`, `NEXT_PUBLIC_GATEWAY_HTTP_URL` and `NEXT_PUBLIC_GATEWAY_WS_URL`. Rebuild the web app. The standard proxy uses your site address followed by `/gateway/api/connectors/oauth/callback` as the Google redirect URI. For a separate gateway, set `SIBYL_PUBLIC_GATEWAY_URL` explicitly and append `/api/connectors/oauth/callback` to that address instead.
+3. If you already connected on the Mac, see **Moving an existing connection** below. Otherwise open [Google Personal setup](https://console.cloud.google.com/auth/overview/personal) with your Gmail account. Select **Web application** and add the exact HTTPS redirect URI. Use a new Personal project if your current one is External or Internal. Google does not allow switching between these audience types.
+4. Enable [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) and [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) in that project. Zenith requests `gmail.readonly`, `gmail.compose` and `calendar.readonly`. Compose covers both draft creation and sending.
+5. Save the client ID and secret in the backend host's secret manager as `SIBYL_GOOGLE_CLIENT_ID` and `SIBYL_GOOGLE_CLIENT_SECRET`. Restart the gateway. Keep secrets out of the web build, GitHub and chat. The gateway encrypts the refresh token in its database.
+6. Open the site in Safari, sign in to Zenith and select **Mail → Connect Google**. Approve with the same Google account. Save the new site to your Home Screen. An old shortcut will keep using the old address.
+
+### Optional Mac test before migration
+
+Stop the running app with **Control+C**. This mode runs the gateway on the Mac's loopback interface and disables access through the old Wi-Fi IP. Skip this step to keep using the current iPhone preview.
 
 ```bash
 cd ~/sibyl
@@ -15,18 +25,15 @@ git pull --ff-only
 ./"Start Zenith.command" --setup-google
 ```
 
-3. Keep Terminal open. It prints and copies your exact authorised redirect URI. The private website uses HTTPS on port 443. The gateway uses HTTPS and secure WebSockets on port 8443. The callback includes `:8443/api/connectors/oauth/callback` with no final slash.
-4. In [Google Cloud](https://console.cloud.google.com/projectcreate), create a project for Zenith. Enable [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) and [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
-5. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), set the app name and support email. Choose **External** for a personal Gmail account. Under **Audience**, add yourself as a test user. During external Testing, [Google expires refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). For ongoing use, review the publishing and verification requirements before leaving Testing.
-6. Under **Data Access**, use only `gmail.readonly`, `gmail.compose` and `calendar.readonly`. The compose permission includes sending. At [Clients](https://console.cloud.google.com/auth/clients), create a **Web application** OAuth client. Paste the copied URL under **Authorised redirect URIs**. Download the client JSON to Downloads, outside the repository.
-7. Press Return in Terminal and select the downloaded JSON in the Mac file picker. The importer checks the registered URI and saves the client credentials to the encrypted backend vault. After import, remove the downloaded copy and protect your Zenith data directory and encryption key. Do not paste the JSON, client secret or any token into chat, GitHub or the Zenith web app.
-8. Follow any Tailscale Serve enablement prompt. Open the HTTPS app address printed in Terminal in Safari, sign in to Zenith and tap **Mail → Connect Google**. Approve the requested permissions. Save the HTTPS page to your Home Screen. An old Wi-Fi shortcut still points to the previous address.
+The setup copies `http://localhost:8787/api/connectors/oauth/callback` to the clipboard. Create the Personal web client as above using this test callback and enable the two APIs. Download the Web client JSON outside the repository. Press Return and select it in the Mac file picker. After successful import into the encrypted backend vault, remove the downloaded copy. Open [Zenith on the Mac](http://localhost:3000), choose **Mail → Connect Google** and approve. Start Zenith normally on future runs.
 
-On future starts use **Start Zenith.command** normally. The setup enables private Tailscale Serve in the background. It never enables public Funnel. To stop sharing these two ports run `tailscale serve --https=443 off` and `tailscale serve --https=8443 off`. Stop Serve before running a different service on those local ports.
+For optional private HTTPS testing on your iPhone, install [Tailscale](https://tailscale.com/download) on both devices, join the same private network and use `--google-tailscale` instead. Register the exact callback the command prints. The Mac must remain awake. This option enables Tailscale Serve on ports 443 and 8443 in the background. Stop sharing with `tailscale serve --https=443 off` and `tailscale serve --https=8443 off` before reusing those ports for other services.
 
-### Mac testing only
+### Moving an existing connection
 
-For a local test without Tailscale, use `./"Start Zenith.command" --google-local` and register `http://localhost:8787/api/connectors/oauth/callback`. Open [Zenith on the Mac](http://localhost:3000). This mode replaces the private URL settings. Run the iPhone setup again to switch back.
+1. Add the new HTTPS callback to the same Personal Web client under [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients). Keep the same client ID. If you choose a new client, reconnect Google on the server.
+2. Stop both gateways and back up each before moving any data. Securely transfer the existing `SIBYL_DATA_DIR` to an empty persistent directory on the server. The default Mac location for this launcher is `apps/gateway/data`. Keep the entire SQLite database, uploads and original `secret.key`. If using `SIBYL_SECRET_KEY` instead of a key file, provide that same key through the server secret manager. Protect the backups and transfer the encryption key separately from the database. Never commit these files.
+3. Start the new gateway against that data. The encrypted client credentials from the Mac vault take precedence over server environment variables. Sign in to the existing Zenith account on your new domain. Check Mail and Calendar. If Google requests fresh consent, use **Accounts → Reconnect Google**. Remove the old test redirect from Google once the move is confirmed.
 
 ### Compose and send
 

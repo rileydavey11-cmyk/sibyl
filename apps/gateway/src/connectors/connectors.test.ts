@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createMemoryStore, createToolRegistry, type Principal, type ToolContext, type ToolRegistry } from "@open-gpt-live/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { SecretVault } from "../secrets/vault.js";
+import { SecretVault, SECRETS_KV_KEY } from "../secrets/vault.js";
 import { redactSecrets } from "../secrets/redact.js";
 import { freeSlots } from "./common.js";
 import { googleConnector } from "./google/index.js";
@@ -12,7 +12,7 @@ import { microsoftConnector } from "./microsoft/index.js";
 import { ConnectorService } from "./service.js";
 import { authorizeParams, startFakeVendor, userPrincipal, type FakeVendor } from "./testing.js";
 import { toModelText } from "./trim.js";
-import { CONNECTIONS_KV_KEY, CREDENTIALS_KV_KEY } from "./store.js";
+import { APPS_KV_KEY, CONNECTIONS_KV_KEY, CREDENTIALS_KV_KEY } from "./store.js";
 
 const GOOGLE_SCOPES = googleConnector.groups.flatMap((g) => g.scopes).concat(["openid", "email", "profile"]).join(" ");
 const MS_SCOPES = "openid profile email User.Read Mail.Read Mail.ReadWrite Mail.Send Calendars.Read Calendars.ReadWrite Files.Read.All Sites.Read.All Files.ReadWrite Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Send";
@@ -581,6 +581,56 @@ describe("Zenith personal Google", () => {
     expect(personalCallbackAllowed(host + path + "/", host)).toBe(false);
     expect(personalCallbackAllowed("https://other.example.com" + path, host)).toBe(false);
   });
+  it("keeps a personal grant across migration and refreshes it without another consent", async () => {
+    const env = await setup(personalGoogle);
+    await configureApps(env);
+    env.google.route("GET", "/gmail/v1/users/me/profile", () => ({ json: { emailAddress: "personal@example.com" } }));
+    gmailRoutes(env.google);
+    const local = env.service.redirectUri("http://localhost:8787", "google");
+    const { authorizeUrl } = await env.service.beginOAuth(
+      { principal: owner, binding: "original" },
+      { connectorId: "google", scope: "personal", workspaceId: "default" },
+      local
+    );
+    const params = authorizeParams(authorizeUrl);
+    expect(params.redirectUri).toBe("http://localhost:8787/api/connectors/oauth/callback");
+    const { connection } = await env.service.completeOAuth(
+      { state: params.state, code: env.google.approve(params.challenge) },
+      async pending => ({ ok: pending.binding === "original" })
+    );
+
+    // A different server has only the copied database records and the original encryption key.
+    const store = createMemoryStore();
+    for (const key of [SECRETS_KV_KEY, APPS_KV_KEY, CONNECTIONS_KV_KEY, CREDENTIALS_KV_KEY]) {
+      const value = await env.store.kv.get("owner", key);
+      if (value !== undefined) await store.kv.set("owner", key, structuredClone(value));
+    }
+    const vault = new SecretVault({ store, key: env.key, log() {} });
+    const server = await new ConnectorService({
+      store, vault, ownerId: "owner", key: env.key, builtins: [personalGoogle],
+      env: { SIBYL_APP_URL: "https://zenith.example.com/" },
+      now: () => env.clock.now, log() {},
+      endpoints: { google: {
+        authorizeUrl: env.google.url + "/auth", tokenUrl: env.google.url + "/token",
+        revokeUrl: env.google.url + "/revoke", apiBases: { gmail: env.google.url }
+      } }
+    }).init();
+    cleanup.push(() => server.close(), () => vault.close(), () => store.close());
+    const state = await server.stateFor(owner, "default", "https://untrusted.example.com");
+    expect(state.connectors[0]?.app?.redirectUri).toBe("https://zenith.example.com/gateway/api/connectors/oauth/callback");
+    expect(state.connections[0]?.id).toBe(connection.id);
+    expect(server.usableConnection(personalGoogle, "gmail_read", member, "default")).toBeUndefined();
+    env.clock.now += 36 * 86400000;
+    const { personal } = await import("../personal/service.js");
+    const inbox = await personal({
+      store, ownerId: "owner", principal: owner, workspaceId: "default", env: {}, connectors: server,
+      current: () => true, classify: async () => "0"
+    }, { kind: "mail", box: "inbox" });
+    expect(inbox.mail?.length).toBeGreaterThan(0);
+    expect(env.google.requests.filter(r => r.path === "/token" && r.body.includes("grant_type=refresh_token"))).toHaveLength(1);
+    expect(env.google.requests.filter(r => r.path === "/token" && r.body.includes("grant_type=authorization_code"))).toHaveLength(1);
+  });
+
   it("requests only Gmail and Calendar, saves a draft and sends only for its owner", async () => {
     const { personal } = await import("../personal/service.js");
     const env = await setup(personalGoogle);

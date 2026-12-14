@@ -40,8 +40,11 @@ function addresses() {
       ? `https://${page.hostname}:8443`
       : page.origin + "/gateway"
     : `http://${remote ? page.hostname : "localhost"}:8787`;
-  const base =
-    http && allowed(http) ? http : ws && allowed(ws) ? new URL(ws.replace(/^ws/, "http")).origin : fallback;
+  // The bundled Caddy/Nginx configuration mounts both HTTP and WS below /gateway/.
+  // Preserve that prefix for session cookies, Google consent and every other API call.
+  const socket = ws && allowed(ws) ? new URL(ws.replace(/^ws/, "http")) : undefined;
+  const socketBase = socket && socket.origin + (/^\/gateway\/?$/.test(socket.pathname) ? "/gateway" : "");
+  const base = http && allowed(http) ? http : socketBase || fallback;
   return { http: base, ws: ws && allowed(ws) ? ws : base.replace(/^http/, "ws") + "/" };
 }
 const gateway = addresses();

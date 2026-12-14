@@ -17,7 +17,7 @@
  * - Calls are logged (connector, action, status, duration) — never inputs,
  *   outputs or credentials. Nothing here calls a model.
  */
-import { personalGoogle, personalCallbackAllowed } from "./google/personal.js";
+import { personalGoogle, personalCallbackAllowed, googleGateway } from "./google/personal.js";
 import { randomUUID } from "node:crypto";
 import {
   AUDIT_ACTIONS,
@@ -758,7 +758,7 @@ export class ConnectorService {
     if (def === personalGoogle) {
       if (scope !== "personal" || (existing && existing.scope !== "personal"))
         throw new ConnectorError("forbidden", "Google is personal only.", 403);
-      if (!personalCallbackAllowed(redirectUri, this.options.env.SIBYL_PUBLIC_GATEWAY_URL))
+      if (!personalCallbackAllowed(redirectUri, googleGateway(this.options.env)))
         throw new ConnectorError("bad_request", "Open Zenith at its configured HTTPS address or use localhost on the Mac.");
     }
     const groups = def === personalGoogle
@@ -1194,7 +1194,7 @@ export class ConnectorService {
               configured: this.appConfiguredSync(def),
               ...(this.appSourceSync(def) ? { source: this.appSourceSync(def)! } : {}),
               ...(admin && this.clientIdSync(def) ? { clientId: this.clientIdSync(def)! } : {}),
-              redirectUri: this.redirectUri(origin),
+              redirectUri: this.redirectUri(origin, def.id),
               settings: (def.appSettings ?? []).map((field) => ({ name: field.name, label: field.label, ...(field.help ? { help: field.help } : {}), value: settingsValues[field.name] ?? field.default })),
               ...(def.appSecrets?.length
                 ? {
@@ -1280,9 +1280,11 @@ export class ConnectorService {
     };
   }
 
-  /** The OAuth redirect URI: SIBYL_PUBLIC_GATEWAY_URL, else the request's origin. */
-  redirectUri(origin?: string): string {
-    return `${this.publicOrigin(origin)}${CALLBACK_PATH}`;
+  /** Personal Google uses the configured HTTPS proxy, or localhost during Mac testing. */
+  redirectUri(origin?: string, connectorId?: string): string {
+    const google = connectorId && this.definition(connectorId) === personalGoogle;
+    const base = google ? googleGateway(this.options.env) : undefined;
+    return `${base || this.publicOrigin(origin)}${CALLBACK_PATH}`;
   }
 
   /** Where vendors reach this gateway: SIBYL_PUBLIC_GATEWAY_URL, else the request's origin. */
