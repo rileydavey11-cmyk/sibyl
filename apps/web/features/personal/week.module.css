@@ -1,0 +1,249 @@
+.week {
+  --height: 60px;
+  --clock: 52px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  border-radius: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.bar,
+.range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar {
+  padding: 12px 14px 6px;
+}
+.range {
+  margin-right: auto;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  position: relative;
+  min-height: 36px;
+}
+.range input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.range:focus-within {
+  outline: 2px solid var(--purple);
+}
+.range input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.dates,
+.grid,
+.allDay {
+  display: grid;
+  grid-template-columns: var(--clock) repeat(7, minmax(0, 1fr));
+}
+.dates {
+  padding: 4px 0 8px;
+}
+.dates button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+  background: none;
+  padding: 0;
+  border: 0;
+}
+.dates b {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  width: 32px;
+  border-radius: 50%;
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--text);
+}
+.dates button[data-today="true"] {
+  color: var(--purple);
+  font-weight: 600;
+}
+.dates button[data-today="true"] b {
+  color: var(--purple);
+  box-shadow: inset 0 0 0 1px var(--purple);
+}
+.dates button[aria-pressed="true"] b {
+  color: white;
+  background: #7135e6;
+}
+.scroll {
+  position: relative;
+  overflow-y: auto;
+  height: clamp(290px, 55dvh, 680px);
+  border-top: 1px solid var(--border);
+  touch-action: pan-y pinch-zoom;
+  scrollbar-width: none;
+}
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+.grid {
+  height: calc(24 * var(--height));
+}
+.hours span {
+  display: block;
+  text-align: right;
+  height: var(--height);
+  padding: 3px 7px 0 0;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.column {
+  position: relative;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+}
+.column[data-selected="true"] {
+  background: color-mix(in srgb, var(--purple) 4%, transparent);
+}
+.hour {
+  display: block;
+  background: none;
+  height: var(--height);
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 0;
+  border-radius: 0;
+}
+@media (hover: hover) {
+  .hour:hover {
+    background: var(--wash);
+  }
+}
+.block {
+  display: block;
+  position: absolute;
+  overflow: hidden;
+  min-height: 13px;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.2;
+  text-decoration: none;
+  padding: 4px;
+  border-radius: 5px;
+  border: 0;
+  border-left: 3px solid var(--tone);
+  color: color-mix(in srgb, var(--tone) 54%, var(--text));
+  background: color-mix(in srgb, var(--tone) 17%, var(--surface));
+  width: 100%;
+}
+button.block {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.block {
+  container-type: inline-size;
+}
+.block strong {
+  display: block;
+  width: 100%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  min-height: 0;
+  overflow: hidden;
+}
+@container (max-width:49px) {
+  .block strong {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
+.block span {
+  margin-top: 2px;
+  font-size: 11px;
+  flex: none;
+}
+.allDay {
+  align-items: start;
+  padding-bottom: 4px;
+}
+.allDay > span {
+  font-size: 10px;
+  color: var(--text-2);
+  text-align: center;
+  padding-top: 4px;
+}
+.allDay .block {
+  position: static;
+  margin: 1px 0;
+  max-height: 36px;
+}
+.now {
+  position: absolute;
+  background: #e44855;
+  height: 2px;
+  width: 100%;
+  pointer-events: none;
+}
+.now:before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: inherit;
+}
+@media (max-width: 760px) {
+  .grid,
+  .dates,
+  .allDay {
+    grid-template-columns: var(--clock) var(--days);
+  }
+  .week {
+    --clock: 35px;
+    --height: 48px;
+    margin: 0 -9px;
+    border-radius: 14px;
+  }
+  .bar {
+    padding: 8px 9px 3px;
+  }
+  .range {
+    font-size: 15px;
+    gap: 4px;
+  }
+  .dates button {
+    font-size: 11px;
+  }
+  .dates b {
+    font-size: 15px;
+    height: 30px;
+    width: 30px;
+  }
+  .hours span {
+    font-size: 10px;
+    padding-right: 4px;
+  }
+  .block {
+    font-size: 10.5px;
+    border-left-width: 2px;
+    padding: 2px;
+    border-radius: 4px;
+  }
+  .block span {
+    font-size: 9px;
+  }
+}

@@ -61,9 +61,13 @@ Create folders and describe what belongs in each. Swipe a message left or tap th
 
 ## Calendar and Daily
 
-Select a date and tap **+ Event**. Tap an event to change its time, title or notes, or to delete it. Overlaps are allowed. New events stay in Zenith. Linked Google and Outlook events open in their source calendar for editing when the provider supplies a link. Each provider returns up to 100 events per displayed period. Scheduled Zenith meetings also appear.
+**Calendar** shows Monday through Sunday. Swipe left or right over the grid or use the arrows to change weeks. Tap the week range to jump to a date. Tap a day to see full event details below the grid. Tap a blank time slot or select a day and tap **+ Event**. Tap an event to change its time, title or notes, or to delete it. Overlaps are allowed. New events stay in Zenith. Linked Google and Outlook events open in their source calendar for editing when the provider supplies a link. Each provider returns up to 100 events per displayed period. Scheduled Zenith meetings also appear.
 
-**Daily** shows today and tomorrow in your device's time zone. **Add task** saves a name, brief and hourly, daily, weekday or weekly schedule. Scheduled tasks use the existing workspace routine permissions and AI budget. Other workspace members with routine access can see them. Keep the Mac awake and the Zenith server running for scheduled updates. Pause or resume from Daily, or open **Manage schedules** for more controls.
+**Daily** shows today's and tomorrow's fixed events in your device's time zone. Use **Add task** for work you need to finish, like a report due at 9 pm. Deadlines are optional. Tasks are private to your account in this workspace. They use no AI and reserve no calendar time. Tap a task to edit it or tick it off. Untick a completed task to reopen it.
+
+**Hobbies** keeps your existing scheduled runs. Choose **Add hobby** and enter a custom brief, or choose **Bands · NZ concerts** and enter your favourite artists. Pick an hourly, daily, weekday or weekly schedule. Concert checks need an AI provider with live search. Verify dates against the linked sources. Hobbies use the workspace AI budget and are visible to members with routine access. Keep the Mac awake and Zenith running for updates. Pause or resume from Daily, or open **Manage schedules** for more controls.
+
+See [future work](../FUTURE_WORK.md) for hosting, Google sign-in, model ratings and concert check follow-ups.
 
 ## Library
 

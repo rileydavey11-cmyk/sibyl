@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { authorize, PERMISSIONS, type Store } from "@open-gpt-live/core";
-import type { AgendaEvent, MailItem, MailState, PersonalAction, PersonalData } from "@open-gpt-live/protocol";
+import type {
+  AgendaEvent,
+  DailyTask,
+  TaskAction,
+  MailItem,
+  MailState,
+  PersonalAction,
+  PersonalData
+} from "@open-gpt-live/protocol";
 import type { RoutineService } from "../routines/service.js";
 import { ownerKeyOf } from "../connectors/service.js";
 import { accounts, calendars, type Account, type Services } from "./accounts.js";
@@ -19,10 +27,15 @@ export async function personal(ctx: Context, a: PersonalAction): Promise<Persona
   const scope = JSON.stringify([workspaceId, ownerKeyOf(principal)]);
   const canMail = authorize(principal, PERMISSIONS.INTEGRATIONS_USE, { workspaceId });
   if (!ctx.current()) throw new PersonalError("Workspace changed.");
+  if (a.kind === "tasks" || a.kind === "task" || a.kind === "completeTask" || a.kind === "removeTask") {
+    if (!authorize(principal, PERMISSIONS.CHAT_USE, { workspaceId }))
+      throw new PersonalError("Task access unavailable.");
+    return updateTasks(ctx, a, "daily-tasks:" + scope);
+  }
   if (a.kind === "schedule") {
     if (!ctx.routines) throw new PersonalError("Scheduling is unavailable.");
     await ctx.routines.createDaily({ principal, workspaceId }, a);
-    return { notice: "Task scheduled." };
+    return { notice: "Hobby scheduled." };
   }
   if (a.kind === "agenda" || a.kind === "event" || a.kind === "removeEvent") {
     if (!authorize(principal, PERMISSIONS.CHAT_USE, { workspaceId }))
@@ -54,7 +67,27 @@ export async function personal(ctx: Context, a: PersonalAction): Promise<Persona
   return mailbox(ctx, a, accounts(ctx), "mail:" + scope);
 }
 
-type MailAction = Exclude<PersonalAction, { kind: "schedule" | "agenda" | "event" | "removeEvent" }>;
+// Personal deadlines don't occupy time on the calendar or trigger AI runs.
+async function updateTasks(ctx: Context, a: TaskAction, key: string): Promise<PersonalData> {
+  const { store, ownerId } = ctx;
+  const saved = await store.kv.get<DailyTask[]>(ownerId, key);
+  const tasks = structuredClone(saved ?? []);
+  if (a.kind === "tasks") return { tasks };
+  const index = tasks.findIndex((t) => t.id === a.id);
+  if (a.id && index < 0) throw new PersonalError("This task no longer exists.");
+  if (a.kind === "removeTask") tasks.splice(index, 1);
+  else if (a.kind === "completeTask") tasks[index]!.done = a.done;
+  else {
+    const fields = { title: a.title.trim(), note: a.note.trim(), due: a.due };
+    if (index >= 0) Object.assign(tasks[index]!, fields);
+    else tasks.push({ ...fields, id: randomUUID(), done: false });
+  }
+  if (!ctx.current() || !(await store.kv.compareAndSet(ownerId, key, saved, tasks)))
+    throw new PersonalError("Tasks changed. Refresh and retry.");
+  return { tasks };
+}
+
+type MailAction = Exclude<PersonalAction, TaskAction | { kind: "schedule" | "agenda" | "event" | "removeEvent" }>;
 export async function mailbox(ctx: Context, a: MailAction, sources: Account[], key: string): Promise<PersonalData> {
   const { store, ownerId } = ctx;
   const mayWrite = authorize(ctx.principal, PERMISSIONS.TOOLS_WRITE, { workspaceId: ctx.workspaceId });

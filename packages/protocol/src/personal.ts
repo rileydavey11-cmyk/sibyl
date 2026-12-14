@@ -50,7 +50,20 @@ export interface ComposeMail {
   body: string;
   threadId?: string;
 }
+export interface DailyTask {
+  id: string;
+  title: string;
+  note: string;
+  due: number | null;
+  done: boolean;
+}
+export type TaskAction =
+  | { kind: "tasks" }
+  | { kind: "task"; id?: string; title: string; note: string; due: number | null }
+  | { kind: "completeTask"; id: string; done: boolean }
+  | { kind: "removeTask"; id: string };
 export type PersonalAction =
+  | TaskAction
   | ComposeMail
   | { kind: "agenda"; start: number; end: number }
   | { kind: "event"; id?: string; title: string; note: string; start: number; end: number }
@@ -62,6 +75,7 @@ export type PersonalAction =
   | { kind: "removeFolder"; id: string }
   | { kind: "file"; message: MailRef; folder: string };
 export interface PersonalData {
+  tasks?: DailyTask[];
   events?: AgendaEvent[];
   accounts?: { id: string; label: string; canSend: boolean; canDraft: boolean }[];
   mail?: MailItem[];
@@ -97,6 +111,20 @@ export function personalAction(value: unknown): value is PersonalAction {
   if (!value || typeof value !== "object") return false;
   const a = value as PersonalAction;
   switch (a.kind) {
+    case "tasks":
+      return true;
+    case "task":
+      return (
+        (a.id === undefined || text(a.id)) &&
+        text(a.title, 160) &&
+        typeof a.note === "string" &&
+        a.note.length <= 4000 &&
+        (a.due === null || (Number.isSafeInteger(a.due) && a.due > 0 && a.due < 8640000000000000))
+      );
+    case "completeTask":
+      return text(a.id) && typeof a.done === "boolean";
+    case "removeTask":
+      return text(a.id);
     case "agenda":
       return dates(a) && a.end - a.start <= 50 * 86400000;
     case "event":

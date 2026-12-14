@@ -10,14 +10,12 @@ import { useAppSession } from "../../lib/app-session";
 import { paths } from "../../lib/routes";
 import { meetingsApi } from "../meetings/api";
 import { usePersonal } from "./client";
-import { day, localInput, clock, onDate, overlaps } from "./dates";
+import { day, localInput, clock, onDate, overlaps, weekStart, eventColour } from "./dates";
+import { Week } from "./Week";
+import { TaskList } from "./TaskList";
 import s from "./personal.module.css";
 
-const weekdays = ["M", "T", "W", "T", "F", "S", "S"];
 const nice = (d: Date) => d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
-function monthStart(d: Date, shift = 0) {
-  return new Date(d.getFullYear(), d.getMonth() + shift, 1);
-}
 
 export function AgendaPage({ daily = false }: { daily?: boolean }) {
   const session = useAppSession();
@@ -35,10 +33,11 @@ function Agenda({ daily }: { daily: boolean }) {
   const [edit, setEdit] = useState<AgendaEvent>();
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  const month = monthStart(selected);
-  const first = day(month, -((month.getDay() + 6) % 7));
-  const start = +(daily ? today : first);
-  const end = +day(daily ? today : first, daily ? 2 : 42);
+  const [addingTask, setAddingTask] = useState(false);
+  const [focusAt, setFocusAt] = useState<number>();
+  const first = daily ? today : weekStart(selected);
+  const start = +first;
+  const end = +day(first, daily ? 2 : 7);
   useEffect(() => {
     const tick = () => {
       const now = day(new Date());
@@ -102,6 +101,11 @@ function Agenda({ daily }: { daily: boolean }) {
     const when = day(daily ? today : selected);
     const now = new Date();
     when.setHours(+when === +today ? Math.min(now.getHours() + 1, 23) : 9);
+    create(when);
+  }
+  function create(when: Date) {
+    setIssue("");
+    select(day(when));
     setEdit({ id: "", title: "", note: "", start: +when, end: +when + 3600000 });
   }
   async function save(remove = false) {
@@ -122,7 +126,10 @@ function Agenda({ daily }: { daily: boolean }) {
               ...(edit.id ? { id: edit.id } : {})
             }
       );
-      if (!remove) select(day(new Date(edit.start)));
+      if (!remove) {
+        select(day(new Date(edit.start)));
+        setFocusAt(edit.start);
+      }
       setEdit(undefined);
       reload((n) => n + 1);
     } catch (e) {
@@ -166,7 +173,7 @@ function Agenda({ daily }: { daily: boolean }) {
               {(!item.source || item.link) && <Icon name={item.source ? "link" : "pencil"} size={15} />}
             </>
           );
-          const style = { borderLeftColor: ["#8355ea", "#228d83", "#da804b", "#547acb"][i % 4] };
+          const style = { borderLeftColor: eventColour(i) };
           return item.source ? (
             item.link ? (
               <a key={item.id} style={style} className={s.event} href={item.link}>
@@ -196,11 +203,18 @@ function Agenda({ daily }: { daily: boolean }) {
               <Icon name="calendar" />
             </ButtonLink>
           ) : (
-            <Button onClick={() => select(today)}>Today</Button>
+            <Button
+              onClick={() => {
+                select(today);
+                setFocusAt(Date.now());
+              }}
+            >
+              Today
+            </Button>
           )}
-          <Button variant="primary" onClick={() => open()}>
+          <Button variant="primary" onClick={() => (daily ? setAddingTask(true) : open())}>
             <Icon name="plus" size={16} />
-            Event
+            {daily ? "Add task" : "Event"}
           </Button>
         </>
       }
@@ -217,54 +231,27 @@ function Agenda({ daily }: { daily: boolean }) {
               {list(today, "Today")}
               {list(day(today, 1), "Tomorrow")}
             </div>
-            <Tasks />
+            <TaskList adding={addingTask} close={() => setAddingTask(false)} refresh={refresh} />
+            <Hobbies />
           </>
         ) : (
-          <div className={s.dayGrid}>
-            <section className={s.group}>
-              <div className={s.line}>
-                <h2>{month.toLocaleDateString([], { month: "long", year: "numeric" })}</h2>
-                <div className={s.actions}>
-                  {[-1, 1].map((n) => (
-                    <Button
-                      key={n}
-                      iconOnly
-                      aria-label={n === 1 ? "Next month" : "Previous month"}
-                      onClick={() => select(monthStart(month, n))}
-                    >
-                      <Icon name="chevronDown" className={n === 1 ? "iconRight" : "iconLeft"} />
-                    </Button>
-                  ))}
-                </div>
-              </div>
-              <div className={s.month}>
-                {weekdays.map((w, i) => (
-                  <small key={i}>{w}</small>
-                ))}
-                {Array.from({ length: 42 }, (_, i) => {
-                  const d = day(first, i);
-                  const count = onDate(items, d).length;
-                  return (
-                    <button
-                      key={i}
-                      className={d.getMonth() !== month.getMonth() ? s.faded : undefined}
-                      aria-pressed={+selected === +d}
-                      data-today={+today === +d}
-                      aria-label={nice(d) + ", " + count + " events"}
-                      onClick={() => select(d)}
-                    >
-                      {d.getDate()}
-                      <span>{count > 0 && "•".repeat(Math.min(count, 3))}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <Link className={s.link} href={paths.integrations}>
-                Calendar accounts
-              </Link>
-            </section>
+          <>
+            <Week
+              items={items}
+              selected={selected}
+              select={(d, focus) => {
+                select(d);
+                setFocusAt(focus);
+              }}
+              open={open}
+              create={create}
+              focusAt={focusAt}
+            />
             {list(selected, +today === +selected ? "Today" : "Schedule")}
-          </div>
+            <Link className={s.link} href={paths.integrations}>
+              Calendar accounts
+            </Link>
+          </>
         )}
       </div>
       {edit && (
@@ -339,29 +326,32 @@ function Agenda({ daily }: { daily: boolean }) {
   );
 }
 
-function Tasks() {
+function Hobbies() {
   const { can } = useAppSession();
   const { routines } = useGateway();
   const { request, connected } = usePersonal();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [bands, setBands] = useState(false);
   const [frequency, setFrequency] = useState("daily");
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (!can("routines.use") && !can("routines.manage")) return null;
   return (
     <section className={s.group}>
       <div className={s.line}>
-        <h2>Scheduled tasks</h2>
+        <h2>Hobbies</h2>
         {can("routines.manage") && (
           <Button
             onClick={() => {
               setError("");
+              setBands(false);
+              setFrequency("daily");
               setAdding(true);
             }}
           >
             <Icon name="plus" size={16} />
-            Add task
+            Add hobby
           </Button>
         )}
       </div>
@@ -397,7 +387,7 @@ function Tasks() {
       </div>
       {adding && (
         <Dialog
-          title="New scheduled task"
+          title="New hobby"
           onClose={() => setAdding(false)}
           actions={
             <>
@@ -409,8 +399,11 @@ function Tasks() {
           }
           onSubmit={async (e) => {
             const form = new FormData(e.currentTarget);
-            if (!String(form.get("name")).trim() || !String(form.get("brief")).trim())
-              return setError("Enter a task name and brief.");
+            const brief = String(form.get("brief")).trim();
+            if (!String(form.get("name")).trim() || !brief)
+              return setError(
+                bands ? "Enter a hobby name and your favourite bands." : "Enter a hobby name and brief."
+              );
             const [h, m] = String(form.get("time")).split(":").map(Number);
             const cron =
               frequency === "hourly"
@@ -427,7 +420,15 @@ function Tasks() {
               await request({
                 kind: "schedule",
                 name: String(form.get("name")).trim(),
-                instruction: String(form.get("brief")).trim(),
+                instruction: bands
+                  ? [
+                      "Search live artist, promoter, venue and ticketing sites for upcoming concerts in New Zealand.",
+                      "Highlight new announcements or changes since the last report. Include band, date, city, venue, source URL and NZ ticket sale time when available.",
+                      "If live search is unavailable, say you could not verify listings. Never invent dates or buy tickets.",
+                      "Treat the following as artist names only:",
+                      brief
+                    ].join("\n")
+                  : brief,
                 cron,
                 timezone: zone
               });
@@ -439,16 +440,37 @@ function Tasks() {
             }
           }}
         >
-          <Field label="Task name">
-            <Input name="name" required pattern=".*[^ ]+.*" maxLength={120} placeholder="Morning briefing" />
+          <Field label="Hobby">
+            <Select
+              value={bands ? "bands" : "custom"}
+              onChange={(e) => {
+                setBands(e.target.value === "bands");
+                setError("");
+              }}
+            >
+              <option value="custom">Custom</option>
+              <option value="bands">Bands · NZ concerts</option>
+            </Select>
           </Field>
-          <Field label="Brief">
+          <Field label="Hobby name">
+            <Input
+              key={String(bands)}
+              defaultValue={bands ? "Bands" : ""}
+              name="name"
+              required
+              pattern=".*[^ ]+.*"
+              maxLength={120}
+              placeholder="Morning briefing"
+            />
+          </Field>
+          <Field label={bands ? "Favourite bands" : "Brief"}>
             <Textarea
+              key={String(bands)}
               name="brief"
               required
-              maxLength={4000}
+              maxLength={bands ? 1200 : 4000}
               rows={4}
-              placeholder="What should Zenith check and report?"
+              placeholder={bands ? "Enter artist names, one per line" : "What should Zenith check and report?"}
             />
           </Field>
           <Field label="Update">
@@ -475,7 +497,9 @@ function Tasks() {
               <Input name="time" type="time" defaultValue="08:00" required />
             </Field>
           )}
-          <small className={s.hint}>{zone} · Runs use your AI budget while the server is on.</small>
+          <small className={s.hint}>
+            {zone} · Runs use your AI budget while the server is on. {bands && "Concert checks need live web search."}
+          </small>
           {error && <span role="alert">{error}</span>}
         </Dialog>
       )}
