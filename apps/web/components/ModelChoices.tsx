@@ -70,7 +70,7 @@ export function ModelChoices(props: {
       model.description !== "Droid" ? 2 : model.id.startsWith("gpt-") ? 3 : 4;
     add("Droid models", {
       key: "droid-default", label: fallback === "Droid default" ? fallback : `Default · ${fallback}`,
-      model: models.find((m) => m.id === fallback), selected: !selectedId,
+      model: models.find((m) => m.id === fallback) ?? models.find((m) => m.id === "auto"), selected: !selectedId,
       patch: { chatProvider: "droid", droidModelId: null }
     });
     for (const model of [...models].sort((a, b) => rank(a) - rank(b))) {
@@ -94,6 +94,7 @@ export function ModelChoices(props: {
         add("Voice engine", {
           key: "engine:" + engine.id, label: engine.label, detail: engine.price ?? "Voice engine",
           selected: engine.id === engines.active, disabled: engine.disabled,
+          model: engine.id === "sibyl" ? catalog?.voice?.find((m) => m.id === settings?.voiceModel) : undefined,
           title: engine.disabled ? engines.blocked : undefined, patch: { voiceEngine: engine.id }
         });
       }
@@ -120,7 +121,7 @@ export function ModelChoices(props: {
       <p className="popoverSection">{name}</p>
       {choices.map((choice) => {
         const starred = favourites.has(choice.key);
-        const { usage, power } = modelFigures(choice.model, models);
+        const { usage, power } = modelFigures(choice.model, models, catalog?.powerEstimates);
         return (
           <div className={`modelRow${choice.selected ? " selected" : ""}`} key={choice.key}>
             <button type="button" className="popoverItem modelSelect" role="menuitemradio"
@@ -133,8 +134,8 @@ export function ModelChoices(props: {
                   {choice.detail}
                 </span>
               </span>
-              <span className="modelMetric" aria-label={`Usage ${usage}`}>{usage}</span>
-              <span className="modelMetric" aria-label={`Power ${power}`}>{power}</span>
+              <span className="modelMetric" aria-label={`Usage ${usage || "unavailable"}`}>{usage}</span>
+              <span className="modelMetric" aria-label={`Power ${power || "unavailable"}`}>{power}</span>
             </button>
             <button type="button" className="modelStar" role="menuitemcheckbox" aria-checked={starred}
               aria-label={`${starred ? "Remove" : "Add"} ${choice.label} ${starred ? "from" : "to"} favourites`}
@@ -156,10 +157,10 @@ export function ModelChoices(props: {
       <details className="modelGuide">
         <summary><span>Model <Icon name="chevronDown" size={12} /></span><span>Usage</span><span>Power</span></summary>
         <p><strong>1× = GPT-6.2 Sol.</strong> {droid
-          ? "Relative Factory credits for equal token counts. For ChatGPT, ≈ uses the matching Droid rate. Your plan may count usage differently."
+          ? "Usage estimates compare equal token counts. ChatGPT uses the matching Droid rate. Your plan may count usage differently."
           : "Relative OpenRouter text prices for 16,000 input and 1,300 output tokens. Presets show their chat model. Audio and tools cost extra."}</p>
-        <p><strong>100 = {powerReference}.</strong> Highest tested Droid Core model. Scores compare best-effort pass rates on Factory’s engineering tasks ({benchmarkDate}). Everyday chat may differ.</p>
-        <p>≈ marks an estimate. Power estimates use the standard speed or a nearby tested version in the same family. A dash means no close match.</p>
+        <p><strong>100 = {powerReference}.</strong> Power estimates use Factory’s engineering tests ({benchmarkDate}), other benchmarks or similar models.</p>
+        <p>Auto, Free and unresolved defaults use typical model scores. Blank cells mean there’s no reliable comparison.</p>
       </details>
       {pinned.length ? section("Favourites", pinned) : null}
       {[...groups].map(([name, choices]) => section(name, choices))}

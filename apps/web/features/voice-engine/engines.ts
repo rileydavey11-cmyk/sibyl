@@ -7,8 +7,8 @@ import type { RealtimeTurnDetection, SessionSettings, VoiceEngineCapability, Voi
 
 export function perMinute(usd: number | undefined): string | undefined {
   if (usd === undefined) return undefined;
-  if (usd < 0.01) return `≈ $${usd.toFixed(3)}/min`;
-  return `≈ $${usd.toFixed(2)}/min`;
+  if (usd < 0.01) return `$${usd.toFixed(3)}/min`;
+  return `$${usd.toFixed(2)}/min`;
 }
 
 export function activeEngine(settings: Partial<SessionSettings> | null, capability: VoiceEngineCapability | undefined): VoiceEngineId {

@@ -146,10 +146,11 @@ test("provider selection is limited to supported values and the gateway advertis
   const result = parseServerMessage({
     type: WS_EVENTS.SESSION_CONFIG,
     settings: { llmModel: "openrouter/free", chatProvider: "droid", sttModel: "test", speak: false, genUi: false },
-    catalog: { llm: [], stt: [], tts: [] },
+    catalog: { llm: [], stt: [], tts: [], powerEstimates: { test: 74, invalid: -1 } },
     capabilities: { provider: "openrouter", droidModel: "Droid default", realtimeStt: false, genUi: false, tts: false }
   });
   assert.ok(result.success && result.data.type === WS_EVENTS.SESSION_CONFIG);
+  assert.deepEqual(result.data.catalog.powerEstimates, { test: 74 });
   assert.equal(result.data.capabilities.droidModel, "Droid default");
   assert.equal(result.data.settings.chatProvider, "droid");
 });

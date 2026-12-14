@@ -3,7 +3,7 @@ import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { applyTypicalPricing, rankCandidates, scoreAll, scoutModels, textUsageRatios, typicalPriceRatio, type OpenRouterModel, type ScoutCandidate } from "./scout.js";
+import { estimateModelPower, applyTypicalPricing, rankCandidates, scoreAll, scoutModels, textUsageRatios, typicalPriceRatio, type OpenRouterModel, type ScoutCandidate } from "./scout.js";
 
 const now = Date.parse("2026-11-09T00:00:00Z");
 const created = Math.floor(now / 1000) - 30 * 86_400;
@@ -81,6 +81,7 @@ test("scout builds presets, defaults and a cache without probing", async () => {
   const again = await scoutModels({ ...options, strategy: "cheapest" });
   assert.equal(fetches, 3); // text + speech + transcription listings, then cached
   assert.equal(again.defaults.llmModel, "weak/brain");
+  assert.deepEqual(again.catalog.powerEstimates, result.catalog.powerEstimates);
 });
 
 test("usage ratios use equal token counts and live Sol prices, even outside the ranked shortlist", () => {
@@ -119,4 +120,17 @@ test("applyTypicalPricing reprices every chat and voice candidate, not only the 
   assert.equal(out.find((c) => c.id === "v/llm-19")!.costPerTurn.toFixed(4), "0.0030");
   assert.equal(out.find((c) => c.id === "v/voice")!.costPerTurn.toFixed(4), "0.0060");
   assert.equal(out.find((c) => c.id === "v/tts")!.costPerTurn, 0.003);
+});
+
+test("Power estimates combine usable benchmark signals and score the Free pool by its median", () => {
+  const arena = Array.from({ length: 5 }, (_, i) => ({ arena: "models", category: String(i), elo: 1250 }));
+  const intelligence = { intelligence_index: 30 };
+  const scores = estimateModelPower([
+    { id: "a", benchmarks: { artificial_analysis: intelligence } },
+    { id: "a:free" },
+    { id: "b:free", benchmarks: { design_arena: arena } },
+    { id: "c", benchmarks: { artificial_analysis: intelligence, design_arena: arena } },
+    { id: "sparse", benchmarks: { design_arena: arena.slice(0, 3), artificial_analysis: { intelligence_index: null } } }
+  ]);
+  assert.deepEqual(scores, { a: 66, "b:free": 70, c: 68, "openrouter/free": 68 });
 });

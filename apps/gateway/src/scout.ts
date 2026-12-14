@@ -33,7 +33,10 @@ export interface OpenRouterModel {
   supported_parameters?: string[];
   supported_voices?: string[] | null;
   expiration_date?: string | null;
-  benchmarks?: Record<string, Array<{ arena?: string; category?: string; elo?: number }>>;
+  benchmarks?: {
+    design_arena?: Array<{ arena?: string; category?: string; elo?: number }>;
+    artificial_analysis?: { intelligence_index?: number | null };
+  };
 }
 
 export interface ScoutCandidate {
@@ -147,6 +150,42 @@ export function textUsageRatios(models: OpenRouterModel[]): Record<string, numbe
   return Object.fromEntries([...costs].map(([id, cost]) => [id, cost / baseline]));
 }
 
+// Display estimates only. Refit when the Factory cohort or the benchmark scales
+// change. Linear fits against the 11 Factory scores normalised to Kimi = 100
+// (14 Dec 2026): 11 overlapping Intelligence Index results, 7 Design Arena
+// means with at least five model categories. Weight each available fit equally.
+export function estimateModelPower(models: OpenRouterModel[]): Record<string, number> {
+  const estimates = new Map<string, number>();
+  for (const model of models) {
+    const benchmarks = model.benchmarks;
+    const intelligence = benchmarks?.artificial_analysis?.intelligence_index;
+    const scores: number[] = [];
+    if (typeof intelligence === "number" && intelligence > 0 && intelligence <= 100) {
+      scores.push(1.218 * intelligence + 29.02);
+    }
+    const design = benchmarks?.design_arena;
+    if (Array.isArray(design)) {
+      const ratings = design.filter((entry) => entry.arena === "models" && Number.isFinite(entry.elo));
+      if (ratings.length >= 5) {
+        const mean = ratings.reduce((sum, entry) => sum + entry.elo!, 0) / ratings.length;
+        scores.push(0.19265 * Math.round(mean) - 170.94);
+      }
+    }
+    if (!scores.length) continue;
+    const average = scores.reduce((sum, value) => sum + value, 0) / scores.length;
+    if (average > 0) estimates.set(model.id, Math.max(1, Math.round(average)));
+  }
+  // Free routes can change between requests. Use the median of scored free options.
+  const free = models.filter((m) => m.id.endsWith(":free"))
+    .map((m) => estimates.get(m.id) ?? estimates.get(m.id.slice(0, -5)))
+    .filter((n): n is number => n !== undefined).sort((a, b) => a - b);
+  if (free.length) {
+    const i = Math.floor(free.length / 2);
+    estimates.set("openrouter/free", Math.round((free[i]! + free[free.length - 1 - i]!) / 2));
+  }
+  return Object.fromEntries(estimates);
+}
+
 export async function scoutModels(options: ScoutOptions): Promise<ScoutResult> {
   const now = options.now ?? Date.now;
   const strategy = options.strategy ?? "balanced";
@@ -155,6 +194,7 @@ export async function scoutModels(options: ScoutOptions): Promise<ScoutResult> {
 
   const cached = readCache(options.cacheFile, maxAgeMs, now());
   let usageRatios = cached?.usageRatios;
+  let powerEstimates = cached?.powerEstimates;
   let candidates: ScoutCandidate[];
   if (cached) {
     candidates = cached.candidates;
@@ -162,6 +202,7 @@ export async function scoutModels(options: ScoutOptions): Promise<ScoutResult> {
   } else {
     const models = await fetchCatalog(options);
     usageRatios = textUsageRatios(models);
+    powerEstimates = estimateModelPower(models);
     candidates = applyQualityFloor(
       rankCandidates(models, { allowFree: options.allowFree ?? false, now: now() })
     );
@@ -175,11 +216,12 @@ export async function scoutModels(options: ScoutOptions): Promise<ScoutResult> {
 
   const result = buildResult(candidates, strategy, options.perRole ?? 6, new Date(now()));
   result.usageRatios = usageRatios;
+  result.catalog.powerEstimates = powerEstimates;
   if (!cached && options.cacheFile) {
     try {
       writeFileSync(
         options.cacheFile,
-        JSON.stringify({ version: CACHE_VERSION, generatedAt: result.generatedAt, candidates, usageRatios }, null, 1)
+        JSON.stringify({ version: CACHE_VERSION, generatedAt: result.generatedAt, candidates, usageRatios, powerEstimates }, null, 1)
       );
     } catch {
       // Cache is optional.
@@ -392,8 +434,7 @@ export function ttsCost(model: OpenRouterModel): number {
 }
 
 function meanElo(model: OpenRouterModel, categories?: string[]): number | undefined {
-  const entries = Object.values(model.benchmarks ?? {})
-    .flat()
+  const entries = (model.benchmarks?.design_arena ?? [])
     .filter(
       (entry) =>
         entry.arena === "models" &&
@@ -767,7 +808,7 @@ function readCache(
   file: string | undefined,
   maxAgeMs: number,
   now: number
-): { generatedAt: string; candidates: ScoutCandidate[]; usageRatios?: Record<string, number> } | undefined {
+): { generatedAt: string; candidates: ScoutCandidate[]; usageRatios?: Record<string, number>; powerEstimates?: Record<string, number> } | undefined {
   if (!file || !existsSync(file)) return undefined;
   try {
     const cached = JSON.parse(readFileSync(file, "utf8")) as {

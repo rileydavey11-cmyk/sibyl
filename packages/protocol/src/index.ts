@@ -295,6 +295,8 @@ export interface TtsModelOption extends ModelOption {
 }
 
 export interface ModelCatalog {
+  /** Public benchmark estimates, separate from selectable models and routing. */
+  powerEstimates?: Record<string, number>;
   /** Audio-native models that hear the user and talk (the "voice brain"). */
   voice?: ModelOption[];
   /** Deep-brain models (reasoning + generative UI). */
@@ -1236,6 +1238,10 @@ function parseCatalog(input: unknown): ParseResult<ModelCatalog> {
     }
   }
   return ok({
+    ...(isRecord(input.powerEstimates) ? {
+      powerEstimates: Object.fromEntries(Object.entries(input.powerEstimates)
+        .filter((pair): pair is [string, number] => isFiniteNumber(pair[1]) && pair[1] > 0))
+    } : {}),
     ...(voice ? { voice: voice.data } : {}),
     llm: llm.data,
     stt: stt.data,

@@ -34,8 +34,8 @@ function measuredPower(id: string): number | undefined {
 }
 
 export function formatUsage(ratio?: number): string {
-  if (ratio === undefined || !Number.isFinite(ratio) || ratio < 0) return "—";
-  if (ratio > 0 && ratio < 0.001) return "<0.001×";
+  if (ratio === undefined || !Number.isFinite(ratio) || ratio < 0) return "";
+  if (ratio > 0 && ratio < 0.001) return Number(ratio.toPrecision(1)) + "×";
   return Number(ratio.toFixed(3)) + "×";
 }
 
@@ -60,7 +60,12 @@ const powerProxies = new Map([
   ["gpt-6-astra", "gpt-6.2-astra"], ["gpt-6-sol", "gpt-6.1-sol"],
   ["claude-fable-5.1", "claude-fable-5.2"], ["claude-fable-5", "claude-fable-5.2"],
   ["claude-opus-5", "claude-opus-5-5"], ["claude-sonnet-5", "claude-sonnet-5-5"],
-  ["glm-5.2", "glm-5.3"]
+  ["glm-5.2", "glm-5.3"], ["claude-opus-4.7", "claude-opus-4.8"],
+  ["gpt-5.6-sol", "gpt-6.1-sol"], ["gpt-5.5-pro", "gpt-5.5"], ["gpt-5.4-mini", "gpt-5-mini"],
+  ["gpt-6.2-sol-pro", "gpt-6.2-sol"], ["gpt-6.2-astra-pro", "gpt-6.2-astra"],
+  ["qwen3.8-max", "qwen3.8-max-0902"], ["qwen3.8-omni-flash", "qwen3.8-flash"],
+  ["deepseek-v4.1-flash", "deepseek-v4.1-flash-1017"], ["nemotron-3-ultra", "nemotron-3-ultra-550b-a55b"],
+  ["nemotron-3.5-super", "nemotron-3.5-super-vl"]
 ]);
 
 function linkedId(model: ModelOption): string | undefined {
@@ -75,21 +80,59 @@ function linkedId(model: ModelOption): string | undefined {
   return [taggedId, label].find((id) => id === upstream + "-fast" || id === upstream + "-ultrafast") ?? upstream;
 }
 
-export function modelFigures(model: ModelOption | undefined, droidModels: ModelOption[]) {
-  if (!model) return { usage: "—", power: "—" };
-  const linked = model.description === "ChatGPT plan";
-  const id = linked ? linkedId(model) : model.id;
-  const peer = linked && id ? droidModels.find((m) => m.description === "Droid" && m.id === id) : undefined;
-  const proxyRatio = linked && id ? peer?.usageRatio ?? publishedRatios.get(id) : undefined;
-  const usage = model.usageRatio === undefined && proxyRatio !== undefined
-    ? "≈" + formatUsage(proxyRatio) : formatUsage(model.usageRatio);
+// Offline fallbacks from estimateModelPower on the 14 Dec 2026 OpenRouter
+// catalogue. Refresh after recalibrating the fits in apps/gateway/src/scout.ts.
+// Live benchmark estimates take precedence over this snapshot.
+const offlinePower = new Map<string, number>([
+  ["gpt-6-luna", 63], ["gpt-5.6-luna", 58], ["gpt-5.6-terra", 68],
+  ["gpt-5.5", 69], ["gpt-5.4", 60], ["gpt-5.3-codex", 45], ["gpt-5.2", 53],
+  ["gpt-5.1-codex-mini", 33], ["gpt-5-mini", 41],
+  ["claude-haiku-5.5", 75], ["claude-haiku-4.5", 39], ["claude-opus-4.8", 68],
+  ["claude-opus-4.6", 74], ["claude-opus-4.5", 64], ["claude-sonnet-4.6", 70],
+  ["claude-sonnet-4.5", 53], ["gemini-3.1-pro-preview", 69], ["gemini-3.5-flash-lite", 44],
+  ["gemini-3.5-flash", 71], ["gemini-3.7-flash", 79], ["gemini-3.8-flash", 72],
+  ["gemini-4-hydrogen", 93], ["gemini-4-carbon", 101], ["gemini-4-argon", 90],
+  ["glm-5.3-flash", 69], ["kimi-k3", 70], ["qwen3.8-flash", 63], ["qwen3.8-max-0902", 70],
+  ["nemotron-3-ultra-550b-a55b", 44], ["nemotron-3.5-super-vl", 46],
+  ["deepseek-v4.1-flash-1017", 72], ["minimax-m3", 57], ["minimax-m3.1-flash", 64],
+  ["muse-spark-1.3", 82], ["muse-ember", 80], ["grok-4.7", 73], ["grok-4.6", 71],
+  ["grok-4.5", 71], ["openrouter/free", 36]
+]);
 
-  const base = (id ?? model.id).replace(/:free$/, "");
-  const exact = linked ? measuredPower(base) : powerIndex(model);
-  if (exact !== undefined) return { usage, power: String(exact) };
-  const standard = base.replace(/-(?:ultra)?fast$/, "");
-  const family = standard.replace(/^(?:openai|anthropic|z-ai)\//, "");
-  const referenceId = powerProxies.get(family) ?? standard;
-  const estimate = measuredPower(referenceId);
-  return { usage, power: estimate === undefined ? "—" : "≈" + estimate };
+const vendors = new Map([
+  ["gpt", "openai"], ["claude", "anthropic"], ["gemini", "google"], ["glm", "z-ai"],
+  ["kimi", "moonshotai"], ["grok", "x-ai"], ["muse", "meta"], ["nemotron", "nvidia"],
+  ["minimax", "minimax"], ["deepseek", "deepseek"], ["qwen", "qwen"]
+]);
+
+function estimatedPower(id: string, live: Record<string, number>): number | undefined {
+  const base = id.replace(/:free$/, "").replace(/-(?:ultra)?fast$/, "");
+  const exact = measuredPower(id) ?? measuredPower(base);
+  if (exact !== undefined) return exact;
+  const name = base.slice(base.lastIndexOf("/") + 1)
+    .replace(/^(claude-\w+-\d+)-(\d)(?:-\d{8})?$/, "$1.$2");
+  const vendor = vendors.get(name.match(/^[a-z]+/)?.[0] ?? "");
+  const canonical = vendor ? vendor + "/" + name : base;
+  const lookup = (key: string) => typeof live[key] === "number" ? live[key] : undefined;
+  const proxy = powerProxies.get(name);
+  return measuredPower(canonical) ?? lookup(id) ?? lookup(base) ?? lookup(canonical) ??
+    offlinePower.get(base) ?? offlinePower.get(name) ??
+    (proxy ? measuredPower(proxy) ?? offlinePower.get(proxy) : undefined);
+}
+
+export function modelFigures(model: ModelOption | undefined, droidModels: ModelOption[], live: Record<string, number> = {}) {
+  if (!model) return { usage: "", power: "" };
+  const linked = model.description === "ChatGPT plan";
+  const id = (linked ? linkedId(model) : model.id) ?? model.id;
+  const peer = linked ? droidModels.find((m) => m.description === "Droid" && m.id === id) : undefined;
+  const ratio = model.usageRatio ?? (linked ? peer?.usageRatio ?? publishedRatios.get(id) : undefined);
+  let score = estimatedPower(id, live);
+  if (id === "auto" && score === undefined) {
+    const scores = droidModels.filter((m) => m.description === "Droid" && m.id !== "auto")
+      .map((m) => estimatedPower(m.id, live)).filter((n): n is number => n !== undefined)
+      .sort((a, b) => a - b);
+    const i = Math.floor(scores.length / 2);
+    if (scores.length) score = Math.round((scores[i]! + scores[scores.length - 1 - i]!) / 2);
+  }
+  return { usage: formatUsage(ratio), power: score === undefined ? "" : String(score) };
 }
