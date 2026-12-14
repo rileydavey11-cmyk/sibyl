@@ -147,7 +147,7 @@ function LineForm({ state, onSaved, onRemoved }: { state: PhoneState; onSaved(ph
   }
 
   async function remove(): Promise<void> {
-    if (!window.confirm("Remove the phone line? Calls to its numbers stop reaching Sibyl. The call log stays.")) return;
+    if (!window.confirm("Remove the phone line? Calls to its numbers stop reaching Zenith. The call log stays.")) return;
     setBusy(true);
     try {
       await phoneApi.remove();
@@ -163,7 +163,7 @@ function LineForm({ state, onSaved, onRemoved }: { state: PhoneState; onSaved(ph
     <Card as="form" onSubmit={(event) => void save(event)}>
       <CardHeader
         title="Phone line"
-        meta={phone ? `${phone.numbers.join(", ")} · ${phone.openNow ? "open now" : "closed now"}` : "Give Sibyl a phone number: people can call her, and she can call out for you."}
+        meta={phone ? `${phone.numbers.join(", ")} · ${phone.openNow ? "open now" : "closed now"}` : "Give Zenith a phone number: people can call her, and she can call out for you."}
         actions={phone ? <Badge tone={phone.openNow ? "positive" : "neutral"}>{phone.provider === "livekit" ? "LiveKit number" : preset?.label ?? "SIP"}</Badge> : null}
       />
 
@@ -216,7 +216,7 @@ function LineForm({ state, onSaved, onRemoved }: { state: PhoneState; onSaved(ph
               <Input type="password" value={draft.password} autoComplete="new-password" placeholder={phone?.hasPassword ? "••••••••  (stored)" : ""} onChange={(event) => set("password", event.target.value)} />
             </Field>
           </div>
-          <Field label="Phone numbers" hint="E.164, one per line, like +15551234567. The first one is the caller ID when Sibyl calls out.">
+          <Field label="Phone numbers" hint="E.164, one per line, like +15551234567. The first one is the caller ID when Zenith calls out.">
             <Textarea className={styles.short} rows={2} value={draft.numbers} onChange={(event) => set("numbers", event.target.value)} spellCheck={false} />
           </Field>
         </>
@@ -226,7 +226,7 @@ function LineForm({ state, onSaved, onRemoved }: { state: PhoneState; onSaved(ph
       <div className={styles.pair}>
         <Field label="Who answers">
           <Select value={draft.agentId} onChange={(event) => set("agentId", event.target.value)}>
-            <option value="">Sibyl</option>
+            <option value="">Zenith</option>
             {gateway.agents.agents.map((agent) => (
               <option key={agent.id} value={agent.id}>
                 {agent.name}
@@ -235,7 +235,7 @@ function LineForm({ state, onSaved, onRemoved }: { state: PhoneState; onSaved(ph
           </Select>
         </Field>
         <Field label="Greeting">
-          <Input value={draft.greeting} maxLength={300} placeholder="Hello, this is Sibyl. How can I help?" onChange={(event) => set("greeting", event.target.value)} />
+          <Input value={draft.greeting} maxLength={300} placeholder="Hello, this is Zenith. How can I help?" onChange={(event) => set("greeting", event.target.value)} />
         </Field>
       </div>
       <Checkbox label="Business hours (outside them, callers can leave a message)" checked={draft.hoursOn} onChange={(event) => set("hoursOn", event.target.checked)} />
@@ -279,7 +279,7 @@ function LineForm({ state, onSaved, onRemoved }: { state: PhoneState; onSaved(ph
       ) : null}
 
       <h4 className={styles.subhead}>Calling out</h4>
-      <Field label="Who may ask Sibyl to call someone" hint={livekit ? "LiveKit numbers take incoming calls only. Add a SIP provider to call out." : "Every call still shows an approval card first."}>
+      <Field label="Who may ask Zenith to call someone" hint={livekit ? "LiveKit numbers take incoming calls only. Add a SIP provider to call out." : "Every call still shows an approval card first."}>
         <Select value={livekit ? "off" : draft.outbound} disabled={livekit} onChange={(event) => set("outbound", event.target.value as PhoneOutboundView)}>
           <option value="admin">Owners and admins</option>
           <option value="member">Members too</option>
@@ -378,7 +378,7 @@ function LiveKitNumbers({ selected, onSelect }: { selected: string; onSelect(num
             <li key={item.number} className={settings.row}>
               <Checkbox label={item.number} checked={chosen.has(item.number)} onChange={(event) => toggle(item.number, event.target.checked)} />
               <span className={settings.rowMeta}>{[item.locality, item.region].filter(Boolean).join(", ")}</span>
-              <Badge tone={item.status === "active" ? "positive" : "neutral"}>{item.routed ? "Routed to Sibyl" : item.status}</Badge>
+              <Badge tone={item.status === "active" ? "positive" : "neutral"}>{item.routed ? "Routed to Zenith" : item.status}</Badge>
             </li>
           ))}
         </ul>

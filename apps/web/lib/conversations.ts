@@ -42,10 +42,10 @@ export function toMarkdown(
   title: string,
   messages: Array<Pick<ConversationMessageView, "role" | "content" | "ui" | "kind">>
 ): string {
-  const lines = [`# ${title}`, "", `_Exported from Sibyl on ${new Date().toLocaleString()}_`, ""];
+  const lines = [`# ${title}`, "", `_Exported from Zenith on ${new Date().toLocaleString()}_`, ""];
   for (const message of messages) {
     if (!message.content.trim() && !message.ui) continue;
-    const who = message.role === "user" ? "You" : message.kind === "brain" ? "Sibyl (deep work)" : "Sibyl";
+    const who = message.role === "user" ? "You" : message.kind === "brain" ? "Zenith (deep work)" : "Zenith";
     lines.push(`**${who}:** ${message.content.trim()}`);
     if (message.ui?.trim()) {
       lines.push("", "```openui-lang", message.ui.trim(), "```");

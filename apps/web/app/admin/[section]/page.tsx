@@ -7,7 +7,7 @@ export function generateStaticParams() {
 }
 
 export function generateMetadata({ params }: { params: { section: string } }) {
-  return { title: `${isAdminSection(params.section) ? ADMIN_SECTION_TITLES[params.section] : "Admin"} · Admin · Sibyl` };
+  return { title: `${isAdminSection(params.section) ? ADMIN_SECTION_TITLES[params.section] : "Admin"} · Admin · Zenith` };
 }
 
 export default function AdminSectionPage({ params }: { params: { section: string } }) {

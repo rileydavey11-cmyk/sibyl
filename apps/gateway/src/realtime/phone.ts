@@ -69,7 +69,7 @@ const E164 = /^\+[1-9]\d{6,14}$/;
 const SIP_HOST = /^[A-Za-z0-9.-]{3,253}(:\d{1,5})?$/;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_NUMBERS = 10;
-const DEFAULT_GREETING = "Hello, this is Sibyl. How can I help?";
+const DEFAULT_GREETING = "Hello, this is Zenith. How can I help?";
 const DEFAULT_VOICEMAIL = "Hello, you've reached us outside our opening hours. Please leave your name, number and message after this, and we'll get back to you.";
 export const RECORDING_ANNOUNCEMENT = "This call is being recorded.";
 
@@ -266,12 +266,12 @@ export class PhoneLine {
   private async createTrunks(input: { address: string; numbers: string[]; workspaceId: string; username?: string; password?: string }) {
     const { sip } = this.deps.api();
     const auth = input.username && input.password ? { authUsername: input.username, authPassword: input.password } : {};
-    const outbound = await sip.createSipOutboundTrunk("Sibyl outbound", input.address, input.numbers, { transport: SIPTransport.SIP_TRANSPORT_AUTO, ...auth });
-    const inbound = await sip.createSipInboundTrunk("Sibyl inbound", input.numbers, {});
+    const outbound = await sip.createSipOutboundTrunk("Zenith outbound", input.address, input.numbers, { transport: SIPTransport.SIP_TRANSPORT_AUTO, ...auth });
+    const inbound = await sip.createSipInboundTrunk("Zenith inbound", input.numbers, {});
     // Rooms are named after the called line (never the caller): sibyl.phone.<space>.<line>_<random>.
     const rule = await sip.createSipDispatchRule(
       { type: "callee", roomPrefix: this.deps.prefixFor(input.workspaceId), randomize: true },
-      { name: "Sibyl inbound", trunkIds: [inbound.sipTrunkId] }
+      { name: "Zenith inbound", trunkIds: [inbound.sipTrunkId] }
     );
     return { outboundTrunkId: outbound.sipTrunkId, inboundTrunkId: inbound.sipTrunkId, dispatchRuleId: rule.sipDispatchRuleId };
   }
@@ -285,7 +285,7 @@ export class PhoneLine {
     const { sip } = this.deps.api();
     const rule = await sip.createSipDispatchRule(
       { type: "callee", roomPrefix: this.deps.prefixFor(workspaceId), randomize: true },
-      { name: "Sibyl inbound (LiveKit numbers)" }
+      { name: "Zenith inbound (LiveKit numbers)" }
     );
     for (const number of numbers) await api.route(number, rule.sipDispatchRuleId);
     return { dispatchRuleId: rule.sipDispatchRuleId };
@@ -400,7 +400,7 @@ export class PhoneLine {
         id: "dispatch",
         label: "Inbound routing",
         status: rule ? "ok" : "failed",
-        detail: rule ? "Calls to the line open a room Sibyl answers." : "The dispatch rule is missing in LiveKit. Save the line again."
+        detail: rule ? "Calls to the line open a room Zenith answers." : "The dispatch rule is missing in LiveKit. Save the line again."
       });
     } catch (error) {
       add({ id: "dispatch", label: "Inbound routing", status: "failed", detail: short(error) });
@@ -416,7 +416,7 @@ export class PhoneLine {
           id: "numbers",
           label: "LiveKit numbers",
           status: bad.length === 0 ? "ok" : "failed",
-          detail: bad.length === 0 ? `${line.numbers.join(", ")} active and routed to Sibyl.` : `Not active or not routed: ${bad.join(", ")}. Save the line again.`
+          detail: bad.length === 0 ? `${line.numbers.join(", ")} active and routed to Zenith.` : `Not active or not routed: ${bad.join(", ")}. Save the line again.`
         });
       } catch (error) {
         add({ id: "numbers", label: "LiveKit numbers", status: "failed", detail: short(error) });
@@ -427,7 +427,7 @@ export class PhoneLine {
       id: "hours",
       label: "Business hours",
       status: "ok",
-      detail: !line.hours ? "Always open: Sibyl answers every call." : open ? "Open now: calls are answered." : line.afterHours === "answer" ? "Closed now; calls are still answered." : "Closed now: callers can leave a message (it goes to the Inbox)."
+      detail: !line.hours ? "Always open: Zenith answers every call." : open ? "Open now: calls are answered." : line.afterHours === "answer" ? "Closed now; calls are still answered." : "Closed now: callers can leave a message (it goes to the Inbox)."
     });
     return { ok: steps.every((step) => step.status === "ok" || step.status === "skipped"), steps, at: this.now() };
   }
@@ -455,7 +455,7 @@ export class PhoneLine {
       throw new PhoneError(
         line?.provider === "livekit"
           ? "LiveKit phone numbers take incoming calls only. Calling out needs a SIP provider (Settings → Phone)."
-          : "Phone calls aren't set up on this Sibyl (Settings → Phone, see docs/realtime.md#phone-calls).",
+          : "Phone calls aren't set up on this Zenith (Settings → Phone, see docs/realtime.md#phone-calls).",
         409
       );
     }
@@ -648,7 +648,7 @@ export class PhoneLine {
       ...(input.lineNumber ? { lineNumber: input.lineNumber } : {}),
       ...(input.remoteNumber ? { remoteNumber: input.remoteNumber } : {}),
       agentId: input.agentId,
-      agentName: profiles.find((profile) => profile.id === input.agentId)?.name ?? (input.agentId === "sibyl" ? "Sibyl" : "Agent"),
+      agentName: profiles.find((profile) => profile.id === input.agentId)?.name ?? (input.agentId === "sibyl" ? "Zenith" : "Agent"),
       ...(input.direction === "outbound" && input.principal.userId ? { placedBy: input.principal.userId } : {}),
       conversationId: input.conversationId,
       startedAt: now,

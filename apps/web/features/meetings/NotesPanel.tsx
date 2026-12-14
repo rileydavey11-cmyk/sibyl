@@ -96,7 +96,7 @@ function Summary({ meeting, onRefresh, refreshing }: NotesPanelProps) {
       <EmptyState compact icon={<Icon name="notes" size={22} />} title={meeting.segmentCount > 0 ? "Notes are on their way" : "No notes yet"}>
         <p>
           {meeting.status === "live"
-            ? "Sibyl writes the notes from the transcript every few minutes, and once more when the meeting ends."
+            ? "Zenith writes the notes from the transcript every few minutes, and once more when the meeting ends."
             : meeting.segmentCount > 0
               ? "Write them now from the transcript."
               : "Notes appear once people have talked in the meeting."}
@@ -134,7 +134,7 @@ function Summary({ meeting, onRefresh, refreshing }: NotesPanelProps) {
         </Section>
       ) : null}
       <p className={styles.small}>
-        {notes.by ? `Notes by ${notes.by.name}` : "Notes by Sibyl"} · {notes.final ? "final" : "updated"} {new Date(notes.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+        {notes.by ? `Notes by ${notes.by.name}` : "Notes by Zenith"} · {notes.final ? "final" : "updated"} {new Date(notes.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
         {onRefresh ? (
           <>
             {" · "}

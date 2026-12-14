@@ -84,7 +84,7 @@ describe("routine chat tools", () => {
 
     // Names in approval sentences come from the cache.
     await service.list(OWNER_CALLER);
-    expect(summarizeApproval(tool("pause_routine"), { routine: id })).toBe("Sibyl will pause the routine “Digest”; it won't run until resumed.");
+    expect(summarizeApproval(tool("pause_routine"), { routine: id })).toBe("Zenith will pause the routine “Digest”; it won't run until resumed.");
     expect(summarizeApproval(tool("update_routine"), { routine: id, cron: "0 7 * * *" })).toContain("every day at 07:00 (Europe/Berlin)");
 
     const updated = await tool("update_routine").run({ routine: "digest", cron: "0 7 * * *", maxRunUsd: 0.05 }, context);

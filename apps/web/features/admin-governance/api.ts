@@ -51,7 +51,7 @@ export const governanceApi = {
   audit: (filters: AuditFilters) => gatewayRequest<AdminAuditListResponse>(`/api/admin/audit${auditQuery({ ...filters, limit: 50 })}`),
   verify: () => gatewayRequest<AdminAuditVerifyResponse>("/api/admin/audit/verify"),
   exportAudit: (format: "csv" | "jsonl", filters: AuditFilters) =>
-    gatewayDownload(`/api/admin/audit/export${auditQuery({ ...filters, before: undefined, format })}`, `sibyl-audit.${format}`),
+    gatewayDownload(`/api/admin/audit/export${auditQuery({ ...filters, before: undefined, format })}`, `zenith-audit.${format}`),
   stream: () => gatewayRequest<AdminAuditStreamView>("/api/admin/audit/stream"),
   saveStream: (input: { url?: string; enabled?: boolean; rotateSecret?: boolean }) => gatewayRequest<AdminAuditStreamView>("/api/admin/audit/stream", { method: "PUT", body: input }),
   removeStream: () => gatewayRequest<{ ok: true }>("/api/admin/audit/stream", { method: "DELETE" }),

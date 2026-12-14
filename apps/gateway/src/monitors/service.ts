@@ -928,7 +928,7 @@ export class MonitorService {
     await vault.set(this.options.ownerId, {
       name: secretRef,
       value: secret,
-      service: "Sibyl monitor webhook",
+      service: "Zenith monitor webhook",
       description: `Signs deliveries to the monitor “${name}”.`.slice(0, 500),
       allowedHosts: ["local"]
     });

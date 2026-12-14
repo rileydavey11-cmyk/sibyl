@@ -38,7 +38,7 @@ const OUTCOME_TONE = { success: "positive", failure: "danger", denied: "warning"
 
 function who(entry: AdminAuditEntryView): string {
   const a = entry.actor;
-  if (a.kind === "system") return "Sibyl";
+  if (a.kind === "system") return "Zenith";
   if (a.kind === "token") return "Owner token";
   if (a.kind === "local") return "Owner (local)";
   return a.name ?? a.email ?? a.userId ?? "Someone";
@@ -244,7 +244,7 @@ function StreamCard() {
         actions={view?.configured ? <Badge tone={view.enabled ? (view.lastError ? "warning" : "positive") : "outline"}>{view.enabled ? (view.lastError ? "Failing" : "On") : "Off"}</Badge> : null}
       />
       <Field label="Webhook URL (https)">
-        <Input type="url" value={url} placeholder="https://siem.example.com/sibyl" onChange={(e) => setUrl(e.target.value)} />
+        <Input type="url" value={url} placeholder="https://siem.example.com/zenith" onChange={(e) => setUrl(e.target.value)} />
       </Field>
       <Checkbox label="Send new entries" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
       {view?.lastError ? <Notice tone="warning">Last delivery failed: {view.lastError}</Notice> : null}

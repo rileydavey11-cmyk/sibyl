@@ -142,9 +142,9 @@ describe("type detection and names", () => {
 
 describe("extraction", () => {
   test("PDF text via unpdf", async () => {
-    const result = await extractText("pdf", makePdf("Hello Sibyl PDF"));
+    const result = await extractText("pdf", makePdf("Hello Zenith PDF"));
     expect(result.pages).toBe(1);
-    expect(result.text).toContain("Hello Sibyl PDF");
+    expect(result.text).toContain("Hello Zenith PDF");
     expect(result.summary).toBe("PDF, 1 page");
   });
 

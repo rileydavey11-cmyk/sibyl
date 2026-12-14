@@ -23,7 +23,7 @@ const KINDS: Array<{ kind: SourceKind; label: string; hint: string }> = [
   { kind: "tool", label: "Connected app", hint: "Results of a read action, e.g. search deals or emails." },
   { kind: "rss", label: "RSS feed", hint: "New posts in a feed." },
   { kind: "webpage", label: "Web page", hint: "Changes to a page's text." },
-  { kind: "webhook", label: "Webhook", hint: "Another system tells Sibyl." }
+  { kind: "webhook", label: "Webhook", hint: "Another system tells Zenith." }
 ];
 
 const CHANNEL_LABEL: Record<MonitorChannelView, string> = { inbox: "Inbox", email: "Email", slack: "Slack", teams: "Teams" };
@@ -113,7 +113,7 @@ export function MonitorForm(props: MonitorFormProps) {
           />
         )}
         {form.kind === "webhook" && (
-          <p className={styles.hint}>When you save, Sibyl creates a signing secret and shows the address to POST to. Each delivery is checked right away.</p>
+          <p className={styles.hint}>When you save, Zenith creates a signing secret and shows the address to POST to. Each delivery is checked right away.</p>
         )}
       </fieldset>
 
@@ -195,7 +195,7 @@ export function MonitorForm(props: MonitorFormProps) {
             />
             {props.agents && props.agents.length > 0 && (
               <Select aria-label="Run as agent" value={form.agentId} onChange={(e) => set("agentId", e.target.value)}>
-                <option value="">Run as Sibyl</option>
+                <option value="">Run as Zenith</option>
                 {props.agents.map((agent) => (
                   <option key={agent.id} value={agent.id}>Run as {agent.name}</option>
                 ))}

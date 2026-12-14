@@ -129,10 +129,10 @@ export function createSlidesClient(options: SlidesClientOptions = {}): SlidesCli
     } catch (error) {
       if (signal?.aborted) throw new SlidesEngineError("Slides generation was cancelled.");
       if (timeout.aborted) {
-        throw new SlidesEngineError(`Sibyl Slides did not answer within ${Math.round(timeoutMs / 1000)} s. Try fewer slides or try again.`);
+        throw new SlidesEngineError(`Zenith Slides did not answer within ${Math.round(timeoutMs / 1000)} s. Try fewer slides or try again.`);
       }
       throw new SlidesEngineError(
-        `Sibyl Slides is not reachable at ${baseUrl} (${errorMessage(error)}). Start the slides service or set SIBYL_SLIDES_URL.`
+        `Zenith Slides is not reachable at ${baseUrl} (${errorMessage(error)}). Start the slides service or set SIBYL_SLIDES_URL.`
       );
     }
     if (!response.ok) {
@@ -147,7 +147,7 @@ export function createSlidesClient(options: SlidesClientOptions = {}): SlidesCli
     try {
       return await response.json();
     } catch {
-      throw new SlidesEngineError("Sibyl Slides sent a response that is not JSON.");
+      throw new SlidesEngineError("Zenith Slides sent a response that is not JSON.");
     }
   }
 
@@ -168,7 +168,7 @@ export function createSlidesClient(options: SlidesClientOptions = {}): SlidesCli
         await json(ENGINE_PATHS.generate, { method: "POST", headers: headers(true), body: JSON.stringify(body) }, generateTimeoutMs, signal)
       );
       const presentationId = str(data.presentation_id) ?? str(data.id);
-      if (!presentationId) throw new SlidesEngineError("Sibyl Slides did not return a presentation id.");
+      if (!presentationId) throw new SlidesEngineError("Zenith Slides did not return a presentation id.");
       const costUsd = num(data.cost_usd);
       return {
         presentationId,
@@ -201,7 +201,7 @@ export function createSlidesClient(options: SlidesClientOptions = {}): SlidesCli
         )
       );
       const path = str(data.path);
-      if (!path) throw new SlidesEngineError(`Sibyl Slides did not return a ${format.toUpperCase()} file.`);
+      if (!path) throw new SlidesEngineError(`Zenith Slides did not return a ${format.toUpperCase()} file.`);
       return { path, ...(str(data.edit_path) ? { editPath: str(data.edit_path)! } : {}) };
     },
     async templates(signal) {
@@ -230,7 +230,7 @@ export function createSlidesClient(options: SlidesClientOptions = {}): SlidesCli
       if (!path) throw new SlidesEngineError("This deck has no exported file yet.");
       // Only engine-relative paths: never let a stored value point the proxy elsewhere.
       if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("//")) {
-        throw new SlidesEngineError("Refusing to download a file outside Sibyl Slides.");
+        throw new SlidesEngineError("Refusing to download a file outside Zenith Slides.");
       }
       const relative = path.startsWith("/") ? path : `/${path}`;
       return call(encodeURI(relative), { headers: { ...(options.token ? { authorization: `Bearer ${options.token}` } : {}) } }, generateTimeoutMs, signal);
@@ -259,12 +259,12 @@ export function slidesClientFromEnv(env: NodeJS.ProcessEnv, overrides: Partial<S
 
 function friendlyStatus(status: number, detail: string): string {
   const suffix = detail ? `: ${detail}` : "";
-  if (status === 401 || status === 403) return `Sibyl Slides refused the request (${status}). Check that SIBYL_OWNER_TOKEN matches on both services${suffix}.`;
-  if (status === 404) return `Sibyl Slides could not find that (404)${suffix}.`;
-  if (status === 422 || status === 400) return `Sibyl Slides rejected the request (${status})${suffix}.`;
-  if (status === 429) return "Sibyl Slides is busy (429). Try again in a minute.";
-  if (status >= 500) return `Sibyl Slides hit an error (${status})${suffix}.`;
-  return `Sibyl Slides answered ${status}${suffix}.`;
+  if (status === 401 || status === 403) return `Zenith Slides refused the request (${status}). Check that SIBYL_OWNER_TOKEN matches on both services${suffix}.`;
+  if (status === 404) return `Zenith Slides could not find that (404)${suffix}.`;
+  if (status === 422 || status === 400) return `Zenith Slides rejected the request (${status})${suffix}.`;
+  if (status === 429) return "Zenith Slides is busy (429). Try again in a minute.";
+  if (status >= 500) return `Zenith Slides hit an error (${status})${suffix}.`;
+  return `Zenith Slides answered ${status}${suffix}.`;
 }
 
 async function errorDetail(response: Response): Promise<string> {

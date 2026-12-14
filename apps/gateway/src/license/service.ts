@@ -201,10 +201,10 @@ export function describeFailure(reason: string | undefined): string {
     case "not_yet_valid":
       return "This licence key is not valid yet (check the server clock).";
     case "bad_signature":
-      return "This licence key was not issued for Sibyl Enterprise (signature check failed).";
+      return "This licence key was not issued for Zenith Enterprise (signature check failed).";
     case "unsupported_version":
-      return "This licence key format is not supported by this version of Sibyl.";
+      return "This licence key format is not supported by this version of Zenith.";
     default:
-      return "This is not a valid Sibyl licence key.";
+      return "This is not a valid Zenith licence key.";
   }
 }

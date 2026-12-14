@@ -118,7 +118,7 @@ export async function proxy(request: NextRequest) {
     !hasOwnerToken(request)
   ) {
     return NextResponse.json(
-      { detail: "Sibyl owner token required", ownerLogin: true },
+      { detail: "Zenith owner token required", ownerLogin: true },
       { status: 401, headers: { "Cache-Control": "no-store" } }
     );
   }

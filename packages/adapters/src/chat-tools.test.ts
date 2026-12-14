@@ -27,7 +27,7 @@ test("streams text, accumulates tool_call deltas by index, and reports usage", a
     apiKey: "sk-test",
     baseUrl: "https://openrouter.ai/api/v1/",
     model: "default/model",
-    extraHeaders: { "X-Title": "Sibyl" },
+    extraHeaders: { "X-Title": "Zenith" },
     fetch: async (url, init) => {
       requests.push({
         url: String(url),
@@ -66,7 +66,7 @@ test("streams text, accumulates tool_call deltas by index, and reports usage", a
 
   assert.equal(requests[0]?.url, "https://openrouter.ai/api/v1/chat/completions");
   assert.equal(requests[0]?.headers.Authorization, "Bearer sk-test");
-  assert.equal(requests[0]?.headers["X-Title"], "Sibyl");
+  assert.equal(requests[0]?.headers["X-Title"], "Zenith");
   const body = requests[0]!.body;
   assert.equal(body.model, "brain/deep");
   assert.equal(body.stream, true);

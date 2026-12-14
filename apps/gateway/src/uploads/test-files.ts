@@ -225,7 +225,7 @@ export function makeEpub(title: string, chapters: Array<{ title: string; text: s
 
 export function makeRtf(paragraphs: string[]): Buffer {
   const body = paragraphs.map((text) => `${text.replace(/[\\{}]/g, "\\$&").replace(/[^\x20-\x7e]/g, (ch) => `\\u${ch.charCodeAt(0)}?`)}\\par\n`).join("");
-  return Buffer.from(`{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red0\\green0\\blue0;}{\\*\\generator Sibyl tests;}\\f0\\fs24 ${body}}`, "latin1");
+  return Buffer.from(`{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red0\\green0\\blue0;}{\\*\\generator Zenith tests;}\\f0\\fs24 ${body}}`, "latin1");
 }
 
 /** A multipart email: a quoted-printable text part, an HTML part and one attachment. */

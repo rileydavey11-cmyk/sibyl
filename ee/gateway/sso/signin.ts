@@ -151,7 +151,7 @@ export async function resolveAccount(
       user = await directory.provision({ email, ...(identity.name ? { name: identity.name } : {}), createdBy: provider.id });
       await directory.link(user.id, provider.id, identity.subject);
     } else {
-      throw new SsoError("sso_no_account", "There's no Sibyl account for you yet. Ask an admin to add you.");
+      throw new SsoError("sso_no_account", "There's no Zenith account for you yet. Ask an admin to add you.");
     }
   }
   if (user.disabledAt !== undefined) throw new SsoError("account_disabled", "This account is turned off. Ask an admin.");

@@ -95,3 +95,10 @@ test("runtime config rejects invalid boolean and realtime delay values", () => {
     /exact http\(s\) origins without paths/
   );
 });
+
+test("Zenith replaces the previous install default and preserves a custom assistant name", () => {
+  for (const name of [undefined, "Sibyl", "  sibyl  "]) {
+    assert.equal(loadGatewayRuntimeConfig({ ASSISTANT_NAME: name }).assistantName, "Zenith");
+  }
+  assert.equal(loadGatewayRuntimeConfig({ ASSISTANT_NAME: "Atlas" }).assistantName, "Atlas");
+});

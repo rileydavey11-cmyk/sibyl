@@ -3,8 +3,10 @@ import { AppShell } from "../components/AppFrame";
 import { GatewayProvider } from "../lib/gateway";
 
 export const metadata = {
-  title: "Sibyl",
-  description: "Talk naturally. Sibyl listens, thinks, and shows you."
+  title: "Zenith",
+  applicationName: "Zenith",
+  appleWebApp: { capable: true, title: "Zenith" },
+  description: "Talk naturally. Zenith listens, thinks, and shows you."
 };
 
 export const viewport = {

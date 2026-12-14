@@ -21,7 +21,7 @@ function service(context: ToolContext, env: Env): MemoryService {
 }
 
 async function ensureEnabled(memory: MemoryService): Promise<string | undefined> {
-  if (!memory.available) return "Memory is turned off on this Sibyl (SIBYL_MEMORY=false).";
+  if (!memory.available) return "Memory is turned off on this Zenith (SIBYL_MEMORY=false).";
   if (!(await memory.enabled())) return "The user turned memory off (Settings → Memory). Nothing was saved or read.";
   return undefined;
 }
@@ -82,7 +82,7 @@ export function createMemoryTools(env: Env = process.env): ToolDefinition<any, a
     provider: "memory",
     async run(input, context) {
       const memory = service(context, env);
-      if (!memory.available) return { content: "Memory is turned off on this Sibyl.", isError: true };
+      if (!memory.available) return { content: "Memory is turned off on this Zenith.", isError: true };
       const query = typeof input?.query === "string" ? input.query : "";
       if (!query.trim()) return { content: "Say what to forget.", isError: true };
       const removed = await memory.forget(query);

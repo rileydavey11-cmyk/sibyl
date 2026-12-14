@@ -153,7 +153,7 @@ export function ModelChoices(props: {
       {droid && selectedId && !models.some((m) => m.id === selectedId) ? (
         <p className="providerNote" role="alert">Your saved model is unavailable. Choose another Droid model.</p>
       ) : null}
-      {droid && !models.length ? <p className="providerNote">Check your Droid sign-in and restart Sibyl to load models.</p> : null}
+      {droid && !models.length ? <p className="providerNote">Check your Droid sign-in and restart Zenith to load models.</p> : null}
       <details className="modelGuide">
         <summary><span>Model <Icon name="chevronDown" size={12} /></span><span>Usage</span><span>Power</span></summary>
         <p><strong>1× = GPT-6.2 Sol.</strong> {droid

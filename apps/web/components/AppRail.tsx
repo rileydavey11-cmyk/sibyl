@@ -41,10 +41,10 @@ export function AppRail({ place }: { place: Place }) {
   const link = (entry: RailEntry) => <RailLink key={entry.place} entry={entry} current={place === entry.place} />;
 
   return (
-    <nav className="rail" aria-label="Sibyl">
-      <Link className="railLogo" href="/" aria-label="Sibyl, new chat" title="Sibyl">
+    <nav className="rail" aria-label="Zenith">
+      <Link className="railLogo" href="/" aria-label="Zenith, new chat" title="Zenith">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/sibyl-mark.png" alt="" width={24} height={24} />
+        <img src="/brand/zenith.png" alt="" width={24} height={24} />
       </Link>
       <InboxBell className="railBtn" count={gateway.inboxCount} current={place === "inbox"} />
       <span className={styles.divider} aria-hidden />

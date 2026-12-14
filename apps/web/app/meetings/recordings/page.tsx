@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { RecordingsScreen } from "../../../features/recordings";
 
 // /meetings/recordings: call and meeting recordings (Sibyl Enterprise; docs/meetings.md#recordings).
-export const metadata = { title: "Recordings · Meetings · Sibyl" };
+export const metadata = { title: "Recordings · Meetings · Zenith" };
 
 export default function RecordingsPage() {
   return (

@@ -282,7 +282,7 @@ export class MeetingService {
     if (agentId !== "sibyl" && !authorize(caller.principal, PERMISSIONS.AGENTS_USE, { workspaceId: caller.workspaceId })) {
       throw new MeetingError("You don't have permission to use agents in this workspace.", 403, "forbidden");
     }
-    if (agentId === "sibyl" && role === null) throw new MeetingError("Sibyl stays in the meeting: she keeps the transcript. Make her a note-taker instead.");
+    if (agentId === "sibyl" && role === null) throw new MeetingError("Zenith stays in the meeting: she keeps the transcript. Make her a note-taker instead.");
     if (record.status === "live") {
       await this.requireRealtime().setAgentRole(caller.principal, record.workspaceId, record.id, agentId, role);
     } else if (agentId !== "sibyl") {
@@ -573,7 +573,7 @@ export class MeetingService {
         // An older chat link (/call/<id>?host=1) without a record: the meeting starts now.
         const record = (await this.options.store.meetings.get(this.options.ownerId, callId)) ?? this.newRecord({ principal, workspaceId }, { conversationId }, callId);
         if (record.workspaceId !== workspaceId) throw new RealtimeError("That meeting isn't in this workspace.", 404);
-        if (record.host !== hostKey(principal)) throw new RealtimeError("Only the host can bring Sibyl into this meeting.", 403);
+        if (record.host !== hostKey(principal)) throw new RealtimeError("Only the host can bring Zenith into this meeting.", 403);
         const now = this.now();
         const started: MeetingRecord = {
           ...record,
@@ -902,7 +902,7 @@ export class MeetingService {
   }
 
   private requireRealtime(): RealtimeService {
-    if (!this.realtime) throw new MeetingError("Calls aren't set up on this Sibyl (the realtime layer, LiveKit).", 503, "unavailable");
+    if (!this.realtime) throw new MeetingError("Calls aren't set up on this Zenith (the realtime layer, LiveKit).", 503, "unavailable");
     return this.realtime;
   }
 

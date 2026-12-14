@@ -1,5 +1,5 @@
 """
-Sibyl: first-slide thumbnails for the deck library.
+Zenith: first-slide thumbnails for the deck library.
 
 The thumbnail is rendered by the export runtime that already produces PDFs
 (the same /slides/pdf-maker page, so it matches the editor exactly): export a

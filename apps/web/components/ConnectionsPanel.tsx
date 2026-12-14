@@ -103,7 +103,7 @@ export function ConnectionsPanel(props: ConnectionsPanelProps) {
         ) : null}
 
         {!state ? (
-          <p className="muted center">{connected ? "Loading connections…" : "Waiting for Sibyl to connect…"}</p>
+          <p className="muted center">{connected ? "Loading connections…" : "Waiting for Zenith to connect…"}</p>
         ) : form ? (
           <ServerForm
             form={form}
@@ -153,7 +153,7 @@ export function ConnectionsPanel(props: ConnectionsPanelProps) {
               {state.servers.length === 0 ? (
                 <div className="connEmpty">
                   <p>
-                    <strong>No servers connected yet.</strong> MCP servers give Sibyl new tools: query a database, search
+                    <strong>No servers connected yet.</strong> MCP servers give Zenith new tools: query a database, search
                     your drive, open GitHub issues, read Slack threads. Pick one below or add your own.
                   </p>
                   <p className="muted small">

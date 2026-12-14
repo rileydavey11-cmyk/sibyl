@@ -121,7 +121,7 @@ export class SecretsHub {
   ): Promise<SecretPromptOutcome> {
     const session = this.pickSession(ownerId, run.conversationId);
     if (!session) {
-      return Promise.resolve({ status: "unavailable", reason: "nobody has Sibyl open to type the key (this runs in the background)" });
+      return Promise.resolve({ status: "unavailable", reason: "nobody has Zenith open to type the key (this runs in the background)" });
     }
     if (run.signal.aborted) return Promise.resolve({ status: "expired" });
     const createdAt = this.now();

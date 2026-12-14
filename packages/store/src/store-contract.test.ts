@@ -1135,7 +1135,7 @@ for (const harness of harnesses) {
       status: "completed",
       room: `sibyl.phone.default.${id}`,
       agentId: "sibyl",
-      agentName: "Sibyl",
+      agentName: "Zenith",
       startedAt: 10,
       updatedAt: 10,
       ...extra

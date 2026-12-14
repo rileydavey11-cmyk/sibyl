@@ -19,10 +19,10 @@ export function AgentVoiceEngineFields({ value, onChange }: { value: AgentVoiceE
   return (
     <>
       <div className={styles.grid}>
-        <Field label="Voice engine" hint={value.engine === "gpt-realtime" && blocked ? `${blocked}; Sibyl voice answers until then.` : undefined}>
+        <Field label="Voice engine" hint={value.engine === "gpt-realtime" && blocked ? `${blocked}; Zenith voice answers until then.` : undefined}>
           <Select value={value.engine ?? ""} onChange={(event) => onChange({ engine: (event.target.value || undefined) as VoiceEngineId | undefined })}>
             <option value="">Same as the conversation</option>
-            <option value="sibyl">Sibyl voice{capability.sibylUsdPerMinute !== undefined ? ` · ${perMinute(capability.sibylUsdPerMinute)}` : ""}</option>
+            <option value="sibyl">Zenith voice{capability.sibylUsdPerMinute !== undefined ? ` · ${perMinute(capability.sibylUsdPerMinute)}` : ""}</option>
             <option value="gpt-realtime">GPT Realtime (premium){model ? ` · ${perMinute(model.usdPerMinute)}` : ""}</option>
           </Select>
         </Field>

@@ -15,7 +15,7 @@ const REPO = join(HERE, "../../../..");
 describe("every template", () => {
   const samples = emailSamples();
 
-  test("the catalog covers every email Sibyl sends", () => {
+  test("the catalog covers every email Zenith sends", () => {
     const ids = samples.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ["sign-in-link", "sign-up-link", "sign-up-code", "invitation", "usage-alert", "usage-alert-blocked"]) expect(ids).toContain(id);
@@ -38,7 +38,7 @@ describe("every template", () => {
     expect(email.html).toContain(`Sent to ${sample.to}.`);
     expect(email.html).not.toMatch(/<script|<link |@import|url\(/i);
     const images = [...email.html.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1]);
-    expect(images).toEqual(["https://opensibyl.world/assets/brand/sibyl-mark-light.png"]);
+    expect(images).toEqual([]); // No externally hosted image on a local install.
     // Only brand colours (no purple, nothing off-palette).
     const allowed = new Set([...Object.values(EMAIL_TOKENS.light), ...Object.values(EMAIL_TOKENS.dark), "#ffffff"].map((c) => c.toLowerCase()));
     for (const [color] of email.html.matchAll(/#[0-9a-f]{6}\b/gi)) expect(allowed).toContain(color.toLowerCase());
@@ -99,13 +99,13 @@ describe("the mailer", () => {
   test("sends HTML and text from the shared layout, with the asset base from the environment", async () => {
     const sent: Array<MailMessage & { from: string }> = [];
     const mailer = createMailer({
-      env: { SIBYL_SMTP_FROM: "Sibyl <hello@opensibyl.world>", SIBYL_EMAIL_ASSET_BASE_URL: "https://cdn.example.com/sibyl" },
+      env: { SIBYL_SMTP_FROM: "Zenith <hello@opensibyl.world>", SIBYL_EMAIL_ASSET_BASE_URL: "https://cdn.example.com/sibyl" },
       transport: async () => ({ sendMail: async (message) => void sent.push(message) })
     })!;
     await inviteMailer(mailer, () => 0)!.sendInvite({ to: "max@acme.test", inviterName: "Ana", workspaceName: "Sales", role: "member", url: "https://app.test/invite/t", expiresAt: 7 * 86_400_000 });
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ from: "Sibyl <hello@opensibyl.world>", to: "max@acme.test", subject: "Ana invited you to Sales on Sibyl" });
-    expect(sent[0]!.html).toContain('src="https://cdn.example.com/sibyl/brand/sibyl-mark-light.png"');
+    expect(sent[0]).toMatchObject({ from: "Zenith <hello@opensibyl.world>", to: "max@acme.test", subject: "Ana invited you to Sales on Zenith" });
+    expect(sent[0]!.html).toContain('src="https://cdn.example.com/sibyl/brand/zenith.png"');
     expect(sent[0]!.text).toContain("https://app.test/invite/t");
     expect(sent[0]!.text).toContain("expires in 7 days");
   });

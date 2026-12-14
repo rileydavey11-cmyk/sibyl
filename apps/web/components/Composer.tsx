@@ -192,10 +192,10 @@ export function Composer(props: ComposerProps) {
           ref={inputRef}
           className="composerInput"
           rows={1}
-          aria-label="Message Sibyl"
+          aria-label="Message Zenith"
           aria-autocomplete={props.mention ? "list" : undefined}
           aria-expanded={props.mention ? Boolean(mention) : undefined}
-          placeholder={props.placeholder ?? (props.liveMode ? "Or type a message…" : "Ask Sibyl anything… (@ to mention)")}
+          placeholder={props.placeholder ?? (props.liveMode ? "Or type a message…" : "Ask Zenith anything… (@ to mention)")}
           value={props.value}
           onChange={(event) => {
             props.onChange(event.target.value);
@@ -288,7 +288,7 @@ export function Composer(props: ComposerProps) {
               type="button"
               className={`roundBtn voiceBtn${props.liveMode ? " on" : ""}${props.pushToTalk ? " holding" : ""}`}
               aria-pressed={props.liveMode}
-              aria-label={chatOnly ? (droid ? "Voice unavailable in Droid" : "Voice unavailable in Free") : props.liveMode ? "End voice conversation" : "Talk to Sibyl (hold to talk once)"}
+              aria-label={chatOnly ? (droid ? "Voice unavailable in Droid" : "Voice unavailable in Free") : props.liveMode ? "End voice conversation" : "Talk to Zenith (hold to talk once)"}
               title={chatOnly ? "Select a voice-enabled OpenRouter preset" : props.liveMode ? "End voice" : "Tap for hands-free · hold to talk"}
               disabled={chatOnly || !props.connected || (props.responding && !props.liveMode && !props.pushToTalk)}
               onPointerDown={(event) => {
@@ -333,7 +333,7 @@ export function Composer(props: ComposerProps) {
                 className={`roundBtn primary${props.willQueue ? " queueMode" : ""}`}
                 disabled={!props.canSend}
                 aria-label={props.willQueue ? "Add to queue" : "Send"}
-                title={props.willQueue ? "Add to queue — sends when Sibyl finishes" : "Send"}
+                title={props.willQueue ? "Add to queue — sends when Zenith finishes" : "Send"}
               >
                 <Icon name={props.willQueue ? "plus" : "arrowUp"} size={17} />
               </button>
@@ -341,7 +341,7 @@ export function Composer(props: ComposerProps) {
           </div>
         </div>
       </form>
-      <p className="disclaimer">Sibyl can make mistakes. Double-check important answers.</p>
+      <p className="disclaimer">Zenith can make mistakes. Double-check important answers.</p>
     </div>
   );
 }
@@ -428,7 +428,7 @@ function ModelMenu(props: {
             </div>
           ) : null}
           {props.capabilities?.provider === "openrouter" && !droidModel ? (
-            <p className="providerNote">Open Connect Droid.command on your Mac, then restart Sibyl.</p>
+            <p className="providerNote">Open Connect Droid.command on your Mac, then restart Zenith.</p>
           ) : null}
           <input
             className="popoverSearch"

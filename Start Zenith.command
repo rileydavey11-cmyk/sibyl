@@ -19,7 +19,7 @@ ensure_node() {
   version=v24.24.0
   name="node-$version-darwin-$arch"
   if [[ ! -x "$cache/$name/bin/node" ]]; then
-    echo "Downloading Node.js for Sibyl…"
+    echo "Downloading Node.js for Zenith…"
     mkdir -p "$cache"
     (
       work=$(mktemp -d "$cache/install.XXXXXX")
@@ -56,7 +56,7 @@ connect_droid() (
   trap 'rm -rf "$work"' EXIT
   (cd "$work" && "$droid")
   save_setting SIBYL_DROID true
-  echo "Droid enabled. Restart Sibyl if it is already running."
+  echo "Droid enabled. Restart Zenith if it is already running."
 )
 
 ensure_node
@@ -64,7 +64,7 @@ manager=$(node -p 'require("./package.json").packageManager')
 droid="$PWD/apps/gateway/node_modules/.bin/droid"
 if [[ ! -x "$droid" || ! -x apps/web/node_modules/.bin/next ]] ||
    ! cmp -s pnpm-lock.yaml node_modules/.sibyl-lock; then
-  echo "Installing Sibyl and Droid…"
+  echo "Installing Zenith and Droid…"
   npx --prefer-offline --yes "$manager" install --frozen-lockfile
   cp pnpm-lock.yaml node_modules/.sibyl-lock
 fi
@@ -83,7 +83,7 @@ if ! node --env-file=.env -e '
   IFS= read -r -s -p "Paste the key here (hidden) and press Return: " key
   echo
   if [[ ! "$key" =~ ^sk-or-[A-Za-z0-9_-]+$ || "$key" == sk-or-your-key ]]; then
-    echo "That does not look like an OpenRouter key. Reopen Start Sibyl.command to retry."
+    echo "That does not look like an OpenRouter key. Reopen Start Zenith.command to retry."
     exit 1
   fi
   save_setting OPENROUTER_API_KEY "$key"
@@ -99,7 +99,7 @@ if [[ -z "$(node --env-file=.env -p 'process.env.SIBYL_DROID || ""')" ]]; then
   esac
 fi
 
-echo "Open http://localhost:3000 when ready. Keep this window open while using Sibyl."
+echo "Open http://localhost:3000 when ready. Keep this window open while using Zenith."
 if [[ $(uname -s) == Darwin ]]; then
   ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1 || true)
   if [[ -n "$ip" ]]; then echo "On your iPhone using the same Wi-Fi, open http://$ip:3000"; fi

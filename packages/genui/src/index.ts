@@ -8,7 +8,7 @@ export { OPENUI_LIBRARY_ROOT };
 export * from "./live";
 
 export const DEFAULT_VOICE_PERSONA =
-  "You are Sibyl, a friendly realtime voice assistant that can also show rich visual UI on the user's screen.";
+  "You are Zenith, a friendly realtime voice assistant that can also show rich visual UI on the user's screen.";
 
 /**
  * Voice-first response contract layered on top of the OpenUI chat library prompt.

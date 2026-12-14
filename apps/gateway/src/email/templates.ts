@@ -19,30 +19,30 @@ export interface SignInLinkEmail {
 /** A magic link to an existing account. */
 export function signInLinkEmail(input: SignInLinkEmail): EmailContent {
   return {
-    subject: "Your Sibyl sign-in link",
+    subject: "Your Zenith sign-in link",
     preheader: `Sign in with one click. The link works once, for ${minutes(input.minutes)}.`,
-    heading: "Sign in to Sibyl",
+    heading: "Sign in to Zenith",
     blocks: [
       { kind: "text", text: "Use the button below to sign in. No password needed." },
       { kind: "button", label: "Sign in", url: input.url, fallback: true },
       { kind: "note", text: `The link works once and expires in ${minutes(input.minutes)}. If you didn't ask for it, ignore this email. Nobody can sign in without it.` }
     ],
-    reason: "You're getting this because someone asked to sign in to Sibyl with this address."
+    reason: "You're getting this because someone asked to sign in to Zenith with this address."
   };
 }
 
 /** A magic link that finishes a new sign-up (hosted Sibyl). */
 export function signUpLinkEmail(input: SignInLinkEmail): EmailContent {
   return {
-    subject: "Finish signing up for Sibyl",
+    subject: "Finish signing up for Zenith",
     preheader: `Confirm your email to create your account. The link works for ${minutes(input.minutes)}.`,
     heading: "Finish signing up",
     blocks: [
       { kind: "text", text: "Confirm this is your email address and we'll set up your account." },
       { kind: "button", label: "Confirm and continue", url: input.url, fallback: true },
-      { kind: "note", text: `The link works once and expires in ${minutes(input.minutes)}. If you didn't sign up for Sibyl, ignore this email and no account will be made.` }
+      { kind: "note", text: `The link works once and expires in ${minutes(input.minutes)}. If you didn't sign up for Zenith, ignore this email and no account will be made.` }
     ],
-    reason: "You're getting this because someone signed up for Sibyl with this address."
+    reason: "You're getting this because someone signed up for Zenith with this address."
   };
 }
 
@@ -55,15 +55,15 @@ export interface SignUpCodeEmail {
 /** The 6-digit code that confirms the address on a password sign-up. */
 export function signUpCodeEmail(input: SignUpCodeEmail): EmailContent {
   return {
-    subject: `${input.code} is your Sibyl code`,
+    subject: `${input.code} is your Zenith code`,
     preheader: `Enter it on the sign-up page. It expires in ${minutes(input.minutes)}.`,
-    heading: "Your Sibyl code",
+    heading: "Your Zenith code",
     blocks: [
       { kind: "text", text: "Enter this code on the sign-up page to confirm your email address." },
       { kind: "code", code: input.code },
       { kind: "note", text: `It expires in ${minutes(input.minutes)}. If you didn't ask for it, ignore this email. Never share the code with anyone.` }
     ],
-    reason: "You're getting this because someone signed up for Sibyl with this address."
+    reason: "You're getting this because someone signed up for Zenith with this address."
   };
 }
 
@@ -84,9 +84,9 @@ export function invitationEmail(input: InvitationEmail): EmailContent {
   const where = input.orgName ? `${input.workspaceName} (${input.orgName})` : input.workspaceName;
   const days = `${input.days} day${input.days === 1 ? "" : "s"}`;
   return {
-    subject: `${input.inviterName} invited you to ${where} on Sibyl`,
+    subject: `${input.inviterName} invited you to ${where} on Zenith`,
     preheader: `Join the ${input.workspaceName} workspace as ${article(input.role)} ${input.role}. The invitation expires in ${days}.`,
-    heading: `Join ${input.workspaceName} on Sibyl`,
+    heading: `Join ${input.workspaceName} on Zenith`,
     blocks: [
       {
         kind: "text",
@@ -99,11 +99,11 @@ export function invitationEmail(input: InvitationEmail): EmailContent {
           ` as ${article(input.role)} ${input.role}.`
         ]
       },
-      { kind: "text", text: "Sibyl is where your team talks to AI, runs agents and meetings, and keeps the work in one place." },
+      { kind: "text", text: "Zenith is where your team talks to AI, runs agents and meetings, and keeps the work in one place." },
       { kind: "button", label: "Accept invitation", url: input.url, fallback: true },
       { kind: "note", text: `The link works once and expires in ${days}. If you weren't expecting this, you can ignore this email.` }
     ],
-    reason: `You're getting this because ${input.inviterName} invited this address to Sibyl.`
+    reason: `You're getting this because ${input.inviterName} invited this address to Zenith.`
   };
 }
 
@@ -135,7 +135,7 @@ const NOTICE_COPY: Record<NotificationKind, NoticeCopy> = {
   approval_needed: {
     subject: (title) => title,
     heading: () => "Waiting for your approval",
-    lead: "Sibyl stopped before doing something and needs a yes or no from you.",
+    lead: "Zenith stopped before doing something and needs a yes or no from you.",
     details: "panel",
     button: "Review it",
     reason: "You're getting this because you can approve actions in this workspace."
@@ -161,8 +161,8 @@ const NOTICE_COPY: Record<NotificationKind, NoticeCopy> = {
     heading: (title) => title,
     lead: "A budget stopped this so it wouldn't spend more. Nothing else was changed.",
     details: "panel",
-    button: "Open Sibyl",
-    reason: "You're getting this because you started this work in Sibyl."
+    button: "Open Zenith",
+    reason: "You're getting this because you started this work in Zenith."
   },
   monitor_fired: {
     subject: (title) => title,
@@ -191,13 +191,13 @@ const NOTICE_COPY: Record<NotificationKind, NoticeCopy> = {
     heading: () => "Your deck is ready",
     details: "none",
     button: "Open the deck",
-    reason: "You're getting this because you asked Sibyl to make this deck."
+    reason: "You're getting this because you asked Zenith to make this deck."
   },
   invite_accepted: {
     subject: (title) => title,
     heading: (title) => title,
     details: "text",
-    button: "Open Sibyl",
+    button: "Open Zenith",
     reason: "You're getting this because you sent the invitation."
   },
   meeting_notes: {
@@ -214,7 +214,7 @@ const NOTICE_COPY: Record<NotificationKind, NoticeCopy> = {
     details: "panel",
     detailsLabel: "What they said",
     button: "Open the call",
-    reason: "You're getting this because your workspace has a Sibyl phone line."
+    reason: "You're getting this because your workspace has a Zenith phone line."
   }
 };
 
@@ -229,8 +229,8 @@ export function notificationEmail(input: NotificationEmail): EmailContent {
   else if (body && body !== title && copy.details === "panel") blocks.push({ kind: "panel", text: body, ...(copy.detailsLabel ? { label: copy.detailsLabel } : {}) });
   else if (body && body !== title && copy.details === "text") blocks.push({ kind: "text", text: body });
   if (input.url) blocks.push({ kind: "button", label: copy.button, url: input.url });
-  else blocks.push({ kind: "note", text: "Open Sibyl to see it." });
-  const subject = copy.subject(title, body) || "Sibyl";
+  else blocks.push({ kind: "note", text: "Open Zenith to see it." });
+  const subject = copy.subject(title, body) || "Zenith";
   return {
     subject,
     preheader: preheaderFrom(body && body !== title ? body : subject),
@@ -260,8 +260,8 @@ export interface UsageAlertEmail {
 export function usageAlertEmail(input: UsageAlertEmail): EmailContent {
   const { period } = input;
   const subject = input.blocked
-    ? `Sibyl usage: ${input.name} reached their ${period} budget`
-    : `Sibyl usage: ${input.name} used ${input.thresholdPercent}% of their ${period} budget`;
+    ? `Zenith usage: ${input.name} reached their ${period} budget`
+    : `Zenith usage: ${input.name} used ${input.thresholdPercent}% of their ${period} budget`;
   const summary = input.blocked
     ? `${input.name} was stopped by their ${period} budget: ${input.spent} of ${input.cap} used.`
     : `${input.name} has used ${input.spent} of their ${input.cap} ${period} budget (${input.thresholdPercent}%).`;
@@ -280,7 +280,7 @@ export function usageAlertEmail(input: UsageAlertEmail): EmailContent {
           { label: "Resets", value: period === "daily" ? "At midnight (server time)" : "On the 1st of the month" }
         ]
       },
-      ...(input.blocked ? [{ kind: "text" as const, text: "Until it resets, Sibyl won't make model calls for them. Raise the budget to let them carry on." }] : []),
+      ...(input.blocked ? [{ kind: "text" as const, text: "Until it resets, Zenith won't make model calls for them. Raise the budget to let them carry on." }] : []),
       input.settingsUrl ? { kind: "button" as const, label: "Open usage controls", url: input.settingsUrl } : { kind: "note" as const, text: "Change budgets in Admin, then Usage controls." }
     ],
     reason: "You're getting this because your organization's usage controls send budget alerts to this address."

@@ -83,7 +83,7 @@ export interface GatewayRequest extends AuthOptions {
   signal?: AbortSignal;
 }
 
-const NETWORK_MESSAGE = "Can't reach Sibyl. Check that the gateway is running.";
+const NETWORK_MESSAGE = "Can't reach Zenith. Check that the gateway is running.";
 
 function fallbackMessage(status: number): string {
   if (status === 401) return "Sign in to continue.";

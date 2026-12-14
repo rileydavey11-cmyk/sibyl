@@ -105,10 +105,10 @@ export function SibylShell({ children, appUrl = "" }: { children: ReactNode; app
 
   return (
     <div className="sibylApp">
-      <nav className="rail" aria-label="Sibyl">
-        <a className="railLogo" href={appBase + "/"} aria-label="Sibyl — chat" title="Sibyl">
+      <nav className="rail" aria-label="Zenith">
+        <a className="railLogo" href={appBase + "/"} aria-label="Zenith — chat" title="Zenith">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={withBasePath("/brand/sibyl-mark.png")} alt="" width={24} height={24} />
+          <img src={withBasePath("/brand/zenith.png")} alt="" width={24} height={24} />
         </a>
         {RAIL.map((item) => (
           <a
@@ -139,9 +139,9 @@ export function SibylShell({ children, appUrl = "" }: { children: ReactNode; app
             <Icon name="back" size={16} />
             <span>Slides</span>
           </a>
-          <a className="sibylMobileMark" href={appBase + "/"} aria-label="Sibyl — chat">
+          <a className="sibylMobileMark" href={appBase + "/"} aria-label="Zenith — chat">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={withBasePath("/brand/sibyl-mark.png")} alt="" width={20} height={20} />
+            <img src={withBasePath("/brand/zenith.png")} alt="" width={20} height={20} />
           </a>
           <span className="sibylTopSpacer" />
           <button

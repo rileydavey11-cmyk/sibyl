@@ -18,7 +18,7 @@ export function useVoiceEngineMenuItems() {
   const model = realtimeModelOf(settings, capability);
   const blocked = unavailableText(capability);
   const rows = [
-    { id: "sibyl" as const, label: "Sibyl voice", price: perMinute(capability.sibylUsdPerMinute), disabled: false },
+    { id: "sibyl" as const, label: "Zenith voice", price: perMinute(capability.sibylUsdPerMinute), disabled: false },
     { id: "gpt-realtime" as const, label: "GPT Realtime · Premium", price: model ? perMinute(model.usdPerMinute) : undefined, disabled: !capability.realtime.available }
   ];
   return { rows, active: engine, blocked };

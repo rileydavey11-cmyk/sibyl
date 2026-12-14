@@ -69,7 +69,7 @@ export function SecretsPanel({ secrets, error, disabled = false, onSave, onDelet
           <p className="muted secretsEmpty">Loading…</p>
         ) : secrets.length === 0 && mode.kind !== "add" ? (
           <p className="muted secretsEmpty">
-            No secrets yet. When a task needs a key, Sibyl will ask for it in a secure box in the chat.
+            No secrets yet. When a task needs a key, Zenith will ask for it in a secure box in the chat.
           </p>
         ) : (
           <ul className="secretsList">

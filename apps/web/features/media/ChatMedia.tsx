@@ -21,7 +21,7 @@ import styles from "./media.module.css";
 export type ComposerMode = "chat" | MediaKind;
 
 const MODES: Array<{ id: ComposerMode; label: string; hint: string; icon: IconName }> = [
-  { id: "chat", label: "Chat", hint: "Ask Sibyl anything", icon: "chat" },
+  { id: "chat", label: "Chat", hint: "Ask Zenith anything", icon: "chat" },
   { id: "image", label: "Image", hint: "Make pictures from a prompt", icon: "sparkle" },
   { id: "video", label: "Video", hint: "Make a short clip", icon: "video" },
   { id: "audio", label: "Audio", hint: "Voice-over or music", icon: "volume" }

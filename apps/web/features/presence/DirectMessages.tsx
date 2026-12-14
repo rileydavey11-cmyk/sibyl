@@ -64,7 +64,7 @@ function DirectRow({
   onEnable(on: boolean): void;
   onChange(respond: PresenceRespondMode, allow: PresenceDirectAllow): void;
 }) {
-  const where = provider === "slack" ? "a DM or group DM with the Sibyl app" : "a 1:1 or group chat with the workspace's Microsoft 365 account";
+  const where = provider === "slack" ? "a DM or group DM with the Zenith app" : "a 1:1 or group chat with the workspace's Microsoft 365 account";
   return (
     <div className={styles.item}>
       <div className={styles.itemHead}>

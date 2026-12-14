@@ -163,8 +163,8 @@ describe("Teams notifications", () => {
       id: "M1",
       messageType: "message",
       from: { user: { id: "U1", displayName: "Maria" } },
-      body: { contentType: "html" as const, content: "<p><at id=\"0\">Sibyl</at> hi <b>there</b></p>" },
-      mentions: [{ id: 0, mentionText: "Sibyl", mentioned: { user: { id: "UACC" } } }]
+      body: { contentType: "html" as const, content: "<p><at id=\"0\">Zenith</at> hi <b>there</b></p>" },
+      mentions: [{ id: 0, mentionText: "Zenith", mentioned: { user: { id: "UACC" } } }]
     };
     expect(teamsInbound(message, base)).toMatchObject({ mentioned: true, text: "hi there", authorName: "Maria", inThread: false });
     expect(teamsInbound({ ...message, from: { user: { id: "UACC" } } }, base)).toBeUndefined();

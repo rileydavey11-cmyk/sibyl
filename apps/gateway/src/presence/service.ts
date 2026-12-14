@@ -561,7 +561,7 @@ export class PresenceService {
         const email = await io.authorEmail(message).catch(() => undefined);
         if (!(await this.memberMayWrite(email, binding.workspaceId))) {
           this.options.log("presence.direct_refused", { bindingId: binding.id, provider: binding.provider, reason: email ? "not_a_member" : "no_email" });
-          await io.reply(message, agent.name, "Sorry, I only answer people of this Sibyl workspace, matched by their e-mail address. Ask a workspace admin to invite you.");
+          await io.reply(message, agent.name, "Sorry, I only answer people of this Zenith workspace, matched by their e-mail address. Ask a workspace admin to invite you.");
           return;
         }
       }
@@ -824,7 +824,7 @@ export class PresenceService {
 
   private slackNotice(record: NotificationRecord): string {
     const appUrl = this.options.env.SIBYL_APP_URL?.trim().replace(/\/+$/, "");
-    const link = appUrl ? `\n<${appUrl}${notificationPath(record)}|Open in Sibyl>` : "";
+    const link = appUrl ? `\n<${appUrl}${notificationPath(record)}|Open in Zenith>` : "";
     const body = record.body && record.body !== record.title ? `\n${slackEscape(record.body)}` : "";
     return `*${slackEscape(record.title)}*${body}${link}`;
   }
@@ -848,7 +848,7 @@ export class PresenceService {
       send: async ({ record, recipient }) => {
         const appUrl = this.options.env.SIBYL_APP_URL?.trim().replace(/\/+$/, "");
         const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-        const link = appUrl ? `<p><a href="${escape(`${appUrl}${notificationPath(record)}`)}">Open in Sibyl</a></p>` : "";
+        const link = appUrl ? `<p><a href="${escape(`${appUrl}${notificationPath(record)}`)}">Open in Zenith</a></p>` : "";
         const body = `<p>${escape(record.body || record.title).replace(/\n/g, "<br>")}</p>${link}`;
         const target = this.records.workspace(record.workspaceId).teams;
         const direct = recipient.email ? this.directConnection("teams", record.workspaceId) : undefined;

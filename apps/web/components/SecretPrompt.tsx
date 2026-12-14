@@ -199,7 +199,7 @@ export function SecretPrompt({ request, status, submitting = false, error, saved
             </p>
           ) : null}
 
-          <p className="secretNote">Encrypted on your Sibyl server. The assistant never sees it.</p>
+          <p className="secretNote">Encrypted on your Zenith server. The assistant never sees it.</p>
 
           <div className="approvalButtons secretButtons">
             <button type="button" className="approvalBtn" disabled={submitting} onClick={onCancel}>

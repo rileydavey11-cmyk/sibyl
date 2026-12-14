@@ -88,23 +88,23 @@ describe("tokens", () => {
 
 describe("floor (group calls)", () => {
   const candidates = [
-    { id: "sibyl", name: "Sibyl" },
+    { id: "sibyl", name: "Zenith" },
     { id: "agent-1", name: "Nova" },
     { id: "agent-2", name: "Market Analyst" }
   ];
 
   test("addressed by name at the start, the end, or with @", () => {
-    expect(addressedCandidate("Sibyl, what's on my calendar?", candidates)?.id).toBe("sibyl");
+    expect(addressedCandidate("Zenith, what's on my calendar?", candidates)?.id).toBe("sibyl");
     expect(addressedCandidate("hey nova can you check that", candidates)?.id).toBe("agent-1");
     expect(addressedCandidate("What do you think, Market Analyst?", candidates)?.id).toBe("agent-2");
     expect(addressedCandidate("so I think @nova should look at the numbers from last week first", candidates)?.id).toBe("agent-1");
     // Mentioned in passing in the middle of a long sentence: not addressed.
-    expect(addressedCandidate("yesterday I told our team that Sibyl was great at summarising long documents for us", candidates)).toBeUndefined();
+    expect(addressedCandidate("yesterday I told our team that Zenith was great at summarising long documents for us", candidates)).toBeUndefined();
     expect(addressedCandidate("the market looks fine", candidates)).toBeUndefined();
     // Speech-to-text spells names its own way.
-    expect(addressedCandidate("Hi, Sybil. What is 2+2?", candidates)?.id).toBe("sibyl");
-    expect(addressedCandidate("Cybil can you help", candidates)?.id).toBe("sibyl");
-    expect(addressedCandidate("Sibel, one more thing", candidates)?.id).toBe("sibyl");
+    expect(addressedCandidate("Hi, Zenyth. What is 2+2?", candidates)?.id).toBe("sibyl");
+    expect(addressedCandidate("Senith can you help", candidates)?.id).toBe("sibyl");
+    expect(addressedCandidate("Zeneth, one more thing", candidates)?.id).toBe("sibyl");
     expect(addressedCandidate("civil rights are on the agenda", candidates)).toBeUndefined();
   });
 
@@ -117,7 +117,7 @@ describe("floor (group calls)", () => {
     expect(decide({ ...base, text: "and the week after", speaker: "user:b", state: { lastReply } })).toBeUndefined();
     expect(decide({ ...base, text: "and the week after", speaker: "user:a", state: { lastReply: { ...lastReply, at: 0 } } })).toBeUndefined();
     // A name beats the floor.
-    expect(decide({ ...base, text: "Sibyl, your turn", speaker: "user:a", state: { holder: "agent-1" } })).toBe("sibyl");
+    expect(decide({ ...base, text: "Zenith, your turn", speaker: "user:a", state: { holder: "agent-1" } })).toBe("sibyl");
   });
 });
 

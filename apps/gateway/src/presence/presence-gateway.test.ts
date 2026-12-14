@@ -132,7 +132,7 @@ async function start(env: NodeJS.ProcessEnv = {}) {
   slack.route("POST", "/api/conversations.open", () => slackOk({ channel: { id: "D9" } }));
 
   const graph = await startFakeVendor({ clientId: "ms-client", clientSecret: "ms-client-secret", scope: "User.Read Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All ChannelMessage.Send" });
-  graph.route("GET", "/v1.0/me", () => ({ json: { id: "UACC", mail: "sibyl@contoso.test", displayName: "Sibyl" } }));
+  graph.route("GET", "/v1.0/me", () => ({ json: { id: "UACC", mail: "sibyl@contoso.test", displayName: "Zenith" } }));
 
   const connectors = await new ConnectorService({
     store,
@@ -371,7 +371,7 @@ describe("Slack: agents answer in channels", () => {
     expect(result.deliveries).toEqual([{ channel: "inbox", status: "sent" }, { channel: "slack", status: "sent" }]);
     const dm = JSON.parse(posts(slack, "chat.postMessage")[0]!.body);
     expect(dm).toMatchObject({ channel: "D9" });
-    expect(dm.text).toBe("*Deal moved*\nAcme &lt;big&gt; deal → Negotiation\n<https://sibyl.acme.test/monitors|Open in Sibyl>");
+    expect(dm.text).toBe("*Deal moved*\nAcme &lt;big&gt; deal → Negotiation\n<https://sibyl.acme.test/monitors|Open in Zenith>");
 
     // The agent's "act, then tell me" notices also go to Slack once chosen.
     const settings = await http(base, "/api/presence/agents/agent-1/settings", { method: "PUT", body: { notify: ["slack"] } });
@@ -408,8 +408,8 @@ describe("Teams: agents answer through Graph change notifications", () => {
         id: "M1",
         messageType: "message",
         from: { user: { id: "U-MARIA", displayName: "Maria" } },
-        body: { contentType: "html", content: '<p><at id="0">Sibyl</at> where is the roadmap?</p>' },
-        mentions: [{ id: 0, mentionText: "Sibyl", mentioned: { user: { id: "UACC", displayName: "Sibyl" } } }]
+        body: { contentType: "html", content: '<p><at id="0">Zenith</at> where is the roadmap?</p>' },
+        mentions: [{ id: 0, mentionText: "Zenith", mentioned: { user: { id: "UACC", displayName: "Zenith" } } }]
       }
     }));
     graph.route("POST", /\/v1\.0\/teams\/T1\/channels\/.+\/messages\/M1\/replies$/, () => ({ status: 201, json: { id: "R1" } }));
@@ -443,7 +443,7 @@ describe("Teams: agents answer through Graph change notifications", () => {
     expect(JSON.parse(reply.body)).toEqual({ body: { contentType: "html", content: "<p><b>Research</b></p><p>The roadmap is in the wiki.</p>" } });
 
     // Our own reply comes back as a notification: ignored.
-    graph.route("GET", /\/messages\/M1\/replies\/R1$/, () => ({ json: { id: "R1", messageType: "message", from: { user: { id: "UACC", displayName: "Sibyl" } }, body: { contentType: "html", content: "<p>x</p>" } } }));
+    graph.route("GET", /\/messages\/M1\/replies\/R1$/, () => ({ json: { id: "R1", messageType: "message", from: { user: { id: "UACC", displayName: "Zenith" } }, body: { contentType: "html", content: "<p>x</p>" } } }));
     await http(base, "/api/presence/teams/notifications", { method: "POST", body: { value: [{ ...notification(clientState).value[0], resource: `teams('T1')/channels('${channel}')/messages('M1')/replies('R1')` }] } });
     await presence.settle();
     expect(graph.requests.filter((r) => r.method === "POST" && r.path.includes("/replies"))).toHaveLength(1);
@@ -540,7 +540,7 @@ describe("Direct messages: Slack DMs and Teams chats", () => {
     ev = im("Ev2", "U2", "hello", "1700000503.000100", { channel: "D2" });
     await http(base, "/api/presence/slack/events", { method: "POST", raw: ev.raw, headers: ev.headers });
     await presence.settle();
-    expect(JSON.parse(posts(slack, "chat.postMessage")[1]!.body)).toMatchObject({ channel: "D2", text: expect.stringMatching(/only answer people of this Sibyl workspace/) });
+    expect(JSON.parse(posts(slack, "chat.postMessage")[1]!.body)).toMatchObject({ channel: "D2", text: expect.stringMatching(/only answer people of this Zenith workspace/) });
     expect(brain.calls).toHaveLength(1);
 
     // Tom gets an account in the workspace: he may write now. Naming an agent picks it; the conversation stays with it.

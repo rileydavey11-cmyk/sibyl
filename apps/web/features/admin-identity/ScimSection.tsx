@@ -74,7 +74,7 @@ export function ScimSection() {
         <Stack gap={12}>
           <CopyValue label="SCIM base URL" value={baseUrl} />
           <Muted>
-            Removing someone in the identity provider turns their Sibyl account off and signs them out everywhere at once. Their chats and work stay.
+            Removing someone in the identity provider turns their Zenith account off and signs them out everywhere at once. Their chats and work stay.
           </Muted>
         </Stack>
       </Card>

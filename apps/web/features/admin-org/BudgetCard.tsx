@@ -81,7 +81,7 @@ export function BudgetCard(props: {
           <Input inputMode="decimal" value={monthly} placeholder="No budget" disabled={!props.canEdit} onChange={(event) => setMonthly(event.target.value)} />
         </Field>
       </div>
-      <Muted>When spending gets close to a budget (85%), Sibyl switches to cheaper models; at the budget, model calls pause until the next day or month.</Muted>
+      <Muted>When spending gets close to a budget (85%), Zenith switches to cheaper models; at the budget, model calls pause until the next day or month.</Muted>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {props.canEdit ? (
         <Row>

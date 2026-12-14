@@ -60,7 +60,7 @@ describe("two-step verification", () => {
     tokenOf(await identity.login({ email: "o@example.com", password: PASSWORD }, "ip"));
 
     const setup = identity.mfa.beginSetup(user);
-    expect(setup.otpauthUrl).toMatch(/^otpauth:\/\/totp\/Sibyl:o%40example\.com\?secret=/);
+    expect(setup.otpauthUrl).toMatch(/^otpauth:\/\/totp\/Zenith:o%40example\.com\?secret=/);
     expect(await identity.mfa.enable(user.id, setup.setupToken, "000000")).toBeUndefined();
     const codes = await identity.mfa.enable(user.id, setup.setupToken, totpCode(setup.secret, now));
     expect(codes).toHaveLength(10);

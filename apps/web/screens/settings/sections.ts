@@ -67,7 +67,7 @@ export const SETTINGS_SECTION_LIST: SettingsSectionDefinition[] = [
   {
     id: "models",
     title: "Models",
-    description: "Presets and the models Sibyl uses to talk, think and transcribe.",
+    description: "Presets and the models Zenith uses to talk, think and transcribe.",
     icon: ModelsIcon,
     component: ModelsSection,
     permission: "models.choose"
@@ -75,14 +75,14 @@ export const SETTINGS_SECTION_LIST: SettingsSectionDefinition[] = [
   {
     id: "voice",
     title: "Voice",
-    description: "How Sibyl speaks, and whether answers come with visuals.",
+    description: "How Zenith speaks, and whether answers come with visuals.",
     icon: VoiceIcon,
     component: VoiceSection
   },
   {
     id: "memory",
     title: "Memory",
-    description: "What Sibyl remembers across chats. Fully under your control.",
+    description: "What Zenith remembers across chats. Fully under your control.",
     icon: MemoryIcon,
     component: MemorySection
   },
@@ -98,7 +98,7 @@ export const SETTINGS_SECTION_LIST: SettingsSectionDefinition[] = [
     id: "secrets",
     title: "Secrets",
     description:
-      "API keys for the services Sibyl connects to. Encrypted on your server, sent only to the hosts you allow, and never shown to the assistant — or here.",
+      "API keys for the services Zenith connects to. Encrypted on your server, sent only to the hosts you allow, and never shown to the assistant — or here.",
     icon: SecretsIcon,
     component: SecretsSection,
     permission: "secrets.manage"
@@ -113,7 +113,7 @@ export const SETTINGS_SECTION_LIST: SettingsSectionDefinition[] = [
   {
     id: "licence",
     title: "Licence",
-    description: "Your Sibyl edition and licence key.",
+    description: "Your Zenith edition and licence key.",
     icon: LicenceIcon,
     component: LicenseSection,
     permission: "org.settings"

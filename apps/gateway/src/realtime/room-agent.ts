@@ -382,7 +382,7 @@ export class RoomAgent {
 
   private async connectVoice(id: string, given?: RoomVoiceProfile): Promise<Voice> {
     const { rtc, config } = this.options;
-    const profile = given ?? (await this.options.candidates()).find((candidate) => candidate.id === id) ?? { id, name: id === "sibyl" ? "Sibyl" : "Agent" };
+    const profile = given ?? (await this.options.candidates()).find((candidate) => candidate.id === id) ?? { id, name: id === "sibyl" ? "Zenith" : "Agent" };
     const identity = agentIdentity(id);
     const role = this.roleOf(id);
     const attributes: Record<string, string> = { "sibyl.kind": "agent", "sibyl.agent": id };
@@ -687,7 +687,7 @@ export class RoomAgent {
       .then((voice) =>
         this.options.meeting?.onSegment({
           speaker: voice.identity,
-          speakerName: voice.room.localParticipant?.name || (id === "sibyl" ? "Sibyl" : id),
+          speakerName: voice.room.localParticipant?.name || (id === "sibyl" ? "Zenith" : id),
           kind: "agent",
           agentId: id,
           text: spoken,

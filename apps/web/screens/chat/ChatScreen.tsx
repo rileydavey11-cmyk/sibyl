@@ -27,7 +27,7 @@ import { openSidePanel, SidePanelLayout, SidePanelToggle, sidePanelSources } fro
 import { InboxBell } from "../../components/Inbox";
 import { SecretPrompt, type SecretPromptStatus } from "../../components/SecretPrompt";
 import { Icon } from "../../components/Icon";
-import { SilverMark } from "../../components/Brand";
+import { Mark } from "../../components/Brand";
 import { SibylLoader, ThinkingStatus } from "../../components/SibylLoader";
 import { useShell } from "../../components/AppFrame";
 import { chatPath, conversationIdOf, isChatPath, paths } from "../../lib/routes";
@@ -2131,7 +2131,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${title.replace(/[^\w\- ]+/g, "").trim().slice(0, 48) || "sibyl-conversation"}.md`;
+    link.download = `${title.replace(/[^\w\- ]+/g, "").trim().slice(0, 48) || "zenith-conversation"}.md`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -2275,7 +2275,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   }
 
   function sendWithTransition(text: string, files?: AttachmentRef[], mediaSpec?: MediaCreateSpec): void {
-    // Glide the composer from the centre to the bottom on the first message.
+    // Transition the greeting into the thread on the first message.
     const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown };
     if (messages.length === 0 && doc.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       doc.startViewTransition(() => {
@@ -2401,7 +2401,7 @@ export function ChatScreen({ active }: { active: boolean }) {
           <div className="scroller" ref={scrollerRef} onScroll={onConversationScroll} aria-live="polite">
             {empty ? (
               <div className="hero">
-                <SilverMark size={48} />
+                <Mark size={80} />
                 <h1>{greeting}</h1>
               </div>
             ) : (
@@ -2684,7 +2684,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
             {manualPlaybackRequestId ? (
               <button className="notice action" type="button" onClick={playBlockedAudio}>
-                Tap to enable Sibyl&apos;s voice
+                Tap to enable Zenith&apos;s voice
               </button>
             ) : null}
             {micError ? <p className="notice error">{micError}</p> : null}

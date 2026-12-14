@@ -5,13 +5,13 @@
  * a centered card with the Sibyl mark, labelled fields and an error line.
  */
 import type { ReactNode } from "react";
-import { SilverMark } from "../../components/Brand";
+import { Mark } from "../../components/Brand";
 
 export function AuthCard({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) {
   return (
     <main className="identPage">
       <section className="identCard" aria-labelledby="ident-title">
-        <SilverMark size={56} />
+        <Mark size={56} />
         <h1 id="ident-title" className="identTitle">
           {title}
         </h1>

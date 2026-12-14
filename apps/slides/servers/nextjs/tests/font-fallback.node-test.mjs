@@ -68,7 +68,7 @@ test("template font maps naming a removed vendor file fall back to Inter", () =>
   assert.ok(fonts.renderLocalFontFaceCss(options[0]).includes(INTER));
 });
 
-test("the Sibyl templates' variable Inter is declared for every weight", () => {
+test("the Zenith templates' variable Inter is declared for every weight", () => {
   for (const url of [
     "/app_data/templates/sibyl-graphite/static/Inter[opsz,wght].ttf",
     "/app_data/templates/sibyl-night/static/Inter.ttf",

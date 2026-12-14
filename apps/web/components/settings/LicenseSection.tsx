@@ -71,7 +71,7 @@ export default function LicenseSection() {
       setState(next);
       setDraft("");
       setError(null);
-      setNotice(next.restartRequired ? "Licence saved. Restart Sibyl to load the enterprise modules." : "Licence saved.");
+      setNotice(next.restartRequired ? "Licence saved. Restart Zenith to load the enterprise modules." : "Licence saved.");
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -85,7 +85,7 @@ export default function LicenseSection() {
     try {
       setState(await gatewayRequest<LicenseState>("/api/license", { method: "DELETE" }));
       setError(null);
-      setNotice("Licence removed. Sibyl now runs as the open source edition.");
+      setNotice("Licence removed. Zenith now runs as the open source edition.");
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -121,7 +121,7 @@ export default function LicenseSection() {
           </dl>
         ) : (
           <Muted>
-            Sibyl is free and open source (MIT), including teams and workspaces. The enterprise controls — custom roles, policies, SSO, SCIM, the audit
+            Zenith is free and open source (MIT), including teams and workspaces. The enterprise controls — custom roles, policies, SSO, SCIM, the audit
             log, advanced usage controls, call recordings and the HubSpot and Salesforce connectors — come with a licence from {ENTERPRISE.name} by{" "}
             {ENTERPRISE.by}.{" "}
             <a href={ENTERPRISE.url} target="_blank" rel="noreferrer">
@@ -135,7 +135,7 @@ export default function LicenseSection() {
           </Notice>
         ) : null}
         {state.status === "invalid" ? (
-          <Notice tone="warning">The configured licence key is not valid ({state.reason}). Sibyl runs as the open source edition.</Notice>
+          <Notice tone="warning">The configured licence key is not valid ({state.reason}). Zenith runs as the open source edition.</Notice>
         ) : null}
       </Card>
 

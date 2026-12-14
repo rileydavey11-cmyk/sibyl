@@ -455,7 +455,7 @@ export class RoutineScheduler {
           ...run,
           status: "interrupted",
           finishedAt: now,
-          error: "Sibyl stopped while this run was in progress.",
+          error: "Zenith stopped while this run was in progress.",
           leaseUntil: undefined
         });
         changed = true;

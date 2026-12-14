@@ -1,11 +1,8 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sibyl-mark-dark.png" />
-    <img src="docs/assets/sibyl-mark-light.png" alt="Sibyl" width="96" />
-  </picture>
+  <img src="apps/web/public/brand/zenith.png" alt="Zenith" width="96" />
 </p>
 
-<h1 align="center">Sibyl</h1>
+<h1 align="center">Zenith</h1>
 
 <p align="center">
   <strong>Open-source alternatives to the tools you pay for every month.</strong><br />
@@ -23,33 +20,33 @@
   <a href="docs/enterprise.md">Enterprise</a>
 </p>
 
-Sibyl is an initiative to build open-source alternatives to the paid tools teams use every day: the chat assistant, the meeting note-taker, the slide maker, the image studio, the AI agents. You run them yourself, so there are no seats and no subscriptions. You pay your model provider for the AI you actually use, and nothing else.
+Zenith is an initiative to build open-source alternatives to the paid tools teams use every day: the chat assistant, the meeting note-taker, the slide maker, the image studio, the AI agents. You run them yourself, so there are no seats and no subscriptions. You pay your model provider for the AI you actually use, and nothing else.
 
-Every Sibyl product runs in the same install on your own server. They share one sign-in, one set of permissions, one approval flow and one budget, and they work together: an agent can join your meeting, a deck can come from your knowledge, an image you made can go into a chat. One OpenRouter key is all you need to start.
+Every Zenith product runs in the same install on your own server. They share one sign-in, one set of permissions, one approval flow and one budget, and they work together: an agent can join your meeting, a deck can come from your knowledge, an image you made can go into a chat. One OpenRouter key is all you need to start.
 
 | Product | What it is | Docs |
 |---|---|---|
-| **Sibyl Assistant** | Chat and live voice with visual answers, knowledge from any file, Google, Microsoft and Slack, skills and plugins, routines and monitors, with approvals and budgets | [voice](docs/voice.md) · [knowledge](docs/knowledge.md) · [integrations](docs/integrations.md) |
-| **Sibyl Meet** | Meetings with people and agents. A silent note-taker writes live notes, the transcript and action items, and each meeting gets its own page | [meetings](docs/meetings.md) |
-| **Sibyl Slides** | Decks from a prompt, your files or connected data. Edit them, then export PowerPoint or PDF | [slides](docs/slides.md) |
-| **Sibyl Studio** | Images, video and audio made in chat, with @ references and each model's own settings, collected in the Media library | [media](docs/media.md) |
-| **Sibyl Agents** | Agents you build, with a face, a voice, access rules, autonomy, learning and budgets, a sandboxed computer you can watch, and a place in Slack and Teams | [agents](docs/agents.md) · [agent computers](docs/agent-computers.md) |
+| **Zenith Assistant** | Chat and live voice with visual answers, knowledge from any file, Google, Microsoft and Slack, skills and plugins, routines and monitors, with approvals and budgets | [voice](docs/voice.md) · [knowledge](docs/knowledge.md) · [integrations](docs/integrations.md) |
+| **Zenith Meet** | Meetings with people and agents. A silent note-taker writes live notes, the transcript and action items, and each meeting gets its own page | [meetings](docs/meetings.md) |
+| **Zenith Slides** | Decks from a prompt, your files or connected data. Edit them, then export PowerPoint or PDF | [slides](docs/slides.md) |
+| **Zenith Studio** | Images, video and audio made in chat, with @ references and each model's own settings, collected in the Media library | [media](docs/media.md) |
+| **Zenith Agents** | Agents you build, with a face, a voice, access rules, autonomy, learning and budgets, a sandboxed computer you can watch, and a place in Slack and Teams | [agents](docs/agents.md) · [agent computers](docs/agent-computers.md) |
 
-A new product joins every week. Sibyl Phone is next; it ships once it has been tested on a real phone line.
+A new product joins every week. Zenith Phone is next; it ships once it has been tested on a real phone line.
 
-![Recorded live in Sibyl: a question about smartphone market share; Sibyl searches the web, then answers with a bar chart, a table and its sources](docs/assets/demo-assistant.gif)
+![Recorded live in Zenith: a question about smartphone market share; Zenith searches the web, then answers with a bar chart, a table and its sources](docs/assets/demo-assistant.gif)
 
 <sub>Recorded live from the app; waiting is sped up. More on <a href="https://opensibyl.world">opensibyl.world</a>.</sub>
 
-## What Sibyl does
+## What Zenith does
 
 **Talk or type, in one conversation.** Type and you get a normal chat reply with text and visuals. Turn on the mic for a live voice conversation: a fast *voice brain* starts answering out loud about 2–3 seconds after you stop talking ([measured](docs/voice.md#measured-latency)) and hands careful work to a *deep brain*. Old chats pick up where they left off. With the optional [LiveKit layer](docs/realtime.md) you get WebRTC voice, group calls where people and agents talk together, and phone calls.
 
-**Answers you can see and use.** Replies can include charts, tables, plans, option cards and forms, built with [OpenUI](https://github.com/thesysdev/openui). Buttons and forms send your choice back to Sibyl.
+**Answers you can see and use.** Replies can include charts, tables, plans, option cards and forms, built with [OpenUI](https://github.com/thesysdev/openui). Buttons and forms send your choice back to Zenith.
 
 **Agents you build yourself.** Give an agent a name, a generated avatar, a voice and instructions. Choose what it can use (*everything I can use*, or a controlled list) and how it acts (*ask first*, *act then tell me*, *fully autonomous*, with high-risk actions always asking). Agents learn: after a task they propose a better skill, which you approve or let them save on their own, and you can roll it back. An agent can have its own sandboxed browser you can watch live, answer in Slack and Teams channels, run on a schedule, and keep an eye on your sources. See [agents](docs/agents.md), [agent computers](docs/agent-computers.md) and [Slack and Teams](docs/slack-and-teams.md).
 
-**Your files and know-how.** Knowledge bases take almost any file: PDF (scanned ones too), Word, Excel, PowerPoint, OpenDocument, Markdown, CSV, HTML, e-mail, EPUB, code, images and ZIP archives, plus web pages and pasted notes. Sibyl searches them and cites what it used. Skills are instruction packs ("how we write release notes") the brain loads when they fit, and plugins bundle skills, tools and settings into one install. See [knowledge](docs/knowledge.md) and [skills and plugins](docs/skills-and-plugins.md).
+**Your files and know-how.** Knowledge bases take almost any file: PDF (scanned ones too), Word, Excel, PowerPoint, OpenDocument, Markdown, CSV, HTML, e-mail, EPUB, code, images and ZIP archives, plus web pages and pasted notes. Zenith searches them and cites what it used. Skills are instruction packs ("how we write release notes") the brain loads when they fit, and plugins bundle skills, tools and settings into one install. See [knowledge](docs/knowledge.md) and [skills and plugins](docs/skills-and-plugins.md).
 
 **Your apps, with approval.** Native connectors for Google Workspace (Gmail, Calendar, Drive, Docs, Sheets), Microsoft 365 (Outlook, Calendar, OneDrive, Excel, Teams) and Slack. HubSpot and Salesforce come with [Agent Serve](https://valnoraelric.com), the enterprise edition. Anything else connects through [MCP](https://modelcontextprotocol.io). Keys you add go into an encrypted secrets vault and are only ever sent to the hosts you allow. Every action that sends, creates, deletes or spends shows an approval card first. See [integrations](docs/integrations.md) and [secrets](docs/secrets.md).
 
@@ -87,7 +84,7 @@ Each of these was recorded live from the app (waiting is sped up).
   </tr>
   <tr>
     <td><img src="docs/assets/demo-studio.gif" alt="An image of a ceramic cup made in chat, then shown in the side panel with its prompt, model and cost" /><br /><sub>Studio: an image made in chat, with its cost</sub></td>
-    <td><img src="docs/assets/demo-meet.gif" alt="A meeting with Sibyl as a participant; the transcript fills in and Sibyl answers a question about the action items" /><br /><sub>Meet: Sibyl in the room, taking notes as you talk</sub></td>
+    <td><img src="docs/assets/demo-meet.gif" alt="A meeting with Zenith as a participant; the transcript fills in and Zenith answers a question about the action items" /><br /><sub>Meet: Zenith in the room, taking notes as you talk</sub></td>
   </tr>
 </table>
 
@@ -95,10 +92,10 @@ Each of these was recorded live from the app (waiting is sped up).
 
 ### Mac and iPhone
 
-1. [Download this version of Sibyl](https://github.com/rileydavey11-cmyk/sibyl/archive/refs/heads/feature/personal-projects.zip), unzip it and open **Start Sibyl.command** on your Mac. Keep the folder for future launches. The first run needs internet access and automatically downloads Node.js if needed, pnpm, Factory Droid and the app dependencies.
-2. If prompted, paste your own [OpenRouter key](https://openrouter.ai/keys) into Terminal. Sibyl still uses OpenRouter for its main services, including voice. The launcher saves the key locally in the ignored `.env` file and disables paid model probes.
-3. Optionally enable Droid for text chat. Sign in to your own Factory account and quit Droid to continue. To connect later, open **Connect Droid.command** and restart Sibyl. In the chat model picker, tap **Droid**, then search or tap a model. Sibyl remembers it in this browser for chat and project sorting. **Droid default** restores the Mac’s configured choice. Only models identified by Droid as linked to ChatGPT carry the **ChatGPT plan** label. Access and charges depend on the account. Restart Sibyl to refresh the list after linking an account.
-4. Keep Terminal open. Use <http://localhost:3000> on the Mac or the displayed Wi-Fi address on your iPhone. Create the owner account on first use. Press Control-C to stop the server. Open **Start Sibyl.command** again to restart.
+1. [Download this version of Zenith](https://github.com/rileydavey11-cmyk/sibyl/archive/refs/heads/feature/personal-projects.zip), unzip it and open **Start Zenith.command** on your Mac. Keep the folder for future launches. The first run needs internet access and automatically downloads Node.js if needed, pnpm, Factory Droid and the app dependencies.
+2. If prompted, paste your own [OpenRouter key](https://openrouter.ai/keys) into Terminal. Zenith still uses OpenRouter for its main services, including voice. The launcher saves the key locally in the ignored `.env` file and disables paid model probes.
+3. Optionally enable Droid for text chat. Sign in to your own Factory account and quit Droid to continue. To connect later, open **Connect Droid.command** and restart Zenith. In the chat model picker, tap **Droid**, then search or tap a model. Zenith remembers it in this browser for chat and project sorting. **Droid default** restores the Mac’s configured choice. Only models identified by Droid as linked to ChatGPT carry the **ChatGPT plan** label. Access and charges depend on the account. Restart Zenith to refresh the list after linking an account.
+4. Keep Terminal open. Use <http://localhost:3000> on the Mac or the displayed Wi-Fi address on your iPhone. Create the owner account on first use. Press Control-C to stop the server. Open **Start Zenith.command** again to restart.
 
 Use a trusted private network. Anyone with chat access to this running server can use its configured accounts. Share the GitHub download link and keep your own configured folder private.
 
@@ -107,7 +104,7 @@ Use a trusted private network. Anyone with chat access to this running server ca
 Tap the outline star beside a model or preset to move it into **Favourites** above the other choices for that provider. Tap the yellow star to return it. Favourites stay in this browser and do not change the selected model. Tap **Model** in the picker for the comparison guide.
 
 - **Usage** sets GPT-6.2 Sol to 1× within each provider. Droid reads [Factory multipliers](https://docs.factory.com/models) on gateway startup. ChatGPT rows use the matching Droid model and speed as an estimate. Actual ChatGPT allowance consumption can differ. OpenRouter’s automatic model scout compares listed text prices for 16,000 input and 1,300 output tokens on its usual daily refresh. Actual usage varies with message length, reasoning, caching, speech and tools.
-- **Power** estimates engineering task performance using the [Factory Enterprise Intelligence Index](https://factory.com/enterprise-intelligence-index). A score of 100 represents the highest best-effort pass rate measured for a [Droid Core](https://docs.factory.com/pricing/individuals) model on that benchmark. For untested models, Sibyl uses Artificial Analysis and Design Arena results from the existing OpenRouter catalogue, then saved estimates or nearby versions. Each index is fitted to the overlapping Factory scores and the predictions are averaged when both exist. Auto and Free use the median of scored models in their respective pools. These are comparisons for picking a model, and actual chat results and account limits vary.
+- **Power** estimates engineering task performance using the [Factory Enterprise Intelligence Index](https://factory.com/enterprise-intelligence-index). A score of 100 represents the highest best-effort pass rate measured for a [Droid Core](https://docs.factory.com/pricing/individuals) model on that benchmark. For untested models, Zenith uses Artificial Analysis and Design Arena results from the existing OpenRouter catalogue, then saved estimates or nearby versions. Each index is fitted to the overlapping Factory scores and the predictions are averaged when both exist. Auto and Free use the median of scored models in their respective pools. These are comparisons for picking a model, and actual chat results and account limits vary.
 - **Maintenance** — New models can get usage figures automatically. Review the dated results, exact model IDs and Core membership together in `apps/web/lib/model-comparison.ts` when Factory publishes a new benchmark. Review the Sol reference in `apps/gateway/src/scout.ts` and the fallback rate in `apps/gateway/src/droid.ts` if Sol changes. Review the linked-plan fallback ratios and power proxies alongside those results. Refit the coefficients in `estimateModelPower` and refresh the offline snapshot if the benchmark scales change. Usage and Power are estimates. Blank cells indicate insufficient data.
 
 ### Manual setup
@@ -143,7 +140,7 @@ For a public deployment behind TLS, see [docs/deployment.md](docs/deployment.md)
 
 ## How it works
 
-Sibyl has a Next.js **web app** and a Node **gateway**. The gateway owns every credential, runs the models and tools, enforces permissions and budgets, and stores everything in SQLite. Browser and gateway talk over one WebSocket with a small, validated protocol, plus a few HTTP routes for files.
+Zenith has a Next.js **web app** and a Node **gateway**. The gateway owns every credential, runs the models and tools, enforces permissions and budgets, and stores everything in SQLite. Browser and gateway talk over one WebSocket with a small, validated protocol, plus a few HTTP routes for files.
 
 ```mermaid
 flowchart LR
@@ -200,7 +197,7 @@ A voice turn is often cheaper than a typed message: the voice brain answers most
 
 ## Configuration
 
-Sibyl reads one `.env` file at the project root. Only `OPENROUTER_API_KEY` is required. Common settings:
+Zenith reads one `.env` file at the project root. Only `OPENROUTER_API_KEY` is required. Common settings:
 
 | Setting | What it does |
 |---|---|
@@ -216,12 +213,12 @@ Every variable, with its default, is in [docs/configuration.md](docs/configurati
 
 ## Editions
 
-Sibyl is the open-source product for everyone: download it from GitHub and run it yourself, free.
+Zenith is the open-source product for everyone: download it from GitHub and run it yourself, free.
 
-- **Hosted Sibyl** (coming soon): we run it for you. Free, Pro and Team plans with a small subscription, because you bring your own model key (BYOK). No key? Buy AI credits from us instead.
+- **Hosted Zenith** (coming soon): we run it for you. Free, Pro and Team plans with a small subscription, because you bring your own model key (BYOK). No key? Buy AI credits from us instead.
 - **Enterprise**: [Agent Serve](https://valnoraelric.com) by valnoraelric.com. Talk to us.
 
-| | Sibyl (open source, MIT) | Enterprise (Agent Serve) |
+| | Zenith (open source, MIT) | Enterprise (Agent Serve) |
 |---|---|---|
 | Chat, voice, visuals, agents, meetings, knowledge, skills, plugins, slides, routines, monitors | ✓ | ✓ |
 | Google Workspace, Microsoft 365, Slack, MCP | ✓ | ✓ |
@@ -234,11 +231,11 @@ Sibyl is the open-source product for everyone: download it from GitHub and run i
 | Per-person and per-role budgets, rate limits, alerts, chargeback reports | | ✓ |
 | Call recordings | | ✓ |
 
-Enterprise code lives in [`ee/`](ee/) under the source-available Sibyl Enterprise License and switches on with a licence key from Agent Serve, checked offline. Deleting `ee/` leaves a complete open-source product. See [docs/enterprise.md](docs/enterprise.md) and [LICENSING.md](LICENSING.md).
+Enterprise code lives in [`ee/`](ee/) under the source-available Zenith Enterprise License and switches on with a licence key from Agent Serve, checked offline. Deleting `ee/` leaves a complete open-source product. See [docs/enterprise.md](docs/enterprise.md) and [LICENSING.md](LICENSING.md).
 
 ## Privacy
 
-Sibyl has no hosted service of its own. Here is where your data goes:
+Zenith has no hosted service of its own. Here is where your data goes:
 
 - **Voice and text** go from the browser to your gateway, which sends them to OpenRouter for the models you chose. OpenRouter routes them to the provider behind that model.
 - **Connected apps** (Google, Microsoft, Slack, HubSpot, Salesforce, MCP servers) receive what an action sends them, and only after an approval where the action changes something. Their tokens are encrypted in your secrets vault.
@@ -253,7 +250,7 @@ A self-hosted deployment is only as private as the providers you route to; check
 
 **Next**
 
-- **Hosted Sibyl:** sign-up, onboarding and bring-your-own-key are built (`SIBYL_MODE=hosted`, see [hosting](docs/hosting.md)). Payments for plans and AI credits, and the hosted service itself, come next.
+- **Hosted Zenith:** sign-up, onboarding and bring-your-own-key are built (`SIBYL_MODE=hosted`, see [hosting](docs/hosting.md)). Payments for plans and AI credits, and the hosted service itself, come next.
 - **Production licence keys** for the enterprise edition, signed with an offline key.
 - **Hosted mode on several servers:** today one gateway process serves every organization; see [Scaling](docs/hosting.md#scaling) for the plan (Postgres, shared limits, routing per organization).
 - **A desktop view for agent computers**, next to the browser.
@@ -276,4 +273,4 @@ Bug reports, fixes, latency measurements and documentation improvements are all 
 
 ## License
 
-The open-source edition is released under the [MIT License](LICENSE). Code in [`ee/`](ee/) is under the Sibyl Enterprise License; see [LICENSING.md](LICENSING.md).
+The open-source edition is released under the [MIT License](LICENSE). Code in [`ee/`](ee/) is under the Zenith Enterprise License; see [LICENSING.md](LICENSING.md).

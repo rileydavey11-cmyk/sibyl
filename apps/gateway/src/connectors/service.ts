@@ -1278,7 +1278,7 @@ export class ConnectorService {
     const def = this.definition(id);
     if (!def) {
       const enterprise = ENTERPRISE_CONNECTORS.find((entry) => entry.id === id);
-      if (enterprise) throw new ConnectorError("enterprise", `${enterprise.name} is part of Sibyl Enterprise and needs a licence with "${enterprise.feature}".`, 402);
+      if (enterprise) throw new ConnectorError("enterprise", `${enterprise.name} is part of Zenith Enterprise and needs a licence with "${enterprise.feature}".`, 402);
       throw new ConnectorError("not_found", "Unknown connector", 404);
     }
     return def;

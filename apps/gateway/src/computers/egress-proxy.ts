@@ -156,7 +156,7 @@ export class EgressProxy {
       if (url.protocol !== "http:") throw new Error("only http goes through the proxy without CONNECT");
     } catch (error) {
       const reason = this.blocked(username, req.url ?? "", error);
-      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end(`Blocked by Sibyl: ${reason}`);
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end(`Blocked by Zenith: ${reason}`);
       return;
     }
     const headers: Record<string, string | string[]> = {};

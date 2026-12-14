@@ -1224,7 +1224,7 @@ function migrate(db: DatabaseSync): void {
   if (!row) db.prepare("INSERT INTO schema_version (version) VALUES (0)").run();
   let version = row ? Number(row.version) : 0;
   if (version > MIGRATIONS.length) {
-    throw new Error(`database schema version ${version} is newer than this Sibyl build supports (${MIGRATIONS.length})`);
+    throw new Error(`database schema version ${version} is newer than this Zenith build supports (${MIGRATIONS.length})`);
   }
   while (version < MIGRATIONS.length) {
     db.exec("BEGIN IMMEDIATE");

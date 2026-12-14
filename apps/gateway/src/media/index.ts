@@ -5,6 +5,7 @@
  */
 import type { Store, ToolRegistry, UsageMeter } from "@open-gpt-live/core";
 import type { UploadService } from "../uploads/index.js";
+import { appName } from "../config.js";
 import { MediaCatalog } from "./catalog.js";
 import { OpenRouterMediaClient, type MediaClient } from "./client.js";
 import { DEFAULT_APPROVE_ABOVE_USD, MediaService } from "./service.js";
@@ -45,7 +46,7 @@ export async function installMedia(input: InstallMediaInput): Promise<MediaServi
     new OpenRouterMediaClient({
       apiKey,
       ...(env.SIBYL_MEDIA_BASE_URL?.trim() ? { baseUrl: env.SIBYL_MEDIA_BASE_URL.trim() } : {}),
-      headers: { "HTTP-Referer": env.OPENROUTER_SITE_URL?.trim() || "https://github.com/Suryanandx/sibyl", "X-Title": env.OPENROUTER_APP_NAME?.trim() || "Sibyl" }
+      headers: { "HTTP-Referer": env.OPENROUTER_SITE_URL?.trim() || "https://github.com/Suryanandx/sibyl", "X-Title": appName(env.OPENROUTER_APP_NAME) }
     });
   const catalog = new MediaCatalog({ client, env, log });
   const threshold = Number(env.SIBYL_MEDIA_APPROVE_ABOVE_USD);

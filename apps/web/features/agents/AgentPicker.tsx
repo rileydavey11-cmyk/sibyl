@@ -99,7 +99,7 @@ export function AgentPicker({
         onKeyDown={onKeyDown}
       >
         {selected ? <AgentAvatar avatar={selected.avatar} size={20} /> : <span className={styles.sibylMark} aria-hidden />}
-        <span className={styles.pickerLabel}>Ask {selected ? selected.name : "Sibyl"}</span>
+        <span className={styles.pickerLabel}>Ask {selected ? selected.name : "Zenith"}</span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
           <path d="M6 9.5l6 6 6-6" />
         </svg>
@@ -122,7 +122,7 @@ export function AgentPicker({
                 >
                   {option ? <AgentAvatar avatar={option.avatar} size={28} mood={index === active ? "happy" : "idle"} /> : <span className={`${styles.sibylMark} ${styles.large}`} aria-hidden />}
                   <span className={styles.pickerText}>
-                    <strong>{option ? option.name : "Sibyl"}</strong>
+                    <strong>{option ? option.name : "Zenith"}</strong>
                     <small>{option ? option.description || "Your agent" : "Your assistant, with everything you've set up"}</small>
                   </span>
                   {isSelected ? (

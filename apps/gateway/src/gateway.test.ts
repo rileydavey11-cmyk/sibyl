@@ -420,7 +420,7 @@ test("text turns preserve event order and connection history", async () => {
     assert.deepEqual(
       calls[1]?.map(({ role, content }) => `${role}:${content}`),
       [
-        "system:You are Sibyl, a concise realtime AI assistant. Answer clearly and keep context from the conversation.",
+        "system:You are Zenith, a concise realtime AI assistant. Answer clearly and keep context from the conversation.",
         "user:hello",
         "assistant:first reply",
         "user:again"

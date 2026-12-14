@@ -218,7 +218,7 @@ test("a write tool asks for approval; approve runs it", async () => {
     const { approval } = request;
     assert.equal(approval.toolName, "send_email");
     assert.equal(approval.title, "Send an email");
-    assert.equal(approval.summary, "Sibyl will send an email with to “ada@example.com” and subject “Hi”.");
+    assert.equal(approval.summary, "Zenith will send an email with to “ada@example.com” and subject “Hi”.");
     assert.deepEqual(approval.details.find((d) => d.label === "Api key")?.value, "••••••");
     assert.equal(approval.expiresAt - approval.createdAt, 10 * 60 * 1000);
     assert.equal(sent.length, 0);
@@ -338,8 +338,8 @@ test("approval summaries and details are human and redacted", () => {
     { label: "Attendees", value: "a@x.com, b@x.com" },
     { label: "Password", value: "••••••" }
   ]);
-  assert.equal(approvalSummary({ title: "Create a calendar event" }, details), "Sibyl will create a calendar event with event title “Lunch” and attendees “a@x.com, b@x.com”.");
-  assert.equal(approvalSummary({ title: "SMS the team" }, []), "Sibyl will SMS the team.");
+  assert.equal(approvalSummary({ title: "Create a calendar event" }, details), "Zenith will create a calendar event with event title “Lunch” and attendees “a@x.com, b@x.com”.");
+  assert.equal(approvalSummary({ title: "SMS the team" }, []), "Zenith will SMS the team.");
   assert.equal(truncateContent("abc", 2), "ab\n…[truncated 1 characters]");
 });
 

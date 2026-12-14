@@ -66,13 +66,13 @@ async function serve(options: TenancyHttpOptions, request: IncomingMessage, resp
     const credits = options.runtime.credits;
     if (path === "/api/credits" && method === "GET") {
       request.resume();
-      if (!credits) return reply(404, { error: "not_found", message: "AI credits are part of hosted Sibyl." });
+      if (!credits) return reply(404, { error: "not_found", message: "AI credits are part of hosted Zenith." });
       return reply(200, await credits.view());
     }
     if (path === "/api/credits/purchase" && method === "POST") {
       if (!credits) {
         request.resume();
-        return reply(404, { error: "not_found", message: "AI credits are part of hosted Sibyl." });
+        return reply(404, { error: "not_found", message: "AI credits are part of hosted Zenith." });
       }
       const { amountUsd } = await readJsonObject(request, 4 * 1024);
       return reply(200, await credits.purchase(typeof amountUsd === "number" ? amountUsd : Number.NaN, actor.userId ?? actor.kind));

@@ -17,7 +17,7 @@ export const DEFAULT_CONNECTOR_TIMEOUT_MS = 20_000;
 export const MAX_RETRIES = 3;
 const MAX_RETRY_WAIT_MS = 30_000;
 const DEFAULT_MAX_BYTES = 15 * 1024 * 1024;
-const USER_AGENT = "Sibyl/0.4 (connectors)";
+const USER_AGENT = "Zenith/0.4 (connectors)";
 
 export class ConnectorHttpError extends Error {
   constructor(

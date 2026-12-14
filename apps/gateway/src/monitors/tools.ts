@@ -19,7 +19,7 @@ const CREATE_HELP = [
   "\"email me when this page mentions a price change\", \"when a new post in this feed is about our product\".",
   "Pick the source:",
   "- kind \"tool\": any READ tool you have (connector tools like hubspot_search_deals, gmail_search, salesforce_query, calendar_list_events, drive_search, or MCP read tools), with the input it should be called with on every check. Prefer this for accounts the user connected.",
-  "- kind \"rss\": an RSS/Atom feed URL. kind \"webpage\": a page URL (fires when its text changes). kind \"webhook\": another system POSTs to Sibyl.",
+  "- kind \"rss\": an RSS/Atom feed URL. kind \"webpage\": a page URL (fires when its text changes). kind \"webhook\": another system POSTs to Zenith.",
   "Then the condition, cheapest first: `filter` checks fields of each item (path like \"properties.amount\", ops eq, neq, gt, gte, lt, lte, contains, not_contains, in, exists, changed).",
   "Use op \"changed\" (optionally with value) for transitions, e.g. {path:\"properties.dealstage\",op:\"changed\",value:\"negotiation\"} plus {path:\"properties.amount\",op:\"gt\",value:50000}.",
   "Only add `ask` (plain language, checked by a small model on new items that passed the filters) when fields can't express it; it costs a little per check with new items.",
@@ -142,7 +142,7 @@ export function createMonitorTools(service: MonitorService): MonitorTool[] {
         ...(parsed.budget ? { budget: parsed.budget } : {})
       });
       const budget = parsed.budget?.dailyUsd === undefined ? "" : ` Daily cap ${formatUsd(parsed.budget.dailyUsd)}.`;
-      return `Sibyl will create the monitor “${parsed.name}”: watch ${sourceWords(parsed.source)} ${when}, and ${actionWords(parsed)} when ${conditionWords(parsed)}. Estimated cost: ${estimateWords(estimate)}.${budget}`;
+      return `Zenith will create the monitor “${parsed.name}”: watch ${sourceWords(parsed.source)} ${when}, and ${actionWords(parsed)} when ${conditionWords(parsed)}. Estimated cost: ${estimateWords(estimate)}.${budget}`;
     },
     async run(input, context) {
       const result = toolInputToMonitorInput(input);
@@ -199,7 +199,7 @@ export function createMonitorTools(service: MonitorService): MonitorTool[] {
     source: "builtin",
     provider: "monitors",
     approvalSummary(input) {
-      return `Sibyl will ${input.resume === true ? "resume" : "pause"} the monitor “${String(input.monitor ?? "")}”.`;
+      return `Zenith will ${input.resume === true ? "resume" : "pause"} the monitor “${String(input.monitor ?? "")}”.`;
     },
     async run(input, context) {
       try {
@@ -222,7 +222,7 @@ export function createMonitorTools(service: MonitorService): MonitorTool[] {
     source: "builtin",
     provider: "monitors",
     approvalSummary(input) {
-      return `Sibyl will delete the monitor “${String(input.monitor ?? "")}” and its history.`;
+      return `Zenith will delete the monitor “${String(input.monitor ?? "")}” and its history.`;
     },
     async run(input, context) {
       try {

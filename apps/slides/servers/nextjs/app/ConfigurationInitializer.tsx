@@ -22,7 +22,7 @@ import { withBasePath } from '@/utils/basePath';
 const PRESENTON_SPLASH_MIN_DURATION_MS = 400;
 
 function ConfigurationLoadingScreen() {
-  return <SibylSplash message="Opening Sibyl Slides…" />;
+  return <SibylSplash message="Opening Zenith Slides…" />;
 }
 
 export function ConfigurationInitializer({ children }: { children: React.ReactNode }) {
@@ -118,7 +118,7 @@ export function ConfigurationInitializer({ children }: { children: React.ReactNo
           dispatch(setLLMConfig({ ...config, LLM: '' }));
           notify.warning(
             "Provider setup required",
-            "The selected provider is unavailable. Check the Sibyl model settings.",
+            "The selected provider is unavailable. Check the Zenith model settings.",
             { id: "provider-setup-required" }
           );
           goToLibrary();
@@ -315,7 +315,7 @@ export function ConfigurationInitializer({ children }: { children: React.ReactNo
         // OpenRouter key from the environment), send the owner to Settings.
         notify.warning(
           "Model provider needed",
-          "Set OPENROUTER_API_KEY for Sibyl, or choose a provider in Settings.",
+          "Set OPENROUTER_API_KEY for Zenith, or choose a provider in Settings.",
           { id: "provider-setup-required" }
         );
         goToLibrary();

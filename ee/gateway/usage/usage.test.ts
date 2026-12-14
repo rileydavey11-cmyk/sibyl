@@ -208,7 +208,7 @@ describe("alerts", () => {
     spend(0.01); // 70%: nothing new
     await service.alerts.flush();
     expect(mail.map((m) => m.to).sort()).toEqual(["ana@example.com", "ops@example.com"]);
-    expect(mail[0]!.email.subject).toBe("Sibyl usage: Ana used 50% of their daily budget");
+    expect(mail[0]!.email.subject).toBe("Zenith usage: Ana used 50% of their daily budget");
     expect(hook.hits).toHaveLength(1);
     const [hit] = hook.hits;
     const expected = `sha256=${createHmac("sha256", webhookKey!).update(`${hit!.headers["x-sibyl-timestamp"]}.${hit!.body}`).digest("hex")}`;

@@ -91,7 +91,7 @@ export function PoliciesSection() {
       <SecondApprovalQueue />
 
       <Card>
-        <CardHeader title="Blocked tools" meta="Blocked tools are never offered to Sibyl or agents, and refused if called." />
+        <CardHeader title="Blocked tools" meta="Blocked tools are never offered to Zenith or agents, and refused if called." />
         {providers.length ? (
           <fieldset className={styles.group}>
             <legend>Every tool of a source</legend>
@@ -157,7 +157,7 @@ export function PoliciesSection() {
 
       <Card>
         <CardHeader title="Model allowlist" meta="Only these models can be chosen or used. Leave all unticked to allow every model." />
-        {models.length === 0 ? <Muted>The model list appears once Sibyl is connected.</Muted> : null}
+        {models.length === 0 ? <Muted>The model list appears once Zenith is connected.</Muted> : null}
         <div className={styles.checks}>
           {models.map((model) => (
             <Checkbox

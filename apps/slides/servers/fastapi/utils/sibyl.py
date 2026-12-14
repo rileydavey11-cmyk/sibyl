@@ -1,8 +1,8 @@
-"""Sibyl Slides runtime defaults and owner-token auth.
+"""Zenith Slides runtime defaults and owner-token auth.
 
 Copyright Sibyl contributors. Licensed under the Apache License, Version 2.0.
 
-This module adapts the vendored Presenton backend to Sibyl:
+This module adapts the vendored Presenton backend to Zenith:
 
 * Models come from OpenRouter out of the box (``OPENROUTER_API_KEY`` +
   ``SIBYL_SLIDES_MODEL``), through Presenton's OpenAI-compatible OpenRouter
@@ -64,7 +64,7 @@ def base_path() -> str:
 
 
 def editor_path(presentation_id: Any) -> str:
-    """Browser path of the slide editor for a deck (under the Sibyl origin)."""
+    """Browser path of the slide editor for a deck (under the Zenith origin)."""
     return f"{base_path()}/presentation?id={presentation_id}"
 
 
@@ -91,7 +91,7 @@ def apply_runtime_env() -> None:
 
 
 def sibyl_provider_defaults(config: dict[str, Any]) -> dict[str, Any]:
-    """Provider settings Sibyl applies on startup.
+    """Provider settings Zenith applies on startup.
 
     Out of the box (no provider chosen yet) the deck model is OpenRouter.
     ``SIBYL_SLIDES_MODEL`` / ``SIBYL_SLIDES_IMAGE_PROVIDER``, when set

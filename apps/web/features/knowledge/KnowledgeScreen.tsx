@@ -196,7 +196,7 @@ export function KnowledgeScreen() {
         detail={
           <Card aria-label="Knowledge base">
             {!selected && list && bases.length === 0 ? (
-              <EmptyState compact title="Teach Sibyl what your team knows">
+              <EmptyState compact title="Teach Zenith what your team knows">
                 <p>
                   {canManage
                     ? "Create a base, then drop in files, a whole folder or web pages. Chats search it and show where each answer came from."

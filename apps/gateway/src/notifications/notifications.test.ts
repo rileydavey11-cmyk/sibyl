@@ -104,7 +104,7 @@ describe("publishing", () => {
     expect(mail[0]!.html).toContain('href="https://crm.test/d1"');
 
     await inviteMailer(notifications.mailer)!.sendInvite({ to: "z@x.test", inviterName: "Olive", workspaceName: "Sales", role: "admin", url: "https://sibyl.test/invite/t", expiresAt: Date.now() + 86_400_000 });
-    expect(mail[1]).toMatchObject({ to: "z@x.test", subject: "Olive invited you to Sales on Sibyl", text: expect.stringContaining("as an admin") });
+    expect(mail[1]).toMatchObject({ to: "z@x.test", subject: "Olive invited you to Sales on Zenith", text: expect.stringContaining("as an admin") });
 
     // Everyone-notices have no single address; without SMTP email is unavailable.
     expect((await notifications.notify({ kind: "routine_finished", title: "x" }, { channels: ["email"] })).deliveries[1]).toMatchObject({ status: "unavailable" });

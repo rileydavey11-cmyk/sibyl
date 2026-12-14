@@ -221,7 +221,7 @@ export function SlidesScreen({ canManage }: { canManage: boolean }) {
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {enabled === false ? (
           <Notice tone="warning">
-            Sibyl Slides is not running. Start the slides service (or set <code>SIBYL_SLIDES_URL</code> on the gateway) and reload.
+            Zenith Slides is not running. Start the slides service (or set <code>SIBYL_SLIDES_URL</code> on the gateway) and reload.
           </Notice>
         ) : null}
 
@@ -262,7 +262,7 @@ export function SlidesScreen({ canManage }: { canManage: boolean }) {
               ) : null
             }
           >
-            <p>Ask Sibyl in chat (&ldquo;make a deck about…&rdquo;){canManage ? " or start one here" : ""}.</p>
+            <p>Ask Zenith in chat (&ldquo;make a deck about…&rdquo;){canManage ? " or start one here" : ""}.</p>
           </EmptyState>
         ) : null}
 

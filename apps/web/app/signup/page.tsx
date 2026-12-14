@@ -55,7 +55,7 @@ export default function SignupPage() {
 
   const emailOn = options?.email ?? true;
   return (
-    <AuthCard title="Create your Sibyl account" lead="Your team's voice assistant. Bring your own OpenRouter key, or use AI credits.">
+    <AuthCard title="Create your Zenith account" lead="Your team's voice assistant. Bring your own OpenRouter key, or use AI credits.">
       <ProviderButtons options={options} next="/" />
       {emailOn ? (
         <>

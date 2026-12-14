@@ -77,7 +77,7 @@ const CHECKLIST: Record<ChecklistItemId, { label: string; href: string; step?: O
   agent: { label: "Create an agent", href: "/agents", step: "agent" },
   knowledge: { label: "Add knowledge", href: "/knowledge", step: "knowledge" },
   team: { label: "Invite your team", href: "/settings/members", step: "team" },
-  voice: { label: "Talk to Sibyl", href: "/" }
+  voice: { label: "Talk to Zenith", href: "/" }
 };
 
 export interface OnboardingServiceOptions {

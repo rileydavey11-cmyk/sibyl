@@ -8,12 +8,12 @@
  * Active only when SIBYL_SMTP_URL is set, for example
  * `smtp://USER:PASS@email-smtp.eu-central-1.amazonaws.com:587?requireTLS=true`
  * (Amazon SES; see docs/configuration.md). SIBYL_SMTP_FROM sets the sender
- * (default: "Sibyl <no-reply@localhost>", which real mail servers refuse:
+ * (default: "Zenith <no-reply@localhost>", which real mail servers refuse:
  * set it). SIBYL_EMAIL_ASSET_BASE_URL is where the logo is loaded from
- * (default https://opensibyl.world/assets/).
+ * (defaults to SIBYL_APP_URL when available).
  */
 import type { EmailMessage } from "@open-gpt-live/core";
-import { DEFAULT_EMAIL_ASSET_BASE_URL, renderEmail } from "../email/layout.js";
+import { renderEmail } from "../email/layout.js";
 
 /** What goes over SMTP: rendered subject, plain text and HTML. */
 export interface MailMessage {
@@ -39,14 +39,14 @@ export interface MailerOptions {
   transport?(): Promise<MailTransport>;
 }
 
-const DEFAULT_FROM = "Sibyl <no-reply@localhost>";
+const DEFAULT_FROM = "Zenith <no-reply@localhost>";
 
 /** The mailer, or undefined when email isn't set up on this server. */
 export function createMailer(options: MailerOptions): Mailer | undefined {
   const url = options.env.SIBYL_SMTP_URL?.trim();
   if (!url && !options.transport) return undefined;
   const from = options.env.SIBYL_SMTP_FROM?.trim() || DEFAULT_FROM;
-  const assetBaseUrl = options.env.SIBYL_EMAIL_ASSET_BASE_URL?.trim() || DEFAULT_EMAIL_ASSET_BASE_URL;
+  const assetBaseUrl = options.env.SIBYL_EMAIL_ASSET_BASE_URL?.trim() || options.env.SIBYL_APP_URL?.trim();
   let transport: Promise<MailTransport> | undefined;
   const open = (): Promise<MailTransport> => {
     transport ??= options.transport

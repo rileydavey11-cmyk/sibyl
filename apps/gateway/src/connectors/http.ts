@@ -182,8 +182,8 @@ function page(response: ServerResponse, options: ConnectorsHttpOptions, status: 
   }
   const nonce = randomBytes(16).toString("base64");
   const payload = JSON.stringify({ source: "sibyl-integrations", ok: result.ok, ...(result.connectorId ? { connectorId: result.connectorId } : {}) }).replace(/</g, "\\u003c");
-  const back = appUrl ? `<p><a href="${escapeHtml(`${appUrl}/integrations`)}">Back to Sibyl</a></p>` : "";
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${result.ok ? "Connected" : "Not connected"} · Sibyl</title>
+  const back = appUrl ? `<p><a href="${escapeHtml(`${appUrl}/integrations`)}">Back to Zenith</a></p>` : "";
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${result.ok ? "Connected" : "Not connected"} · Zenith</title>
 <style>body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f7f7f5;color:#1d211f;display:grid;place-items:center;min-height:100vh;margin:0}main{background:#fff;border:1px solid #e4e7e2;border-radius:14px;padding:28px 32px;max-width:420px}h1{font-size:18px;margin:0 0 8px}p{margin:0 0 8px;color:#646b67}a{color:#596c5d}@media (prefers-color-scheme:dark){body{background:#161817;color:#ecedea}main{background:#1b1d1c;border-color:#2b2f2d}p{color:#a3a9a5}}</style></head>
 <body><main><h1>${result.ok ? "Connected" : "Couldn't connect"}</h1><p>${escapeHtml(result.message)}</p><p>You can close this window.</p>${back}</main>
 <script nonce="${nonce}">try{if(window.opener){window.opener.postMessage(${payload},${JSON.stringify(target)});${result.ok ? "setTimeout(function(){window.close()},1200);" : ""}}}catch(e){}</script></body></html>`;

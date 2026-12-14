@@ -244,8 +244,8 @@ describe("realtime layer over the gateway session", () => {
     client.socket.close();
   });
 
-  test("group call: unaddressed speech becomes a note; addressing Sibyl by name gets an answer", async () => {
-    const client = await start(["Let's look at the quarter.", "Sibyl, what were the sales?"]);
+  test("group call: unaddressed speech becomes a note; addressing Zenith by name gets an answer", async () => {
+    const client = await start(["Let's look at the quarter.", "Zenith, what were the sales?"]);
     await client.waitFor((m) => m.type === WS_EVENTS.SESSION_CONFIG);
     client.send({ type: REALTIME_EVENTS.JOIN, callId: "call-123456" });
     const joined = await client.waitFor<Extract<ServerMessage, { type: "realtime.joined" }>>((m) => m.type === REALTIME_EVENTS.JOINED);

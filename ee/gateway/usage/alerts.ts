@@ -184,7 +184,7 @@ export async function issueWebhookKey(secrets: EnterpriseSecrets, webhookUrl: st
   await secrets.set({
     name: WEBHOOK_SECRET_NAME,
     value: key,
-    service: "Sibyl usage alerts",
+    service: "Zenith usage alerts",
     description: "Signs usage alert webhooks (advanced usage controls).",
     allowedHosts: [new URL(webhookUrl).hostname]
   });

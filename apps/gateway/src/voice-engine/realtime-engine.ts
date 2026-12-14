@@ -115,7 +115,7 @@ interface ActiveResponse {
 const HANDOFF_TOOL: RealtimeFunctionTool = {
   name: REALTIME_HANDOFF_TOOL,
   description:
-    "Hand a task to Sibyl's deep brain: careful reasoning, current information (web), the user's files, apps and data, actions (with the user's approval), and visuals on the user's screen. Returns a short result to tell the user.",
+    "Hand a task to Zenith's deep brain: careful reasoning, current information (web), the user's files, apps and data, actions (with the user's approval), and visuals on the user's screen. Returns a short result to tell the user.",
   parameters: {
     type: "object",
     properties: { task: { type: "string", description: "A precise, self-contained task with every relevant detail from the conversation." } },
@@ -337,7 +337,7 @@ export class RealtimeVoiceEngine {
         this.failedAt = this.host.now();
         const message = error instanceof Error ? error.message : String(error);
         this.host.log("realtime.connect_failed", { sessionId: this.host.sessionId, model: wanted.model, error: message });
-        this.host.send({ type: "error", scope: "llm", message: `GPT Realtime isn't available right now (${message}). Using Sibyl voice.` });
+        this.host.send({ type: "error", scope: "llm", message: `GPT Realtime isn't available right now (${message}). Using Zenith voice.` });
         return undefined;
       })
       .finally(() => {

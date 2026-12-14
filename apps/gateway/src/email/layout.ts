@@ -18,9 +18,7 @@
  */
 import type { EmailBlock, EmailContent, EmailInline } from "@open-gpt-live/core";
 
-export const DEFAULT_EMAIL_ASSET_BASE_URL = "https://opensibyl.world/assets/";
-export const SIBYL_HOME_URL = "https://opensibyl.world";
-const LOGO_PATH = "brand/sibyl-mark-light.png";
+const LOGO_PATH = "brand/zenith.png";
 
 export interface RenderedEmail {
   subject: string;
@@ -30,7 +28,7 @@ export interface RenderedEmail {
 }
 
 export interface RenderOptions {
-  /** Base URL for images (ends in a slash or gets one). Default: https://opensibyl.world/assets/ */
+  /** Base URL for images (ends in a slash or gets one). Omit on local-only installations. */
   assetBaseUrl?: string;
   /** The address it goes to, named in the footer. */
   to?: string;
@@ -103,13 +101,13 @@ export function renderEmail(content: EmailContent, options: RenderOptions = {}):
   return { subject, preheader, html: renderHtml(content, subject, preheader, options), text: renderText(content, options) };
 }
 
-export function assetUrl(path: string, base = DEFAULT_EMAIL_ASSET_BASE_URL): string {
-  const root = base.trim() || DEFAULT_EMAIL_ASSET_BASE_URL;
+function assetUrl(path: string, base: string): string {
+  const root = base.trim();
   return new URL(path.replace(/^\/+/, ""), root.endsWith("/") ? root : `${root}/`).href;
 }
 
 function renderHtml(content: EmailContent, subject: string, preheader: string, options: RenderOptions): string {
-  const logo = assetUrl(LOGO_PATH, options.assetBaseUrl);
+  const logo = options.assetBaseUrl ? assetUrl(LOGO_PATH, options.assetBaseUrl) : undefined;
   const blocks = content.blocks.map(htmlBlock).join("\n");
   const sentTo = options.to ? `Sent to ${escapeHtml(options.to)}. ` : "";
   return `<!DOCTYPE html>
@@ -168,10 +166,10 @@ u + #body a { color: inherit; text-decoration: none; }
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:560px;">
 <tr><td style="padding:0 4px 20px 4px;">
 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-<td class="s-logo" width="32" height="32" bgcolor="#ffffff" style="width:32px;height:32px;background-color:#ffffff;border:1px solid ${L.border};border-radius:8px;text-align:center;vertical-align:middle;">
+${logo ? `<td class="s-logo" width="32" height="32" bgcolor="#ffffff" style="width:32px;height:32px;background-color:#ffffff;border:1px solid ${L.border};border-radius:8px;text-align:center;vertical-align:middle;">
 <img src="${escapeHtml(logo)}" width="22" height="22" alt="" style="display:block;width:22px;height:22px;margin:5px auto;border:0;">
-</td>
-<td class="s-text" style="padding-left:10px;font-family:${FONT};font-size:17px;line-height:24px;font-weight:600;letter-spacing:-0.2px;color:${L.text};">Sibyl</td>
+</td>` : ""}
+<td class="s-text" style="padding-left:${logo ? 10 : 0}px;font-family:${FONT};font-size:17px;line-height:24px;font-weight:600;letter-spacing:-0.2px;color:${L.text};">Zenith</td>
 </tr></table>
 </td></tr>
 <tr><td class="s-card s-card-pad" bgcolor="${L.card}" style="background-color:${L.card};border:1px solid ${L.border};border-radius:10px;padding:36px 40px 22px 40px;">
@@ -180,7 +178,7 @@ ${blocks}
 </td></tr>
 <tr><td style="padding:22px 4px 0 4px;">
 <p class="s-muted" style="margin:0 0 8px 0;font-family:${FONT};font-size:12px;line-height:18px;color:${L.text2};">${sentTo}${escapeHtml(content.reason)}</p>
-<p class="s-muted" style="margin:0;font-family:${FONT};font-size:12px;line-height:18px;color:${L.text2};">Sibyl &middot; <a class="s-muted" href="${SIBYL_HOME_URL}" style="color:${L.text2};text-decoration:underline;">opensibyl.world</a></p>
+<p class="s-muted" style="margin:0;font-family:${FONT};font-size:12px;line-height:18px;color:${L.text2};">Zenith</p>
 </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
@@ -277,7 +275,7 @@ function renderText(content: EmailContent, options: RenderOptions): string {
     const text = textBlock(block);
     if (text) parts.push(text, "");
   }
-  parts.push("--", `${options.to ? `Sent to ${options.to}. ` : ""}${content.reason}`, `Sibyl · ${SIBYL_HOME_URL}`);
+  parts.push("--", `${options.to ? `Sent to ${options.to}. ` : ""}${content.reason}`, "Zenith");
   return `${parts.join("\n")}\n`;
 }
 

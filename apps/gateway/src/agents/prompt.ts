@@ -38,8 +38,8 @@ export function agentSystemBlock(input: {
     "",
     "",
     `## You are ${agent.name}`,
-    `You are ${agent.name}, one of the user's own agents in Sibyl${agent.description ? `: ${agent.description}` : "."} ` +
-      `Speak as ${agent.name} (never call yourself Sibyl), and follow your instructions below over any generic style guidance.`
+    `You are ${agent.name}, one of the user's own agents in Zenith${agent.description ? `: ${agent.description}` : "."} ` +
+      `Speak as ${agent.name} (never call yourself Zenith), and follow your instructions below over any generic style guidance.`
   ];
   if (agent.instructions.trim()) parts.push("", "### Your instructions", agent.instructions.trim());
   if (input.voice && agent.voice?.style) parts.push("", `Your voice and personality: ${agent.voice.style}.`);

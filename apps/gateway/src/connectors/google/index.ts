@@ -54,12 +54,12 @@ export const googleConnector: ConnectorDefinition = {
     consoleUrl: "https://console.cloud.google.com/apis/credentials",
     docsAnchor: "google-workspace",
     steps: [
-      "In the Google Cloud console, create (or pick) a project for Sibyl.",
+      "In the Google Cloud console, create (or pick) a project for Zenith.",
       "APIs & Services → Library: enable the Gmail API, Google Calendar API, Google Drive API, Google Docs API and Google Sheets API.",
       "APIs & Services → OAuth consent screen: choose Internal (Workspace only) or External, add your support e-mail, and add the scopes of the action groups you will use.",
       "APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.",
       "Add the redirect URI shown below under Authorized redirect URIs, then create.",
-      "Paste the client ID and client secret here. They are stored encrypted in Sibyl's secrets vault."
+      "Paste the client ID and client secret here. They are stored encrypted in Zenith's secrets vault."
     ]
   },
   async identify(ctx) {

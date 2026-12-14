@@ -94,7 +94,7 @@ export const slackActions: ConnectorAction[] = [
     title: "Post to a Slack channel",
     effect: "write",
     risk: "high",
-    description: "Post a new message to a Slack channel as the Sibyl app. Everyone in the channel sees it (Slack Connect channels include people outside the organization).",
+    description: "Post a new message to a Slack channel as the Zenith app. Everyone in the channel sees it (Slack Connect channels include people outside the organization).",
     inputSchema: objectSchema({ ...channelField, text: str("Message text (Slack mrkdwn: *bold*, _italic_, <url|label>).") }, ["channel", "text"]),
     async run(input, ctx) {
       const result = await slackCall<SlackResponse & { ts?: string; channel?: string }>(ctx, "chat.postMessage", { channel: requireChannelId(input.channel), text: requireString(input, "text", MAX_TEXT) }, { write: true });
@@ -106,7 +106,7 @@ export const slackActions: ConnectorAction[] = [
     group: "write",
     title: "Reply in a Slack thread",
     effect: "write",
-    description: "Reply in a Slack thread as the Sibyl app (the thread's parent timestamp comes from slack_read_channel or slack_read_thread).",
+    description: "Reply in a Slack thread as the Zenith app (the thread's parent timestamp comes from slack_read_channel or slack_read_thread).",
     inputSchema: objectSchema(
       { ...channelField, threadTs: str("Timestamp of the thread's parent message."), text: str("Reply text (Slack mrkdwn)."), alsoToChannel: bool("Also show the reply in the channel.") },
       ["channel", "threadTs", "text"]

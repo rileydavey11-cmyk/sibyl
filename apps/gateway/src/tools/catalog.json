@@ -10,7 +10,7 @@
       "transport": "stdio",
       "command": "npx",
       "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/folder"],
-      "argsHint": "Replace the last argument with the folder Sibyl may use. Add more folders as extra arguments.",
+      "argsHint": "Replace the last argument with the folder Zenith may use. Add more folders as extra arguments.",
       "docsUrl": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
       "maintainer": "MCP reference servers",
       "status": "official"
@@ -58,7 +58,7 @@
           "required": true,
           "valuePrefix": "Bearer ",
           "placeholder": "ghp_… or github_pat_…",
-          "help": "Create a fine-grained token at github.com/settings/tokens with only the repositories and scopes you want Sibyl to use."
+          "help": "Create a fine-grained token at github.com/settings/tokens with only the repositories and scopes you want Zenith to use."
         }
       ],
       "docsUrl": "https://github.com/github/github-mcp-server",
@@ -181,7 +181,7 @@
       "docsUrl": "https://github.com/makenotion/notion-mcp-server",
       "maintainer": "Notion",
       "status": "official",
-      "note": "Notion now favours its hosted MCP, which needs an OAuth sign-in Sibyl doesn't support yet; this local server uses an integration token."
+      "note": "Notion now favours its hosted MCP, which needs an OAuth sign-in Zenith doesn't support yet; this local server uses an integration token."
     },
     {
       "id": "brave-search",

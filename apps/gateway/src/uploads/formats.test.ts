@@ -164,7 +164,7 @@ describe("web, rich text, email, data and code", () => {
 
 describe("PDF", () => {
   test("text PDFs keep page markers; scanned PDFs have no text and are flagged", async () => {
-    const text = await read(makePdf("Hello Sibyl PDF"), "a.pdf");
+    const text = await read(makePdf("Hello Zenith PDF"), "a.pdf");
     expect(text.parts).toEqual({ unit: "page", count: 1 });
     expect(looksScanned(text.text, 1)).toBe(false);
     // A JPEG-only page (minimal valid JPEG header is enough: pdf.js sees no text).

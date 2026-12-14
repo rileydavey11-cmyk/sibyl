@@ -35,7 +35,7 @@ describe("prices and per-minute estimates", () => {
       })
     ).toEqual({ inputTextTokens: 10, inputAudioTokens: 20, cachedTextTokens: 5, cachedAudioTokens: 0, outputTextTokens: 3, outputAudioTokens: 40 });
   });
-  test("per minute: the flagship is several times the mini, and far above Sibyl voice", () => {
+  test("per minute: the flagship is several times the mini, and far above Zenith voice", () => {
     const big = realtimeUsdPerMinute(flagship, "gpt-4o-mini-transcribe");
     const mini = realtimeUsdPerMinute(DEFAULT_REALTIME_PRICES["gpt-realtime-2.1-mini"]!.prices, "gpt-4o-mini-transcribe");
     expect(big).toBeGreaterThan(0.03);
@@ -76,7 +76,7 @@ describe("prices and per-minute estimates", () => {
 });
 
 describe("voices and settings", () => {
-  test("closest GPT Realtime voice to a Sibyl voice and style", () => {
+  test("closest GPT Realtime voice to a Zenith voice and style", () => {
     expect(closestRealtimeVoice({ ttsVoice: "am_michael", fallback: "marin" })).toBe("cedar");
     expect(closestRealtimeVoice({ ttsVoice: "af_heart", style: "Warm, upbeat", fallback: "marin" })).toBe("coral");
     expect(closestRealtimeVoice({ ttsVoice: "sarah", style: "calm and soft", fallback: "marin" })).toBe("sage");
@@ -166,7 +166,7 @@ function providers(rec: { llm: string[]; tts: string[] }): { llm: LLMProvider; s
         const reply =
           options?.model === "brain/deep"
             ? "Tokyo is warmest in August.\n```openui-lang\nroot = Card([])\n```\n"
-            : "Sibyl pipeline reply.";
+            : "Zenith pipeline reply.";
         for (let i = 0; i < reply.length; i += 6) yield { delta: reply.slice(i, i + 6) };
       }
     },
@@ -384,14 +384,14 @@ describe("GPT Realtime in a session", () => {
     );
   });
 
-  test("OpenAI unreachable: the turn falls back to Sibyl voice", async () => {
+  test("OpenAI unreachable: the turn falls back to Zenith voice", async () => {
     await withRealtime(
       {},
       async (session) => {
         session.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { voiceEngine: "gpt-realtime" } });
         speak(session, "down-1", { caption: "hello there" });
         const notice = (await session.waitFor((m) => m.type === "error" && /GPT Realtime isn't available/.test((m as { message: string }).message), 12_000)) as { message: string };
-        expect(notice.message).toMatch(/Using Sibyl voice/);
+        expect(notice.message).toMatch(/Using Zenith voice/);
         await session.waitFor(of("down-1", WS_EVENTS.LLM_DONE), 6000);
         expect(session.rec.llm).toContain("voice/fast");
       },
@@ -399,7 +399,7 @@ describe("GPT Realtime in a session", () => {
     );
   }, 20_000);
 
-  test("without a key the option says so and Sibyl voice answers", async () => {
+  test("without a key the option says so and Zenith voice answers", async () => {
     const store = createMemoryStore();
     const voiceEngines = await new VoiceEngineService({ store, orgId: DEFAULT_OWNER_ID, vault: undefined, env: {}, hosted: false, webSocketFactory: wsFactory }).load();
     const rec = { llm: [] as string[], tts: [] as string[] };

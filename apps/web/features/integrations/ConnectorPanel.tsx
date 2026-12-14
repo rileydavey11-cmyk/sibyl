@@ -170,7 +170,7 @@ function ConnectionItem({ connector, connection, run }: { connector: Integration
             size="sm"
             variant="danger"
             onClick={() => {
-              if (window.confirm(`Disconnect ${connector.name}${connection.account ? ` (${connection.account})` : ""}? Sibyl revokes its access.`)) {
+              if (window.confirm(`Disconnect ${connector.name}${connection.account ? ` (${connection.account})` : ""}? Zenith revokes its access.`)) {
                 void run("Disconnected.", () => disconnect(connection.id));
               }
             }}
@@ -258,9 +258,9 @@ function ConnectForm({ connector, connections, can, run }: { connector: Integrat
       ) : (
         <p className={styles.small}>{scopes[0] === "personal" ? "Only you will be able to use this connection." : "Everyone in this workspace will be able to use it."}</p>
       )}
-      {scope === "workspace" ? <p className={styles.small}>Everyone in this workspace will be able to use this account through Sibyl.</p> : null}
+      {scope === "workspace" ? <p className={styles.small}>Everyone in this workspace will be able to use this account through Zenith.</p> : null}
 
-      <h4 className={styles.subTitle}>What Sibyl may do</h4>
+      <h4 className={styles.subTitle}>What Zenith may do</h4>
       <GroupChecklist groups={connector.groups.filter((g) => g.allowed)} selected={groups} onChange={setGroups} />
 
       {supportsKey && supportsOAuth ? (
@@ -304,7 +304,7 @@ function ConnectForm({ connector, connections, can, run }: { connector: Integrat
               Connect
             </Button>
           </Row>
-          <p className={styles.small}>The token is stored encrypted on your Sibyl server and never shown again.</p>
+          <p className={styles.small}>The token is stored encrypted on your Zenith server and never shown again.</p>
         </form>
       ) : (
         <Row className={styles.actions}>
@@ -431,7 +431,7 @@ function SetupSection({ connector, can, onState, run }: { connector: Integration
                 ) : null}
               </Row>
               {app.source === "env" ? <p className={styles.small}>Currently set by environment variables on the server; saving here takes precedence.</p> : null}
-              <p className={styles.small}>The client secret is stored encrypted in Sibyl&apos;s secrets vault and never shown again.</p>
+              <p className={styles.small}>The client secret is stored encrypted in Zenith&apos;s secrets vault and never shown again.</p>
             </form>
           ) : app && !app.configured ? (
             <p className={styles.small}>An organization owner or admin needs to paste the app&apos;s client ID and secret here.</p>

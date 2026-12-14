@@ -60,7 +60,7 @@ export function RoutinesPanel(props: RoutinesPanelProps) {
 
       {props.routines.length === 0 ? (
         <EmptyState compact icon={<RoutinesIcon size={24} />} title="No routines yet">
-          <p>Ask Sibyl in chat to schedule one.</p>
+          <p>Ask Zenith in chat to schedule one.</p>
         </EmptyState>
       ) : (
         <ul className={styles.list}>

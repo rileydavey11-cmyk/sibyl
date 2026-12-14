@@ -225,7 +225,7 @@ export function SsoSection() {
                 </Field>
                 {editing.draft.kind === "oidc" ? (
                   <>
-                    <Field label="Issuer URL" hint="Sibyl reads <issuer>/.well-known/openid-configuration." className={styles.full}>
+                    <Field label="Issuer URL" hint="Zenith reads <issuer>/.well-known/openid-configuration." className={styles.full}>
                       <Input value={editing.draft.issuer} onChange={(event) => set({ issuer: event.target.value })} placeholder="https://example.okta.com" required />
                     </Field>
                     <Field label="Client ID">

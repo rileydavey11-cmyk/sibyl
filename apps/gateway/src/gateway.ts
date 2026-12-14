@@ -137,7 +137,7 @@ import {
 export const DEFAULT_MAX_AUDIO_TURN_BYTES = 25 * 1024 * 1024;
 
 const defaultSystemPrompt =
-  "You are Sibyl, a concise realtime AI assistant. Answer clearly and keep context from the conversation.";
+  "You are Zenith, a concise realtime AI assistant. Answer clearly and keep context from the conversation.";
 
 function chatOnly(model?: string): boolean {
   return model === FREE_ROUTER_MODEL || model === DROID_ROUTE;
@@ -1645,7 +1645,7 @@ class GatewayConnection implements VoiceSessionPort {
     // A remembered selection must fail closed if the Mac was restarted without Droid.
     const droid = this.providers.droid;
     if (!droid) return {
-      async *streamText() { throw new Error("Droid is disabled. Open Connect Droid.command on your Mac, then restart Sibyl."); }
+      async *streamText() { throw new Error("Droid is disabled. Open Connect Droid.command on your Mac, then restart Zenith."); }
     };
     const id = this.session.settings.droidModelId;
     if (!id) return droid;
@@ -1802,7 +1802,7 @@ class GatewayConnection implements VoiceSessionPort {
       if (this.config.providerName !== "openrouter") return reject("Provider selection requires OpenRouter.");
       if (patch.chatProvider === "droid" && !this.providers.droid) {
         // Keep an unavailable saved provider selected, so the next prompt cannot go to OpenRouter.
-        this.send({ type: "error", message: "Droid is disabled. Open Connect Droid.command on your Mac, then restart Sibyl." });
+        this.send({ type: "error", message: "Droid is disabled. Open Connect Droid.command on your Mac, then restart Zenith." });
       }
       next.chatProvider = patch.chatProvider;
     } else if (patch.llmModel && next.chatProvider === "droid") {
@@ -3842,7 +3842,7 @@ class GatewayConnection implements VoiceSessionPort {
       if (this.realtimeNotice !== reason) {
         this.realtimeNotice = reason;
         const why = reason === "no_key" ? "Add an OpenAI key to use GPT Realtime" : reason === "blocked" ? "GPT Realtime is turned off in this workspace" : "GPT Realtime is turned off on this server";
-        this.send({ type: "error", scope: "llm", message: `${why}. Using Sibyl voice.` });
+        this.send({ type: "error", scope: "llm", message: `${why}. Using Zenith voice.` });
       }
       return false;
     }

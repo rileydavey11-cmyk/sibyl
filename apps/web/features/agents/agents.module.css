@@ -437,12 +437,11 @@
 }
 
 .sibylMark {
-  background: var(--text);
+  background: url("/brand/zenith.png") center / contain no-repeat;
+  border-radius: 16%;
   display: inline-block;
   flex: none;
   height: 18px;
-  -webkit-mask: url("/brand/sibyl-mark-mask.png") center / contain no-repeat;
-  mask: url("/brand/sibyl-mark-mask.png") center / contain no-repeat;
   width: 18px;
 }
 

@@ -24,7 +24,7 @@ function keyCredit(view: ModelAccessView): string {
 
 function modeLine(view: ModelAccessView, credits: CreditsView | null): string {
   if (view.mode === "byok") return "Every model call uses your organization's OpenRouter key.";
-  if (view.mode === "credits") return `Model calls run on Sibyl AI credits${credits ? ` (${usd(credits.balanceUsd)} left)` : ""}. Add your own OpenRouter key to pay OpenRouter directly.`;
+  if (view.mode === "credits") return `Model calls run on Zenith AI credits${credits ? ` (${usd(credits.balanceUsd)} left)` : ""}. Add your own OpenRouter key to pay OpenRouter directly.`;
   if (view.serverKey) return "Model calls use the OpenRouter key set on this server. Add your own to use it instead.";
   return "No model key yet. Add your OpenRouter key to start.";
 }
@@ -75,7 +75,7 @@ export function ModelAccessCard() {
       setView(next);
       setKey("");
       setEditing(false);
-      setSaved("Key saved. Sibyl reconnects to use it.");
+      setSaved("Key saved. Zenith reconnects to use it.");
     });
 
   const remove = () =>

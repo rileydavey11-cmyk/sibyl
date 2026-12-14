@@ -304,7 +304,7 @@ export function createHostedRouting(options: HostedRoutingOptions) {
         kind: "grant",
         amountUsd,
         ...(typeof input.idempotencyKey === "string" ? { idempotencyKey: input.idempotencyKey } : {}),
-        note: typeof input.note === "string" && input.note.trim() ? input.note.trim() : "Granted by the Sibyl team",
+        note: typeof input.note === "string" && input.note.trim() ? input.note.trim() : "Granted by the Zenith team",
         reference: "platform"
       });
       options.log?.("tenancy.credits_granted", { orgId, amountUsd, added });

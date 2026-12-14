@@ -74,7 +74,7 @@ export function MfaStep({
     <form className="identForm" onSubmit={(event) => void submit(event)} noValidate>
       {enrolling ? (
         <div className={styles.enroll}>
-          <p className="identNote">Your organization requires two-step verification. Add Sibyl to an authenticator app (1Password, Google Authenticator, Authy…):</p>
+          <p className="identNote">Your organization requires two-step verification. Add Zenith to an authenticator app (1Password, Google Authenticator, Authy…):</p>
           <SecretKey secret={challenge.secret ?? ""} otpauthUrl={challenge.otpauthUrl ?? ""} />
         </div>
       ) : null}

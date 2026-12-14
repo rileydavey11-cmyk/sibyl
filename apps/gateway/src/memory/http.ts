@@ -52,7 +52,7 @@ async function serve(options: MemoryHttpOptions, request: IncomingMessage, respo
     if (rest === "" && method === "GET") return reply(200, await memory.state());
     if (!memory.available) {
       request.resume();
-      return reply(409, { error: "memory_disabled", message: "Memory is turned off on this Sibyl (SIBYL_MEMORY=false)." });
+      return reply(409, { error: "memory_disabled", message: "Memory is turned off on this Zenith (SIBYL_MEMORY=false)." });
     }
     if (rest === "settings" && method === "PUT") {
       const input = await body();

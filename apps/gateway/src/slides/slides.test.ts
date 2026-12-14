@@ -50,7 +50,7 @@ test("client sends the documented generate payload with the owner token", async 
   assert.deepEqual((await engine.client.templates()).map((t) => t.id), ["general", "modern"]);
   const file = await engine.client.download("/app_data/pres-1/Deck.pdf");
   assert.equal(await file.text(), "FILE /app_data/pres-1/Deck.pdf");
-  await assert.rejects(engine.client.download("http://evil.test/x"), /outside Sibyl Slides/);
+  await assert.rejects(engine.client.download("http://evil.test/x"), /outside Zenith Slides/);
 });
 
 test("client turns failures into friendly errors", async () => {
@@ -59,7 +59,7 @@ test("client turns failures into friendly errors", async () => {
   await assert.rejects(engine.client.generate({ content: "x" }), (error: unknown) => {
     assert.ok(error instanceof SlidesEngineError);
     assert.equal(error.status, 500);
-    assert.match(error.message, /Sibyl Slides hit an error \(500\): engine broke/);
+    assert.match(error.message, /Zenith Slides hit an error \(500\): engine broke/);
     return true;
   });
   const down = createSlidesClient({ baseUrl: "http://down.test", fetch: (async () => { throw new Error("ECONNREFUSED"); }) as typeof fetch });
@@ -505,7 +505,7 @@ test("POST /api/slides/generate researches with the selected sources, then build
       await (await fetch(`${base}/api/slides/generate`, { method: "POST", body: JSON.stringify({ prompt: "Plain deck" }) })).text()
     );
     assert.deepEqual(failed.map((e) => e.type === "step" ? `step:${e.step}` : e.type), ["job", "step:outlining", "step:generating", "error"]);
-    assert.match(String(failed.at(-1)!.message), /Sibyl Slides hit an error \(500\)/);
+    assert.match(String(failed.at(-1)!.message), /Zenith Slides hit an error \(500\)/);
 
     assert.equal((await fetch(`${base}/api/slides/generate`, { method: "POST", body: "{}" })).status, 400);
   });

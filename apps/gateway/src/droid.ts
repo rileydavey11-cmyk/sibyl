@@ -107,19 +107,19 @@ function promptFor(messages: LLMMessage[]): string {
       return part.text;
     }).join("\n")
   }));
-  return "Answer the last user message in this Sibyl chat. Follow the system message. " +
+  return "Answer the last user message in this Zenith chat. Follow the system message. " +
     "Return only the reply, without tool calls or a transcript.\n" + JSON.stringify(turns);
 }
 
 function failure(diagnostic: string): Error {
   if (/authenticat|log[ -]?in|sign[ -]?in|api[ _-]?key|unauthorized|401/i.test(diagnostic)) {
-    return new Error("Droid needs sign-in. Open Connect Droid.command in your Sibyl folder on the Mac, then retry.");
+    return new Error("Droid needs sign-in. Open Connect Droid.command in your Zenith folder on the Mac, then retry.");
   }
   if (/quota|usage limit|rate limit|credits|429/i.test(diagnostic)) {
     return new Error("Droid reported a usage limit. Check your model and allowance in Droid.");
   }
   if (/unknown option|unknown tool|invalid.*flag/i.test(diagnostic)) {
-    return new Error("Update Sibyl and reopen Start Sibyl.command to refresh Droid.");
+    return new Error("Update Zenith and reopen Start Zenith.command to refresh Droid.");
   }
   return new Error("Droid could not answer. Check the model and account in Connect Droid.command on the Mac.");
 }
@@ -143,7 +143,7 @@ export function createDroidProvider(config: DroidConfig = {}): LLMProvider {
             env: droidEnv(config.apiKey)
           }, (error, stdout, stderr) => {
             if (signal?.aborted) return reject(signal.reason);
-            if (error?.code === "ENOENT") return reject(new Error("Open Start Sibyl.command on the Mac to install the included Droid package."));
+            if (error?.code === "ENOENT") return reject(new Error("Open Start Zenith.command on the Mac to install the included Droid package."));
             if (error?.killed) return reject(new Error("Droid timed out. Try a shorter message."));
             // Diagnostics can include account details. Never forward the raw CLI output.
             if (error) return reject(failure(stderr + stdout));

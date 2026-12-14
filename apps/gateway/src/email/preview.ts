@@ -6,7 +6,7 @@
  *
  * Writes <id>.html, <id>.txt and index.html to out-dir (default
  * apps/gateway/email-preview, not committed). Images load from
- * apps/site/assets unless SIBYL_EMAIL_ASSET_BASE_URL is set. Screenshots go to
+ * apps/web/public unless SIBYL_EMAIL_ASSET_BASE_URL is set. Screenshots go to
  * out-dir/screens/<id>-{desktop,mobile,dark}.png. They need a Chromium that
  * playwright-core can launch (its own browser download, or CHROMIUM_PATH);
  * without one the screenshots are skipped.
@@ -32,8 +32,8 @@ async function main(): Promise<void> {
   const screenshots = !args.includes("--no-screenshots");
   mkdirSync(out, { recursive: true });
 
-  // The site's own brand assets, so the logo shows before opensibyl.world serves them (SIBYL_EMAIL_ASSET_BASE_URL wins).
-  const assetBaseUrl = process.env.SIBYL_EMAIL_ASSET_BASE_URL?.trim() || pathToFileURL(join(GATEWAY, "../site/assets/")).href;
+  // Local app assets for previews (SIBYL_EMAIL_ASSET_BASE_URL wins).
+  const assetBaseUrl = process.env.SIBYL_EMAIL_ASSET_BASE_URL?.trim() || pathToFileURL(join(GATEWAY, "../web/public/")).href;
   const samples = emailSamples();
   const rows: string[] = [];
   for (const sample of samples) {
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   }
   writeFileSync(
     join(out, "index.html"),
-    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Sibyl emails</title><style>body{font:14px/1.5 -apple-system,Segoe UI,sans-serif;color:#1d211f;background:#f7f7f5;margin:32px}table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e4e7e2;padding:8px 10px;vertical-align:top;text-align:left}span{color:#565d59}a{color:#596c5d}</style></head><body><h1>Sibyl emails (${samples.length})</h1><table><tr><th>Email</th><th>Subject / preheader</th><th>Sent when</th></tr>${rows.join("")}</table></body></html>`
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Zenith emails</title><style>body{font:14px/1.5 -apple-system,Segoe UI,sans-serif;color:#1d211f;background:#f7f7f5;margin:32px}table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e4e7e2;padding:8px 10px;vertical-align:top;text-align:left}span{color:#565d59}a{color:#596c5d}</style></head><body><h1>Zenith emails (${samples.length})</h1><table><tr><th>Email</th><th>Subject / preheader</th><th>Sent when</th></tr>${rows.join("")}</table></body></html>`
   );
   console.log(`Wrote ${samples.length} emails to ${out}`);
 

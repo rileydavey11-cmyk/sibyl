@@ -220,7 +220,7 @@ export function PluginsScreen() {
               This plugin runs a local program on the gateway host.{" "}
               {state?.stdioAllowed
                 ? "Only install it if you trust the author."
-                : "Local programs are turned off on this Sibyl (SIBYL_ALLOW_STDIO_MCP), so that part will not start."}
+                : "Local programs are turned off on this Zenith (SIBYL_ALLOW_STDIO_MCP), so that part will not start."}
             </Notice>
           ) : null}
           {pending.installed ? <Notice tone="warning">It is already installed: reinstalling replaces its skills and connections.</Notice> : null}

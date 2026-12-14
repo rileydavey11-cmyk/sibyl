@@ -83,7 +83,7 @@ const NOTICE_SAMPLES: Record<NotificationKind, { title: string; body: string; pa
     title: "Voicemail from +49 30 1234 5678",
     body: "Hi, this is Jonas from Globex. Could someone call me back about the renewal? I'm free after 3 pm.",
     path: "/c/c1",
-    when: "Someone leaves a voicemail on a Sibyl phone line, when email is asked for."
+    when: "Someone leaves a voicemail on a Zenith phone line, when email is asked for."
   }
 };
 
@@ -101,14 +101,14 @@ export function emailSamples(): EmailSample[] {
     },
     {
       id: "sign-up-link",
-      when: "Hosted Sibyl: someone without an account asks for a link on /signup.",
+      when: "Hosted Zenith: someone without an account asks for a link on /signup.",
       to: "ana@acme.com",
       content: signUpLinkEmail({ url: signIn, minutes: 15 }),
       links: [signIn]
     },
     {
       id: "sign-up-code",
-      when: "Hosted Sibyl: someone signs up with a password; the code confirms the address.",
+      when: "Hosted Zenith: someone signs up with a password; the code confirms the address.",
       to: "ana@acme.com",
       content: signUpCodeEmail({ code: "482913", minutes: 15 }),
       links: []

@@ -1,5 +1,5 @@
 """
-Sibyl: actual model cost per presentation.
+Zenith: actual model cost per presentation.
 
 The engine calls OpenRouter itself, so only the engine can know what a deck
 really cost. OpenRouter reports the USD cost of every call in ``usage.cost``

@@ -30,7 +30,7 @@ export async function handleMeetingsMessage(message: MeetingsClientMessage, cont
     context.send({ type: MEETING_EVENTS.TASK_RESULT, meetingId, actionId, status, ...extra });
   try {
     const tool = context.tool("create_routine");
-    if (!tool) return result("failed", { message: "Tasks (routines) are turned off on this Sibyl." });
+    if (!tool) return result("failed", { message: "Tasks (routines) are turned off on this Zenith." });
     const { input } = await context.meetings.taskInput(context.caller, meetingId, actionId);
     const runId = `meeting-task-${meetingId}-${actionId}`;
     const outcome = await context.approve(tool, input, runId);

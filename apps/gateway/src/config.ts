@@ -155,7 +155,7 @@ export function loadGatewayRuntimeConfig(
       ? {
           "HTTP-Referer":
             nonEmpty(env.OPENROUTER_SITE_URL) ?? "https://github.com/Suryanandx/sibyl",
-          "X-Title": nonEmpty(env.OPENROUTER_APP_NAME) ?? "Sibyl"
+          "X-Title": appName(env.OPENROUTER_APP_NAME)
         }
       : {};
 
@@ -198,7 +198,7 @@ export function loadGatewayRuntimeConfig(
     ...(nonEmpty(env.SCOUT_CACHE_FILE) === "off"
       ? {}
       : { scoutCacheFile: nonEmpty(env.SCOUT_CACHE_FILE) ?? ".model-scout.json" }),
-    assistantName: nonEmpty(env.ASSISTANT_NAME) ?? "Sibyl",
+    assistantName: appName(env.ASSISTANT_NAME),
     discoverVoices: parseBoolean(
       env.MODELS_DISCOVER_VOICES,
       provider === "openrouter",
@@ -290,4 +290,10 @@ export function parseAllowedOrigins(value: string | undefined): string[] {
 function nonEmpty(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+// Older installations copied the previous default name into .env.
+export function appName(value: string | undefined): string {
+  const name = nonEmpty(value);
+  return !name || name.toLowerCase() === "sibyl" ? "Zenith" : name;
 }

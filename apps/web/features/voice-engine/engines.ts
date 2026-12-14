@@ -35,7 +35,7 @@ export function unavailableText(capability: VoiceEngineCapability): string | und
 }
 
 export const TURN_OPTIONS: Array<{ id: RealtimeTurnDetection; label: string; hint: string }> = [
-  { id: "quick", label: "Quick", hint: "Answers after a short pause (Sibyl's own detector). The fastest." },
+  { id: "quick", label: "Quick", hint: "Answers after a short pause (Zenith's own detector). The fastest." },
   { id: "balanced", label: "Balanced", hint: "Listens to how you speak and waits when you sound unfinished." },
   { id: "patient", label: "Patient", hint: "Lets you take your time before it answers." }
 ];

@@ -19,7 +19,7 @@ import { hashToken, randomToken } from "./crypto.js";
 import { hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUrl, verifyTotp } from "./totp.js";
 
 export const MFA_KV_KEY = "identity.mfa.v1";
-export const MFA_ISSUER = "Sibyl";
+export const MFA_ISSUER = "Zenith";
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const SETUP_TTL_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 5;

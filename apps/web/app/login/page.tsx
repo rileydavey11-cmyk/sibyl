@@ -141,7 +141,7 @@ export default function LoginPage() {
   const linkOn = Boolean(options?.email);
   const external = Boolean(options?.google || options?.microsoft);
   return (
-    <AuthCard title="Sign in to Sibyl" lead={providers.length || external ? undefined : "Use the email and password for your account."}>
+    <AuthCard title="Sign in to Zenith" lead={providers.length || external ? undefined : "Use the email and password for your account."}>
       <SignInOptions providers={providers} next={nextPath()} />
       <ProviderButtons options={options} next={nextPath()} />
       {external && providers.length === 0 ? <Divider>or use your email</Divider> : null}
@@ -165,7 +165,7 @@ export default function LoginPage() {
       <p className="identFoot">
         {options?.hosted ? (
           <>
-            New to Sibyl? <Link href="/signup">Create an account</Link>
+            New to Zenith? <Link href="/signup">Create an account</Link>
           </>
         ) : (
           <>Don&apos;t have an account? Ask an admin for an invitation link.</>

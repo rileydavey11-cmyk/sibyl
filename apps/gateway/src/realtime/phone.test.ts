@@ -106,7 +106,7 @@ function setup(options: { config?: RealtimeConfig; vault?: boolean; now?: () => 
       agents.push({ mode: input.mode, ...(input.onStop ? { onStop: input.onStop } : {}), ...(input.onUtterance ? { onUtterance: input.onUtterance } : {}) });
       return { stop: async (reason: string) => input.onStop?.(reason, []) } as never;
     },
-    candidates: async () => [{ id: "sibyl", name: "Sibyl" }, { id: "nova", name: "Nova" }],
+    candidates: async () => [{ id: "sibyl", name: "Zenith" }, { id: "nova", name: "Nova" }],
     ...(vault ? { vault: () => vault } : {}),
     notify: (input) => void notices.push(input),
     log: () => undefined,

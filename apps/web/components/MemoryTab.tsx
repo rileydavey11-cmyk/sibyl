@@ -76,7 +76,7 @@ export function MemoryTab() {
   }
 
   if (!state.available) {
-    return <Notice tone="warning">Memory is turned off on this Sibyl (SIBYL_MEMORY=false). Ask whoever runs it to turn it on.</Notice>;
+    return <Notice tone="warning">Memory is turned off on this Zenith (SIBYL_MEMORY=false). Ask whoever runs it to turn it on.</Notice>;
   }
 
   const itemPath = (id: string) => `/api/memory/${encodeURIComponent(id)}`;
@@ -94,7 +94,7 @@ export function MemoryTab() {
           }}
         />
         <Muted>
-          When you say &ldquo;remember that…&rdquo;, Sibyl saves a short fact here and uses it in every chat and voice conversation. Passwords, keys and
+          When you say &ldquo;remember that…&rdquo;, Zenith saves a short fact here and uses it in every chat and voice conversation. Passwords, keys and
           card numbers are never stored.
         </Muted>
       </Card>

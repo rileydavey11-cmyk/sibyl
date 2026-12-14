@@ -207,7 +207,7 @@ export class RealtimeService {
     } else if (callId) {
       const call = await this.call(callId);
       if (call && (call.workspaceId !== workspaceId || call.host !== hostKey(principal))) {
-        throw new RealtimeError("Only the person who started this call can bring Sibyl into it.", 403);
+        throw new RealtimeError("Only the person who started this call can bring Zenith into it.", 403);
       }
       if (!call) await this.saveCall({ id: callId, workspaceId, host: hostKey(principal), conversationId: port.conversationId, createdAt: Date.now() });
       room = this.roomFor("call", workspaceId, callId);
@@ -252,13 +252,13 @@ export class RealtimeService {
 
   floor(port: VoiceSessionPort, holder: string | null): void {
     const agent = this.attached.get(port);
-    if (!agent) throw new RealtimeError("Sibyl isn't in a call from this chat.");
+    if (!agent) throw new RealtimeError("Zenith isn't in a call from this chat.");
     agent.setFloor(holder);
   }
 
   async invite(port: VoiceSessionPort, agentId: string): Promise<void> {
     const agent = this.attached.get(port);
-    if (!agent) throw new RealtimeError("Sibyl isn't in a call from this chat.");
+    if (!agent) throw new RealtimeError("Zenith isn't in a call from this chat.");
     await agent.invite(await this.profile(port.principal, port.currentWorkspaceId, agentId));
   }
 
@@ -272,7 +272,7 @@ export class RealtimeService {
   /** Add an agent to a call, switch its role live, or (role null) send it away. */
   async setAgentRole(principal: Principal, workspaceId: string, callId: string, agentId: string, role: MeetingAgentRole | null): Promise<void> {
     const agent = this.callAgent(workspaceId, callId);
-    if (!agent) throw new RealtimeError("Sibyl isn't in this meeting right now. Join it first.", 409);
+    if (!agent) throw new RealtimeError("Zenith isn't in this meeting right now. Join it first.", 409);
     if (role === null) return agent.dismiss(agentId);
     const profile = await this.profile(principal, workspaceId, agentId);
     await agent.setRole(profile, role);
@@ -530,7 +530,7 @@ export class RealtimeService {
     const agents = this.options.agents && authorize(principal, PERMISSIONS.AGENTS_USE, { workspaceId })
       ? await this.options.agents.list(principal, workspaceId).catch(() => [])
       : [];
-    return [{ id: "sibyl", name: "Sibyl" }, ...agents.map((agent) => ({ id: agent.id, name: agent.name, avatar: agent.avatar }))];
+    return [{ id: "sibyl", name: "Zenith" }, ...agents.map((agent) => ({ id: agent.id, name: agent.name, avatar: agent.avatar }))];
   }
 
   /** Rooms with a Sibyl agent in them right now (diagnostics, tests). */

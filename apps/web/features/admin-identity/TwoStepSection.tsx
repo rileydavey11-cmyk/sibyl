@@ -112,7 +112,7 @@ export function TwoStepSection() {
         ) : setup ? (
           <form onSubmit={enable}>
             <Stack gap={12}>
-              <Muted>Add Sibyl to your authenticator app (1Password, Google Authenticator, Authy…) with this key, then enter the code it shows.</Muted>
+              <Muted>Add Zenith to your authenticator app (1Password, Google Authenticator, Authy…) with this key, then enter the code it shows.</Muted>
               <SecretKey secret={setup.secret} otpauthUrl={setup.otpauthUrl} />
               <Field label="Code from the app">
                 <Input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={8} autoFocus />

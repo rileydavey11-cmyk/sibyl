@@ -8,7 +8,7 @@
  */
 import { buildGenUiSystemPrompt } from "./index";
 
-export const DEFAULT_ASSISTANT_NAME = "Sibyl";
+export const DEFAULT_ASSISTANT_NAME = "Zenith";
 
 export function buildVoicePrompt(name = DEFAULT_ASSISTANT_NAME): string {
   return `You are ${name}, a live voice companion in a real-time spoken conversation. You HEAR the user's actual voice, so notice their tone, mood, energy, pace and hesitation, and respond like an attentive, emotionally intelligent person would.

@@ -18,7 +18,7 @@ class UserConfigEnvUpdateMiddleware(BaseHTTPMiddleware):
 
 
 class SibylOwnerTokenMiddleware(BaseHTTPMiddleware):
-    """Single-owner auth (Sibyl): when SIBYL_OWNER_TOKEN is set every route
+    """Single-owner auth (Zenith): when SIBYL_OWNER_TOKEN is set every route
     except the health check requires the token, as `Authorization: Bearer`
     or the `sibyl_slides_token` cookie. Compared in constant time."""
 
@@ -36,7 +36,7 @@ class SibylOwnerTokenMiddleware(BaseHTTPMiddleware):
         if not provided or not token_matches(provided):
             return JSONResponse(
                 status_code=401,
-                content={"detail": "Sibyl owner token required", "ownerLogin": True},
+                content={"detail": "Zenith owner token required", "ownerLogin": True},
                 headers={"Cache-Control": "no-store"},
             )
         return await call_next(request)

@@ -133,7 +133,7 @@ export function IntegrationsScreen({ live, mcp }: IntegrationsScreenProps) {
               Advanced: custom connector (MCP)
             </h2>
             <Muted>
-              Anything else can be connected through the Model Context Protocol: add an MCP server and choose which of its tools Sibyl may use.
+              Anything else can be connected through the Model Context Protocol: add an MCP server and choose which of its tools Zenith may use.
             </Muted>
             {mcp ? (
               mcpOpen ? null : (

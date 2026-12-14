@@ -308,7 +308,7 @@ def structured_validation_feedback_user_message(
 
 
 def _is_malformed_json_error(error: BaseException) -> bool:
-    """Sibyl: the model streamed JSON that does not parse (e.g. a runaway of
+    """Zenith: the model streamed JSON that does not parse (e.g. a runaway of
     blank lines). Cheap flash models do this now and then; another attempt
     almost always succeeds, so it is retried like an empty response."""
     seen: set[int] = set()

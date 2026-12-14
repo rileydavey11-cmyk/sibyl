@@ -401,7 +401,7 @@ export class SignupService {
       });
       return { kind: "choose", choice, organizations: await this.organizationNames(accounts.map((user) => user.orgId)) };
     }
-    if (!this.hosted) throw new IdentityError(403, "no_account", "There's no Sibyl account for this address here. Ask an admin for an invitation.");
+    if (!this.hosted) throw new IdentityError(403, "no_account", "There's no Zenith account for this address here. Ask an admin for an invitation.");
     const ticket: SignupTicket = {
       email: identity.email,
       provider: identity.provider,
@@ -440,7 +440,7 @@ export class SignupService {
   private async organizationNames(ids: string[]): Promise<Array<{ id: string; name: string }>> {
     const records = await this.store.organizations.getMany(ids);
     const names = new Map(records.map((record) => [record.id, record.name] as const));
-    return ids.map((id) => ({ id, name: names.get(id) ?? "Sibyl" }));
+    return ids.map((id) => ({ id, name: names.get(id) ?? "Zenith" }));
   }
 
   private pendingChoice(choice: string | undefined): PendingChoice {

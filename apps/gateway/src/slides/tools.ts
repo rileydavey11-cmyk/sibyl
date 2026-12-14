@@ -112,7 +112,7 @@ export function createSlidesTools(service: SlidesService): ToolDefinition<any, a
     name: "create_slides",
     title: "Create a slide deck",
     description: [
-      "Builds a new slide deck (PowerPoint/PDF, editable in Sibyl Slides) and saves it in a Slides space.",
+      "Builds a new slide deck (PowerPoint/PDF, editable in Zenith Slides) and saves it in a Slides space.",
       "BEFORE calling this, gather the real data the deck needs with your other tools (web search, webpages, the user's MCP data sources) — do not invent figures.",
       "Then put everything the deck must say in `content`: a slide-by-slide outline in Markdown with the actual numbers, names, dates and sources.",
       `Use n_slides between 3 and ${MAX_SLIDES} (default ${DEFAULT_SLIDE_COUNT}).`
@@ -127,7 +127,7 @@ export function createSlidesTools(service: SlidesService): ToolDefinition<any, a
         },
         brief: { type: "string", description: "Optional: audience, goal and tone." },
         n_slides: { type: "integer", minimum: 1, maximum: MAX_SLIDES, description: "Number of slides." },
-        template: { type: "string", description: "Optional Sibyl Slides template name (default: the space's template, else 'general')." },
+        template: { type: "string", description: "Optional Zenith Slides template name (default: the space's template, else 'general')." },
         space: { type: "string", description: "Optional Slides space name or id to save the deck in (created if new)." },
         language: { type: "string", description: "Deck language (default English)." }
       },

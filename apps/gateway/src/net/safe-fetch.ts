@@ -22,7 +22,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 export type ResolveHost = (hostname: string) => Promise<Array<{ address: string; family: number }>>;
 
-export const USER_AGENT = "Sibyl/0.3 (open-source assistant)";
+export const USER_AGENT = "Zenith/0.3 (open-source assistant)";
 export const DEFAULT_MAX_REDIRECTS = 3;
 export const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 export const DEFAULT_FETCH_TIMEOUT_MS = 10_000;

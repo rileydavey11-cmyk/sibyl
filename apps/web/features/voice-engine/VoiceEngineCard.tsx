@@ -52,7 +52,7 @@ export function VoiceEngineCard({ settings, capability, disabled, onChange }: Vo
     <Card>
       <CardHeader
         title="Voice engine"
-        meta="How Sibyl talks with you live. Tools, visuals and approvals work the same on both."
+        meta="How Zenith talks with you live. Tools, visuals and approvals work the same on both."
         actions={engine === "gpt-realtime" ? <Badge tone="accent">Premium</Badge> : null}
       />
       <Stack gap={14}>
@@ -60,7 +60,7 @@ export function VoiceEngineCard({ settings, capability, disabled, onChange }: Vo
           <EngineOption
             selected={engine === "sibyl"}
             disabled={disabled || !mayChoose}
-            title="Sibyl voice"
+            title="Zenith voice"
             price={perMinute(capability.sibylUsdPerMinute)}
             text="Fast voice brain, deep brain and speech, chosen by the model scout. The default."
             onSelect={() => onChange({ voiceEngine: "sibyl" })}

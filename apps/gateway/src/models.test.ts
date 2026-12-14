@@ -55,7 +55,7 @@ test("OPENROUTER_API_KEY selects the OpenRouter preset for LLM, STT, and TTS", (
   assert.equal(config.tts.apiKey, "sk-or-test");
   assert.equal(config.llm.model, "google/gemini-3.8-flash");
   assert.equal(config.ttsEnabled, true);
-  assert.equal(config.extraHeaders["X-Title"], "Sibyl");
+  assert.equal(config.extraHeaders["X-Title"], "Zenith");
 });
 
 test("LLM_PROVIDER=openrouter without a key fails fast", () => {

@@ -122,7 +122,7 @@ export default function MembersSection() {
   if (me && me.mode === "local") {
     return (
       <EmptyState
-        title="Sibyl is running for one person, without accounts"
+        title="Zenith is running for one person, without accounts"
         action={
           <ButtonLink variant="primary" href="/setup" outside>
             Create owner account

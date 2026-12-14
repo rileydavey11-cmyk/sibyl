@@ -91,7 +91,7 @@ async function handle(request: IncomingMessage, response: ServerResponse, url: U
     if (segments[0] === "spaces") return await spacesRoute(context, method, segments);
     if (!service) {
       request.resume();
-      return reply(503, { error: "slides_unavailable", message: "Sibyl Slides is not running. Start the slides service or set SIBYL_SLIDES_URL." });
+      return reply(503, { error: "slides_unavailable", message: "Zenith Slides is not running. Start the slides service or set SIBYL_SLIDES_URL." });
     }
     if (method === "GET" && path === "/templates") {
       try {

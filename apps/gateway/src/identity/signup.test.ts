@@ -73,7 +73,7 @@ describe("hosted sign-up", () => {
   let registry: TenantRegistry<TenantHandle & { runtime: GatewayRuntime; providers: GatewayProviders }>;
   let shared: Awaited<ReturnType<typeof openSharedRuntime>>;
   let base = "";
-  const lastCode = () => /^(\d{6}) is your Sibyl code$/.exec(mail.at(-1)!.subject)![1]!;
+  const lastCode = () => /^(\d{6}) is your Zenith code$/.exec(mail.at(-1)!.subject)![1]!;
   const lastLink = () => /token=([A-Za-z0-9_%-]+)/.exec(mail.at(-1)!.text)![1]!;
 
   beforeAll(async () => {
@@ -207,7 +207,7 @@ describe("hosted sign-up", () => {
   test("magic link: sign-up for a new address, sign-in for an existing one, one use each", async () => {
     const browser = new Browser(base);
     await browser.call("POST", "/api/signup/email", { email: "bo@beta.test", method: "magic_link" });
-    expect(mail.at(-1)).toMatchObject({ to: "bo@beta.test", subject: "Finish signing up for Sibyl" });
+    expect(mail.at(-1)).toMatchObject({ to: "bo@beta.test", subject: "Finish signing up for Zenith" });
     expect(mail.at(-1)!.text).toContain("http://app.test/signup/link?token=");
     const token = decodeURIComponent(lastLink());
     expect((await browser.call("POST", "/api/signup/link", { token })).body).toMatchObject({ next: "org", email: "bo@beta.test", provider: "magic_link" });
@@ -216,7 +216,7 @@ describe("hosted sign-up", () => {
 
     const later = new Browser(base);
     await later.call("POST", "/api/signup/email", { email: "bo@beta.test", method: "magic_link", next: "/agents" });
-    expect(mail.at(-1)!.subject).toBe("Your Sibyl sign-in link");
+    expect(mail.at(-1)!.subject).toBe("Your Zenith sign-in link");
     const signedIn = await later.call("POST", "/api/signup/link", { token: decodeURIComponent(lastLink()) });
     expect(signedIn.body).toEqual({ next: "app", path: "/agents" });
     expect((await later.call("GET", "/api/auth/me")).body).toMatchObject({ authenticated: true, user: { email: "bo@beta.test" }, organization: { name: "Beta" } });

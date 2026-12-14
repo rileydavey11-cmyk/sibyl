@@ -2,24 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/**
- * The animated Sibyl emblem.
- *
- * A soft light travels along the folded ribbon of the S, clipped to the real
- * emblem (the brand mask), so the animation always stays inside the logo.
- *
- * States:
- * - idle:      the plain emblem
- * - listening: the emblem breathes while Sibyl hears you
- * - thinking:  one light traces the S while waiting for the first words
- * - working:   two quicker lights (tools, deep work, building a visual)
- * - speaking:  a gentle pulse while Sibyl talks
- */
 export type SibylLoaderState = "idle" | "listening" | "thinking" | "working" | "speaking";
-
-/** Centre line of the ribbon in the 512×512 emblem (top hook, then the fold and the lower hook). */
-const RIBBON =
-  "M425 165 L272 68 L100 168 L95 215 L140 262 L236 200 L405 305 L405 365 L250 462 L105 372";
 
 export function SibylLoader({
   state = "thinking",
@@ -39,13 +22,7 @@ export function SibylLoader({
       data-state={state}
       style={{ width: size, height: size }}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
-    >
-      <span className="sibylLoaderBase" />
-      <svg className="sibylLoaderTrace" viewBox="0 0 512 512" aria-hidden focusable="false">
-        <path d={RIBBON} pathLength={100} className="sibylTrace" />
-        <path d={RIBBON} pathLength={100} className="sibylTrace second" />
-      </svg>
-    </span>
+    />
   );
 }
 

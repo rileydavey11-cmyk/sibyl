@@ -271,7 +271,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
         const grant = await new Promise<{ url: string; token: string }>((resolve, reject) => {
           const timer = window.setTimeout(() => {
             off();
-            reject(new Error("Sibyl didn't answer. Check the connection and try again."));
+            reject(new Error("Zenith didn't answer. Check the connection and try again."));
           }, 20_000);
           const off = subscribe((message: ServerMessage) => {
             if (message.type === REALTIME_EVENTS.JOINED && message.callId === meetingId) {
@@ -287,7 +287,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
           if (!send({ type: REALTIME_EVENTS.JOIN, callId: meetingId })) {
             window.clearTimeout(timer);
             off();
-            reject(new Error("Not connected to Sibyl yet. Try again in a moment."));
+            reject(new Error("Not connected to Zenith yet. Try again in a moment."));
           }
         });
         await connect(grant.url, grant.token, choice);
@@ -315,7 +315,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
     const off = subscribe((message: ServerMessage) => {
       if (message.type === REALTIME_EVENTS.JOINED && message.callId === meetingId) {
         off();
-        flash("The host left: you're the host now. Sibyl is back with you.");
+        flash("The host left: you're the host now. Zenith is back with you.");
         void loadMeeting();
         void loadLobby();
       } else if (message.type === "error" && !message.requestId) {
@@ -325,7 +325,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
     });
     if (!send({ type: REALTIME_EVENTS.JOIN, callId: meetingId })) {
       off();
-      flash("You're the host now, but not connected to Sibyl. Rejoin to bring her back.");
+      flash("You're the host now, but not connected to Zenith. Rejoin to bring her back.");
     }
   }, [hostSignal, myIdentity, meetingId, send, subscribe, loadMeeting, loadLobby]);
 
@@ -464,7 +464,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
   }
 
   function createTask(actionId: string): void {
-    if (!send({ type: MEETING_EVENTS.TASK, meetingId, actionId })) return flash("Not connected to Sibyl.");
+    if (!send({ type: MEETING_EVENTS.TASK, meetingId, actionId })) return flash("Not connected to Zenith.");
     setPendingTasks((current) => new Set(current).add(actionId));
     flash("Approve the task in the approval card or your Inbox.");
   }
@@ -494,7 +494,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
   if (!available && gateway.capabilities) {
     return (
       <div className={styles.prejoin}>
-        <EmptyState title="Calls aren't set up on this Sibyl">
+        <EmptyState title="Calls aren't set up on this Zenith">
           <p>Meetings need the realtime layer (LiveKit). See docs/realtime.md to turn it on. Notes of past meetings are under Meetings.</p>
           <Link href={paths.meeting(meetingId)}>Open the meeting's notes</Link>
         </EmptyState>
@@ -506,7 +506,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
     return (
       <PreJoin
         title={meeting?.title ?? "Meeting"}
-        lead={meeting ? (meeting.isHost ? "You're the host. Sibyl joins with you and keeps the transcript." : `Hosted by ${meeting.hostName}.`) : "Loading the meeting…"}
+        lead={meeting ? (meeting.isHost ? "You're the host. Zenith joins with you and keeps the transcript." : `Hosted by ${meeting.hostName}.`) : "Loading the meeting…"}
         busy={phase === "joining" || !meeting || !connected}
         joinLabel={meeting?.isHost && meeting.status !== "live" ? "Start meeting" : "Join now"}
         error={error}
@@ -576,7 +576,7 @@ export function MeetingRoom({ meetingId, guest }: { meetingId: string; guest?: {
             <div className={styles.captions} aria-live="polite">
               {recent.map((caption) => (
                 <p key={caption.id} className={styles.caption} style={{ ["--speaker" as string]: colorFor(caption.speaker) }}>
-                  <strong>{caption.speakerName ?? names.get(caption.speaker) ?? (caption.speaker === "agent:sibyl" ? "Sibyl" : "Someone")}</strong>
+                  <strong>{caption.speakerName ?? names.get(caption.speaker) ?? (caption.speaker === "agent:sibyl" ? "Zenith" : "Someone")}</strong>
                   {caption.text}
                 </p>
               ))}

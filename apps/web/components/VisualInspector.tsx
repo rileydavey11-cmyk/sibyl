@@ -178,7 +178,7 @@ export function VisualInspector() {
         <section id={panelId} className="vInspectorPanel" aria-labelledby={`${panelId}-title`}>
           <header className="vInspectorHead">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="vInspectorMark" src="/brand/sibyl-mark.png" alt="" width={18} height={18} />
+            <img className="vInspectorMark" src="/brand/zenith.png" alt="" width={18} height={18} />
             <h2 id={`${panelId}-title`} ref={headingRef} tabIndex={-1}>
               Visual inspector
             </h2>
@@ -229,7 +229,7 @@ export function VisualInspector() {
         onClick={() => setOpen((value) => !value)}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/sibyl-mark.png" alt="" width={14} height={14} />
+        <img src="/brand/zenith.png" alt="" width={14} height={14} />
         <span>Visuals</span>
         {visuals.length ? <span className="vInspectorCount">{visuals.length}</span> : null}
       </button>

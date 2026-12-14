@@ -1692,7 +1692,7 @@ async def presentation_thumbnail(
     request_http: Request,
     sql_session: AsyncSession = Depends(get_async_session),
 ):
-    """Sibyl: PNG of slide 1 for the deck library (rendered once, cached)."""
+    """Zenith: PNG of slide 1 for the deck library (rendered once, cached)."""
     presentation = await sql_session.get(PresentationModel, id)
     if not presentation:
         raise HTTPException(404, "Presentation not found")

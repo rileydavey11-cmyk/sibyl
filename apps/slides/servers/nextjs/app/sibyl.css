@@ -1,8 +1,8 @@
-/* ───────────────────────── Sibyl tokens ─────────────────────────
-   Shared with the Sibyl web app (apps/web/app/globals.css): warm neutrals,
+/* ───────────────────────── Zenith tokens ─────────────────────────
+   Shared with the Zenith web app (apps/web/app/globals.css): warm neutrals,
    sage accent, graphite primary, flat surfaces, 1 px borders, shadows only
    on floating layers. Light by default; [data-theme="dark"] on <html>.
-   Sibyl Slides maps every UI color to these tokens (see tailwind.config.ts).
+   Zenith Slides maps every UI color to these tokens (see tailwind.config.ts).
    Slide content keeps its own template colors. */
 
 :root {
@@ -100,116 +100,29 @@ body {
 /* ───────────────────────── Brand ───────────────────────── */
 
 .brandMark,
-.brandWordmark {
-  background: currentColor;
+img[src="/slides/brand/zenith.png"] {
+  border-radius: 16%;
   display: inline-block;
   flex: none;
-  -webkit-mask: var(--mask) center / contain no-repeat;
-  mask: var(--mask) center / contain no-repeat;
 }
-
-.brandMark {
-  --mask: url("/slides/brand/sibyl-mark-mask.png");
-}
-
-.brandWordmark {
-  --mask: url("/slides/brand/sibyl-wordmark-mask.png");
-}
-
-.silverMark {
-  display: inline-grid;
-  place-items: center;
-  position: relative;
-}
-
-.silverMark img {
-  height: 100%;
-  position: relative;
-  width: 100%;
-}
-
-.silverMist {
-  background: var(--mist);
-  inset: -70%;
-  position: absolute;
-}
-
-:root:not([data-theme="dark"]) .silverMark img {
-  filter: drop-shadow(0 1px 1.5px rgba(29, 33, 31, 0.35));
-}
-
-/* ───────────────────────── Animated emblem ───────────────────────── */
 
 .sibylLoader {
-  -webkit-mask: url("/slides/brand/sibyl-mark-mask.png") center / contain no-repeat;
-  mask: url("/slides/brand/sibyl-mark-mask.png") center / contain no-repeat;
-  color: inherit;
+  background: url("/slides/brand/zenith.png") center / contain no-repeat;
+  border-radius: 16%;
   display: inline-block;
   flex: none;
-  position: relative;
-}
-
-.sibylLoaderBase {
-  background: currentColor;
-  inset: 0;
-  opacity: 0.28;
-  position: absolute;
-  transition: opacity 240ms ease;
-}
-
-.sibylLoaderTrace {
-  height: 100%;
-  inset: 0;
-  overflow: visible;
-  position: absolute;
-  width: 100%;
-}
-
-.sibylTrace {
-  animation: sibylTrace 1.7s cubic-bezier(0.55, 0.1, 0.45, 0.9) infinite;
-  fill: none;
-  stroke: currentColor;
-  stroke-dasharray: 30 70;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 96;
-}
-
-.sibylTrace.second {
-  display: none;
-}
-
-@keyframes sibylTrace {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: -100;
-  }
-}
-
-.sibylLoader[data-state="idle"] .sibylLoaderBase,
-.sibylLoader[data-state="speaking"] .sibylLoaderBase {
-  opacity: 1;
-}
-
-.sibylLoader[data-state="idle"] .sibylLoaderTrace,
-.sibylLoader[data-state="listening"] .sibylLoaderTrace,
-.sibylLoader[data-state="speaking"] .sibylLoaderTrace {
-  display: none;
 }
 
 .sibylLoader[data-state="speaking"] {
   animation: sibylSpeak 1.1s ease-in-out infinite;
 }
 
-.sibylLoader[data-state="listening"] .sibylLoaderBase {
+.sibylLoader:is([data-state="listening"], [data-state="thinking"], [data-state="working"]) {
   animation: sibylBreathe 1.6s ease-in-out infinite;
 }
 
-.sibylLoader[data-state="working"] .sibylTrace {
-  animation-duration: 1.25s;
-  stroke-dasharray: 22 28;
+.sibylLoader[data-state="working"] {
+  animation-duration: 1s;
 }
 
 @keyframes sibylBreathe {
@@ -273,20 +186,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sibylTrace,
-  .sibylLoader[data-state="speaking"],
+  .sibylLoader[data-state],
   .sibylWaitingText {
     animation: none;
-  }
-
-  .sibylLoader[data-state="thinking"] .sibylLoaderTrace,
-  .sibylLoader[data-state="working"] .sibylLoaderTrace {
-    display: none;
-  }
-
-  .sibylLoader[data-state="thinking"] .sibylLoaderBase,
-  .sibylLoader[data-state="working"] .sibylLoaderBase {
-    animation: sibylBreathe 2.4s ease-in-out infinite;
   }
 
   .sibylWaitingText {
@@ -295,7 +197,7 @@ body {
 }
 
 /* ───────────────────────── App shell (rail + top bar) ─────────────────────────
-   Same rail as the Sibyl chat (apps/web/app/globals.css .rail*). */
+   Same rail as the Zenith chat (apps/web/app/globals.css .rail*). */
 
 .sibylApp {
   background: var(--bg);
@@ -315,7 +217,7 @@ body {
 }
 
 .railLogo {
-  background: #171a18;
+  background: transparent;
   border: 0;
   border-radius: 12px;
   display: grid;
@@ -325,13 +227,9 @@ body {
   width: 40px;
 }
 
-:root[data-theme="dark"] .railLogo {
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
 .railLogo img {
-  height: 24px;
-  width: 24px;
+  height: 40px;
+  width: 40px;
 }
 
 .railBtn {
@@ -420,7 +318,7 @@ body {
   color: var(--text);
 }
 
-/* Buttons: the same pills as the Sibyl chat (.darkBtn / .ghostBtn). */
+/* Buttons: the same pills as the Zenith chat (.darkBtn / .ghostBtn). */
 .sibylDarkBtn,
 .sibylGhostBtn {
   align-items: center;

@@ -98,7 +98,7 @@ export function createRoutineTools(options: RoutineToolsOptions): RoutineTool[] 
     name: "create_routine",
     title: "Create a routine",
     description:
-      "Schedule a recurring task Sibyl runs on its own (e.g. a morning news summary). " +
+      "Schedule a recurring task Zenith runs on its own (e.g. a morning news summary). " +
       "Each run follows the instruction with the available tools and posts the result to the routine's own chat. " +
       CRON_HELP +
       " Leave timezone empty to use the user's own time zone.",
@@ -136,7 +136,7 @@ export function createRoutineTools(options: RoutineToolsOptions): RoutineTool[] 
       const cap = typeof input.maxRunUsd === "number" ? input.maxRunUsd : effectiveRunCap({ maxRunUsd: defaultCap() }, envCap());
       const what = typeof input.instruction === "string" ? truncate(input.instruction.trim(), 140) : "";
       const when = input.once === true ? `once, ${describeSchedule(String(input.cron ?? ""), timezone)}` : describeSchedule(String(input.cron ?? ""), timezone);
-      return `Sibyl will create the ${input.once === true ? "task" : "routine"} “${String(input.name ?? "Untitled")}” to run ${when}, with ${capWords(cap)}${what ? `: ${what}` : "."}`;
+      return `Zenith will create the ${input.once === true ? "task" : "routine"} “${String(input.name ?? "Untitled")}” to run ${when}, with ${capWords(cap)}${what ? `: ${what}` : "."}`;
     },
     async run(input, context) {
       const caller = callerOf(context);
@@ -235,7 +235,7 @@ export function createRoutineTools(options: RoutineToolsOptions): RoutineTool[] 
       }
       if (typeof input.instruction === "string") changes.push(`change its instruction to “${truncate(input.instruction, 100)}”`);
       if (typeof input.maxRunUsd === "number") changes.push(`set ${capWords(input.maxRunUsd)}`);
-      return `Sibyl will change the routine ${nameOf(input.routine)}: ${changes.join("; ") || "no changes"}.`;
+      return `Zenith will change the routine ${nameOf(input.routine)}: ${changes.join("; ") || "no changes"}.`;
     },
     async run(input, context) {
       const routine = await resolve(context, input.routine);
@@ -277,8 +277,8 @@ export function createRoutineTools(options: RoutineToolsOptions): RoutineTool[] 
     provider: "routines",
     approvalSummary(input) {
       return input.paused === false
-        ? `Sibyl will resume the routine ${nameOf(input.routine)}.`
-        : `Sibyl will pause the routine ${nameOf(input.routine)}; it won't run until resumed.`;
+        ? `Zenith will resume the routine ${nameOf(input.routine)}.`
+        : `Zenith will pause the routine ${nameOf(input.routine)}; it won't run until resumed.`;
     },
     async run(input, context) {
       const routine = await resolve(context, input.routine);
@@ -309,7 +309,7 @@ export function createRoutineTools(options: RoutineToolsOptions): RoutineTool[] 
     source: "builtin",
     provider: "routines",
     approvalSummary(input) {
-      return `Sibyl will delete the routine ${nameOf(input.routine)}; it will not run again.`;
+      return `Zenith will delete the routine ${nameOf(input.routine)}; it will not run again.`;
     },
     async run(input, context) {
       const routine = await resolve(context, input.routine);

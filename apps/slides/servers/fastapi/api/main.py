@@ -82,7 +82,7 @@ app.add_middleware(SibylOwnerTokenMiddleware)
 
 
 @app.get("/healthz", include_in_schema=False)
-@app.get("/api/v1/sibyl/health", tags=["Sibyl"])
+@app.get("/api/v1/sibyl/health", tags=["Zenith"])
 async def sibyl_health():
     """Public liveness check; says whether the owner token is required."""
     return {
@@ -94,7 +94,7 @@ async def sibyl_health():
     }
 
 
-@app.get("/api/v1/sibyl/config", tags=["Sibyl"])
+@app.get("/api/v1/sibyl/config", tags=["Zenith"])
 async def sibyl_config():
     """The engine's active deck model and its OpenRouter price per token, so
     the gateway estimates and labels costs for the model actually used."""

@@ -55,7 +55,7 @@ export function MeetingsScreen() {
   return (
     <ScreenFrame
       title="Meetings"
-      subtitle="Calls with people and agents. Sibyl keeps the transcript, writes the notes and finds the action items."
+      subtitle="Calls with people and agents. Zenith keeps the transcript, writes the notes and finds the action items."
       actions={
         <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
           <Icon name="plus" size={16} />
@@ -239,7 +239,7 @@ function NewMeeting({ live, onClose, onCreated }: { live: boolean; onClose(): vo
             </div>
           </>
         ) : null}
-        <Field label="Sibyl joins as" hint={sibylRole === "notetaker" ? "Listens and keeps the notes; never speaks." : "Keeps the notes and answers when someone says “Sibyl”."}>
+        <Field label="Zenith joins as" hint={sibylRole === "notetaker" ? "Listens and keeps the notes; never speaks." : "Keeps the notes and answers when someone says “Zenith”."}>
           <Select value={sibylRole} onChange={(event) => setSibylRole(event.target.value as MeetingAgentRoleView)}>
             <option value="participant">Participant</option>
             <option value="notetaker">Silent note-taker</option>

@@ -34,7 +34,7 @@ function OfflineHint() {
   if (connected) return null;
   return (
     <p className="screenOffline" role="status">
-      {status === "connecting" || status === "reconnecting" ? "Connecting to Sibyl…" : "Sibyl is offline. Changes are paused until it reconnects."}
+      {status === "connecting" || status === "reconnecting" ? "Connecting to Zenith…" : "Zenith is offline. Changes are paused until it reconnects."}
     </p>
   );
 }
@@ -57,7 +57,7 @@ export function RoutinesScreen() {
       title="Routines"
       subtitle={
         <>
-          Tasks Sibyl runs on a schedule, on its own. Create one by asking in chat, e.g. &ldquo;Every weekday at 8, send me
+          Tasks Zenith runs on a schedule, on its own. Create one by asking in chat, e.g. &ldquo;Every weekday at 8, send me
           a summary of tech news.&rdquo;
         </>
       }
@@ -132,7 +132,7 @@ export function IntegrationsScreen() {
   return (
     <ScreenFrame
       title="Integrations"
-      subtitle="Connect Google, Microsoft, Slack and business apps. Sibyl and your agents can then read and act in them, with your approval for anything that changes data."
+      subtitle="Connect Google, Microsoft, Slack and business apps. Zenith and your agents can then read and act in them, with your approval for anything that changes data."
     >
       <OfflineHint />
       {allowed ? (
@@ -184,7 +184,7 @@ export function KnowledgeScreen() {
   return (
     <ScreenFrame
       title="Knowledge"
-      subtitle="Files, web pages and notes Sibyl and your agents can search and cite. Bases marked “Searched automatically” are checked on every chat in this workspace."
+      subtitle="Files, web pages and notes Zenith and your agents can search and cite. Bases marked “Searched automatically” are checked on every chat in this workspace."
     >
       <OfflineHint />
       {session.can("knowledge.view") ? <KnowledgeFeature /> : <NoAccess what="knowledge" />}
@@ -199,8 +199,8 @@ export function SkillsScreen({ tab }: { tab: "skills" | "plugins" }) {
       title={tab === "skills" ? "Skills" : "Plugins"}
       subtitle={
         tab === "skills"
-          ? "Ways of working Sibyl loads when they're relevant: how your team writes, plans and reports. Sibyl sees each skill's name and description, and loads the full instructions when a request matches."
-          : "Ready-made bundles of skills, connectors and routines, installed in one step. Plugins are data only: they never run code inside Sibyl."
+          ? "Ways of working Zenith loads when they're relevant: how your team writes, plans and reports. Zenith sees each skill's name and description, and loads the full instructions when a request matches."
+          : "Ready-made bundles of skills, connectors and routines, installed in one step. Plugins are data only: they never run code inside Zenith."
       }
     >
       <OfflineHint />
@@ -213,7 +213,7 @@ export function SlidesScreen() {
   const session = useAppSession();
   const canManage = session.can("slides.manage");
   return (
-    <ScreenFrame title="Slides" subtitle="Decks Sibyl built for you, grouped into spaces. Open one in the editor, download it, or start a new one.">
+    <ScreenFrame title="Slides" subtitle="Decks Zenith built for you, grouped into spaces. Open one in the editor, download it, or start a new one.">
       <OfflineHint />
       {session.can("slides.use") || canManage ? (
         // useSearchParams (the open space) needs a Suspense boundary for static rendering.
@@ -262,7 +262,7 @@ export function MonitorsScreen() {
   return (
     <ScreenFrame
       title="Monitors"
-      subtitle="Sibyl keeps an eye on your sources and tells you, or gets to work, when something you care about happens."
+      subtitle="Zenith keeps an eye on your sources and tells you, or gets to work, when something you care about happens."
     >
       <OfflineHint />
       {allowed ? (

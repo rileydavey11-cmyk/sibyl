@@ -52,7 +52,7 @@ export function Sidebar(props: SidebarProps) {
       <WorkspaceSwitcher />
 
       {/* Phones have no rail: the workspace and the rail groups live here (the inbox bell is in the top bar). */}
-      <nav className="sidebarPlaces mobileOnly" aria-label="Sibyl">
+      <nav className="sidebarPlaces mobileOnly" aria-label="Zenith">
         <ul>
           {places.map((entry) => (
             <li key={entry.place}>

@@ -232,7 +232,7 @@ function Approvals(props: InboxProps) {
     <>
         {groups.length === 0 ? (
           <EmptyState compact icon={<Icon name="check" size={22} />} title="All clear — nothing is waiting for your approval.">
-            <p>When Sibyl or an agent wants to send, change or delete something for you, it asks here first.</p>
+            <p>When Zenith or an agent wants to send, change or delete something for you, it asks here first.</p>
           </EmptyState>
         ) : (
           groups.map((group) => (

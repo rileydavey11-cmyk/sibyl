@@ -119,7 +119,7 @@ export function refusalFor(data: Buffer, name: string): string {
     return `Old ${ext} Office files can't be read. Open it and save as ${modern}, then upload that.`;
   }
   if (fileFormatFor(name)) return `This doesn't look like a valid ${fileFormatFor(name)!.label} file.`;
-  return `Unsupported file type${ext ? ` (${ext})` : ""}. Sibyl reads ${FILE_FORMAT_GROUPS.map((group) => group.label.toLowerCase()).join(", ")}.`;
+  return `Unsupported file type${ext ? ` (${ext})` : ""}. Zenith reads ${FILE_FORMAT_GROUPS.map((group) => group.label.toLowerCase()).join(", ")}.`;
 }
 
 /** Valid UTF-8 without NUL bytes (binary files pretending to be .txt are refused). */

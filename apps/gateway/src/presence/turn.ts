@@ -99,7 +99,7 @@ export async function runChannelTurn(deps: ChannelTurnDeps, input: ChannelTurnIn
   const workspaceId = binding.workspaceId;
   const provider = deps.brain.provider;
   let model = deps.brain.model();
-  if (!provider || !model) return { status: "failed", reply: "I can't answer right now: no model is configured on the Sibyl server." };
+  if (!provider || !model) return { status: "failed", reply: "I can't answer right now: no model is configured on the Zenith server." };
   model = resolveAgentModel(agent, deps.brain.catalog?.()) ?? model;
 
   const channel = channelPrincipal(input.principal, binding.id);
@@ -170,7 +170,7 @@ export async function runChannelTurn(deps: ChannelTurnDeps, input: ChannelTurnIn
       approve: async ({ tool, input: args }): Promise<ApprovalOutcome> =>
         turn.approve({ tool, input: args }, async () => {
           if (!deps.approvals) return "expired";
-          await input.say(`I need approval to ${tool.title.charAt(0).toLowerCase()}${tool.title.slice(1)}. It is waiting in Sibyl's inbox.`).catch(() => undefined);
+          await input.say(`I need approval to ${tool.title.charAt(0).toLowerCase()}${tool.title.slice(1)}. It is waiting in Zenith's inbox.`).catch(() => undefined);
           return deps.approvals.request({ routine: pseudoRoutine, runId: input.runId, conversationId: input.conversationId, tool, input: args, signal });
         })
     });

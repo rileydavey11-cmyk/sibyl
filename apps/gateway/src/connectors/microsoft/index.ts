@@ -69,11 +69,11 @@ export const microsoftConnector: ConnectorDefinition = {
     docsAnchor: "microsoft-365",
     steps: [
       "In the Microsoft Entra admin center, open App registrations → New registration.",
-      'Name it "Sibyl". Supported account types: "Accounts in any organizational directory (multitenant)" — or single tenant if only your organization will connect.',
+      'Name it "Zenith". Supported account types: "Accounts in any organizational directory (multitenant)" — or single tenant if only your organization will connect.',
       "Redirect URI: platform Web, with the redirect URI shown below. Register.",
       "Certificates & secrets → New client secret; copy its Value (shown once).",
       "API permissions → Add → Microsoft Graph → Delegated: the permissions of the action groups you will use (listed per group). Grant admin consent if your tenant requires it.",
-      "Paste the Application (client) ID and the secret value here. They are stored encrypted in Sibyl's secrets vault."
+      "Paste the Application (client) ID and the secret value here. They are stored encrypted in Zenith's secrets vault."
     ]
   },
   async identify(ctx) {

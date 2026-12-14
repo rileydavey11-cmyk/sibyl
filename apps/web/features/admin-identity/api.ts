@@ -97,7 +97,7 @@ export function ssoErrorMessage(code: string): string {
     case "sso_email_unverified":
       return "Your identity provider says your email address isn't verified.";
     case "sso_no_account":
-      return "There's no Sibyl account for you yet. Ask an admin to add you.";
+      return "There's no Zenith account for you yet. Ask an admin to add you.";
     case "account_disabled":
       return "This account is turned off. Ask an admin.";
     case "ip_not_allowed":

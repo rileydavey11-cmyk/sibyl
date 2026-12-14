@@ -31,7 +31,7 @@ export function ModelsSection() {
         onChange={(patch) => gateway.updateSettings(patch)}
       />
       <p className="settingsFootnote">
-        Tools and data sources Sibyl can use live in <Link href={paths.integrations}>Integrations</Link>.
+        Tools and data sources Zenith can use live in <Link href={paths.integrations}>Integrations</Link>.
       </p>
     </>
   );
@@ -84,7 +84,7 @@ export function SecretsSection() {
   useEffect(() => {
     if (connected) requestSecrets();
   }, [connected, requestSecrets]);
-  if (!connected && secrets === null) return <p className="muted">Waiting for Sibyl to connect…</p>;
+  if (!connected && secrets === null) return <p className="muted">Waiting for Zenith to connect…</p>;
   return (
     <SecretsPanel secrets={secrets} error={secretsError} disabled={!connected} onSave={saveSecret} onDelete={deleteSecret} />
   );
@@ -143,7 +143,7 @@ function TurnMetricsPanel({ turn }: { turn: (TurnMetrics & { requestId: string }
         ))}
       </dl>
       <p className="muted small">
-        Measured by Sibyl with the same names and definitions as LiveKit Agents, so the numbers compare with LiveKit&apos;s.
+        Measured by Zenith with the same names and definitions as LiveKit Agents, so the numbers compare with LiveKit&apos;s.
         {turn?.voiceModel || turn?.ttsModel ? ` ${[turn.voiceModel, turn.ttsModel].filter(Boolean).join(" · ")}` : ""}
       </p>
     </section>

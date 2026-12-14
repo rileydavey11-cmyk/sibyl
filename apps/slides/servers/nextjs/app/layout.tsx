@@ -16,11 +16,11 @@ import {
 } from "@/lib/sibyl-owner-auth";
 
 export const metadata: Metadata = {
-  title: "Sibyl Slides",
-  description: "Make and edit slide decks with Sibyl.",
+  title: "Zenith Slides",
+  description: "Make and edit slide decks with Zenith.",
   icons: {
-    icon: [{ url: "/slides/brand/sibyl-mark.png", type: "image/png" }],
-    apple: [{ url: "/slides/brand/sibyl-mark.png" }],
+    icon: [{ url: "/slides/brand/zenith.png", type: "image/png" }],
+    apple: [{ url: "/slides/brand/zenith.png" }],
   },
   robots: { index: false, follow: false },
 };

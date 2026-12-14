@@ -32,7 +32,7 @@ export function QueueStack(props: QueueStackProps) {
           <span className="queueCount">{props.items.length}</span>
           {props.items.length === 1 ? "message queued" : "messages queued"}
           <span className="queueHint">
-            {props.busy ? "· sends when Sibyl finishes" : "· sending next"}
+            {props.busy ? "· sends when Zenith finishes" : "· sending next"}
           </span>
         </span>
         <span className="queueHeadActions">

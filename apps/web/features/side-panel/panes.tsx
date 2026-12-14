@@ -331,7 +331,7 @@ function UploadMediaPane({ item }: { item: Of<"media"> }) {
  */
 function UrlPane({ item }: { item: Of<"url"> }) {
   const url = safeHttpUrl(item.url);
-  if (!url) return <Notice tone="danger">This link isn't a web page Sibyl can open.</Notice>;
+  if (!url) return <Notice tone="danger">This link isn't a web page Zenith can open.</Notice>;
   return (
     <article className={styles.urlCard}>
       <span className={styles.urlHost}>
@@ -346,7 +346,7 @@ function UrlPane({ item }: { item: Of<"url"> }) {
           Open in a new tab
         </ButtonLink>
       </div>
-      <Muted>Pages from other sites open in their own tab. Sibyl doesn't load them inside the app.</Muted>
+      <Muted>Pages from other sites open in their own tab. Zenith doesn't load them inside the app.</Muted>
     </article>
   );
 }

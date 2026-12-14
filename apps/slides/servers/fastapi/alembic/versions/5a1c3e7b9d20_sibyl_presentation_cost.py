@@ -1,4 +1,4 @@
-"""Sibyl: actual model cost per presentation (USD, from OpenRouter usage accounting)
+"""Zenith: actual model cost per presentation (USD, from OpenRouter usage accounting)
 
 Revision ID: 5a1c3e7b9d20
 Revises: 026c0ba8b35c

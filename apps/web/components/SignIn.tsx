@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties, type FormEvent } from "react";
-import { SilverMark } from "./Brand";
+import { Mark } from "./Brand";
 import { gatewayUrlFor } from "../lib/gateway-http";
 
 /**
@@ -87,11 +87,11 @@ export function SignIn({ failed, onSubmit }: SignInProps) {
   return (
     <main style={styles.page}>
       <form style={styles.card} onSubmit={submit} aria-labelledby="signin-title">
-        <SilverMark size={64} />
+        <Mark size={64} />
         <h1 id="signin-title" style={styles.title}>
-          Sign in to Sibyl
+          Sign in to Zenith
         </h1>
-        <p style={styles.lead}>This Sibyl is private. Enter the owner password to continue.</p>
+        <p style={styles.lead}>This Zenith is private. Enter the owner password to continue.</p>
         <label style={styles.label}>
           <span style={styles.labelText}>Password</span>
           <input

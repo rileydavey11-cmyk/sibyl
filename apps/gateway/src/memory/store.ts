@@ -111,7 +111,7 @@ export function cleanMemoryText(raw: unknown): string {
   }
   if (looksSecret(text)) {
     throw new MemoryError(
-      "That looks like a password, key, token or card number. Sibyl never stores secrets in memory.",
+      "That looks like a password, key, token or card number. Zenith never stores secrets in memory.",
       "secret"
     );
   }

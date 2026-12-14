@@ -9,7 +9,7 @@
  * page reloads without asking.
  */
 import { useEffect, useState, type FormEvent } from "react";
-import { SilverMark } from "./Brand";
+import { Mark } from "./Brand";
 import { SibylWaiting } from "./SibylLoader";
 import { readOwnerToken, syncOwnerCookie, writeOwnerToken } from "./session";
 import { withBasePath } from "@/utils/basePath";
@@ -87,10 +87,10 @@ export function OwnerSignIn({ appUrl = "" }: { appUrl?: string }) {
     <main className="sibylSignIn">
       <form className="sibylSignInCard" onSubmit={submit}>
         <div style={{ display: "flex", justifyContent: "center" }}>
-          <SilverMark size={72} />
+          <Mark size={72} />
         </div>
-        <h1>Sign in to Sibyl Slides</h1>
-        <p>This Sibyl is private. Enter the owner token (SIBYL_OWNER_TOKEN) to continue.</p>
+        <h1>Sign in to Zenith Slides</h1>
+        <p>This Zenith is private. Enter the owner token (SIBYL_OWNER_TOKEN) to continue.</p>
         <input
           className="sibylInput"
           type="password"
@@ -105,7 +105,7 @@ export function OwnerSignIn({ appUrl = "" }: { appUrl?: string }) {
           {busy ? "Checking…" : "Continue"}
         </button>
         <a href={appBase + "/"} className="sibylGhostBtn">
-          Back to Sibyl
+          Back to Zenith
         </a>
       </form>
     </main>

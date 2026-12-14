@@ -123,7 +123,7 @@ export function MeetingPage({ meetingId }: { meetingId: string }) {
 
   function createTask(actionId: string): void {
     if (!send({ type: MEETING_EVENTS.TASK, meetingId, actionId })) {
-      setError("Not connected to Sibyl. Try again in a moment.");
+      setError("Not connected to Zenith. Try again in a moment.");
       return;
     }
     setPendingTasks((current) => new Set(current).add(actionId));

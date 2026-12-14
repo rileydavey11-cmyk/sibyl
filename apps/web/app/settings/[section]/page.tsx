@@ -7,7 +7,7 @@ export function generateStaticParams() {
 }
 
 export function generateMetadata({ params }: { params: { section: string } }) {
-  return { title: `${isSettingsSection(params.section) ? SETTINGS_SECTION_TITLES[params.section] : "Settings"} · Settings · Sibyl` };
+  return { title: `${isSettingsSection(params.section) ? SETTINGS_SECTION_TITLES[params.section] : "Settings"} · Settings · Zenith` };
 }
 
 export default function SettingsSectionPage({ params }: { params: { section: string } }) {

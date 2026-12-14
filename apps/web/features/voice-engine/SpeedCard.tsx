@@ -40,11 +40,11 @@ export function SpeedCard({ settings, speech, disabled, onChange }: SpeedCardPro
   const provider = settings?.speechProvider === "livekit" && livekit?.available ? "livekit" : "openrouter";
   return (
     <Card>
-      <CardHeader title="Speed" meta="How quickly Sibyl voice starts to answer. Diagnostics shows each reply's timings." />
+      <CardHeader title="Speed" meta="How quickly Zenith voice starts to answer. Diagnostics shows each reply's timings." />
       <Stack gap={14}>
         <Toggle
           label="Start answering while you pause"
-          description="Sibyl starts thinking when you pause, before it is sure you have finished. If you carry on, that start is thrown away. Saves a fraction of a second on most replies; a thrown-away start still costs a little."
+          description="Zenith starts thinking when you pause, before it is sure you have finished. If you carry on, that start is thrown away. Saves a fraction of a second on most replies; a thrown-away start still costs a little."
           checked={settings?.preemptiveGeneration ?? true}
           disabled={disabled}
           onChange={(value) => onChange({ preemptiveGeneration: value })}

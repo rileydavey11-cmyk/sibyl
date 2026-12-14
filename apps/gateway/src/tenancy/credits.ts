@@ -139,7 +139,7 @@ export class CreditsService {
   /** Buy credits through the payment provider (test provider: added at once). */
   async purchase(amountUsd: number, requestedBy: string): Promise<PaymentResult & { balanceUsd: number }> {
     const provider = this.options.payments;
-    if (!provider) throw new CreditsError(501, "payments_unavailable", "Buying credits isn't available yet. Ask the Sibyl team, or add your own OpenRouter key.");
+    if (!provider) throw new CreditsError(501, "payments_unavailable", "Buying credits isn't available yet. Ask the Zenith team, or add your own OpenRouter key.");
     if (!Number.isFinite(amountUsd) || amountUsd < 1 || amountUsd > MAX_CREDIT_USD) throw new CreditsError(400, "invalid_amount", `Buy between 1 and ${MAX_CREDIT_USD} USD of credits.`);
     const result = await provider.purchase({ orgId: this.orgId, amountUsd, requestedBy });
     if (result.status === "completed") {

@@ -6,7 +6,7 @@
       "name": "Meeting notes kit",
       "version": "1.0.0",
       "description": "Turn rough notes or a transcript into clear minutes with decisions and owned action items, draft the follow-up email, and get a weekly nudge on open actions.",
-      "author": "Sibyl",
+      "author": "Zenith",
       "license": "MIT",
       "skills": [
         {
@@ -42,7 +42,7 @@
       "name": "Research desk",
       "version": "1.0.0",
       "description": "Research briefs with sources you can check: searches the web and your own knowledge, keeps a \"Research sources\" knowledge base, and checks claims before you rely on them.",
-      "author": "Sibyl",
+      "author": "Zenith",
       "license": "MIT",
       "skills": [
         {
@@ -73,7 +73,7 @@
       "name": "GitHub",
       "version": "1.0.0",
       "description": "Work with your GitHub repositories, issues and pull requests through GitHub's official MCP server, plus skills for triage and release notes.",
-      "author": "Sibyl",
+      "author": "Zenith",
       "homepage": "https://github.com/github/github-mcp-server",
       "license": "MIT",
       "skills": [

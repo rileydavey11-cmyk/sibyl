@@ -48,7 +48,7 @@ export const slackConnector: ConnectorDefinition = {
     {
       name: SLACK_SIGNING_SECRET,
       label: "Signing secret",
-      help: "Basic Information → App Credentials → Signing Secret. Sibyl checks every event Slack sends with it."
+      help: "Basic Information → App Credentials → Signing Secret. Zenith checks every event Slack sends with it."
     }
   ],
   appEndpoints: [{ label: "Events Request URL", path: SLACK_EVENTS_PATH, help: "Event Subscriptions → Request URL (needs a public HTTPS address)." }],
@@ -62,7 +62,7 @@ export const slackConnector: ConnectorDefinition = {
       scopes: ["channels:read", "groups:read", "channels:history", "groups:history", "users:read"],
       defaultEnabled: true
     },
-    { id: "write", title: "Post and reply", description: "Post messages and thread replies as the Sibyl app.", scopes: ["chat:write"], defaultEnabled: true },
+    { id: "write", title: "Post and reply", description: "Post messages and thread replies as the Zenith app.", scopes: ["chat:write"], defaultEnabled: true },
     { id: "reactions", title: "Reactions", description: "Add emoji reactions.", scopes: ["reactions:write"], defaultEnabled: true },
     {
       id: "agents",
@@ -74,7 +74,7 @@ export const slackConnector: ConnectorDefinition = {
     {
       id: "agents_direct",
       title: "Agents in direct messages",
-      description: "People message agents directly (a DM or group DM with the app). Who may write is set per agent; by default only people of the Sibyl workspace, matched by e-mail.",
+      description: "People message agents directly (a DM or group DM with the app). Who may write is set per agent; by default only people of the Zenith workspace, matched by e-mail.",
       scopes: ["im:history", "mpim:history", "chat:write", "chat:write.customize", "users:read", "users:read.email"],
       defaultEnabled: true
     },
@@ -104,7 +104,7 @@ export const slackConnector: ConnectorDefinition = {
       "In the manifest, replace the two example URLs with the Redirect URI and the Events Request URL shown below (both must be public HTTPS addresses).",
       "Basic Information → App Credentials: copy the Client ID, Client Secret and Signing Secret and paste them here.",
       "Save, then press “Continue to Slack” above and install the app. Connect it for the whole workspace so agents can join channels.",
-      "In Slack, invite the app to each channel an agent should answer in (/invite @Sibyl)."
+      "In Slack, invite the app to each channel an agent should answer in (/invite @Zenith)."
     ]
   },
   async identify(ctx) {

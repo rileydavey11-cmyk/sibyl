@@ -192,7 +192,7 @@ describe("wikipedia", () => {
     assert.ok(!result.isError, result.content);
     assert.match(fetch.calls[0]!.url, /^https:\/\/en\.wikipedia\.org\/w\/rest\.php\/v1\/search\/page\?q=ada\+lovelace/);
     assert.equal(fetch.calls[1]!.url, "https://en.wikipedia.org/api/rest_v1/page/summary/Ada_Lovelace?redirect=true");
-    assert.equal((fetch.calls[0]!.init!.headers as Record<string, string>)["user-agent"], "Sibyl/0.3 (open-source assistant)");
+    assert.equal((fetch.calls[0]!.init!.headers as Record<string, string>)["user-agent"], "Zenith/0.3 (open-source assistant)");
     assert.match(result.content, /Countess of Lovelace/);
     assert.match(result.content, /Other matches: Lovelace \(film\)/);
   });
@@ -207,7 +207,7 @@ describe("wikipedia", () => {
 });
 
 describe("web_search", () => {
-  const config = { apiKey: "sk-test", baseUrl: "https://openrouter.ai/api/v1", model: "cheap/model", extraHeaders: { "X-Title": "Sibyl" } };
+  const config = { apiKey: "sk-test", baseUrl: "https://openrouter.ai/api/v1", model: "cheap/model", extraHeaders: { "X-Title": "Zenith" } };
 
   test("uses the OpenRouter web plugin and returns cited results", async () => {
     const fetch = fakeFetch(() =>
@@ -236,7 +236,7 @@ describe("web_search", () => {
     assert.deepEqual(body.usage, { include: true });
     const headers = fetch.calls[0]!.init!.headers as Record<string, string>;
     assert.equal(headers.authorization, "Bearer sk-test");
-    assert.equal(headers["X-Title"], "Sibyl");
+    assert.equal(headers["X-Title"], "Zenith");
     assert.equal(result.data!.results.length, 2);
     assert.equal(result.data!.results[0]!.snippet, "Workers will strike on 12 November.");
     assert.match(result.content, /Digest: The strike is on Nov 12\./);

@@ -318,7 +318,7 @@ export function UsageControls() {
                 : "Webhook alerts need the secrets vault (SIBYL_SECRET_KEY) to sign deliveries."
             }
           >
-            <Input type="url" mono value={draft.webhookUrl} onChange={(e) => set({ webhookUrl: e.target.value })} placeholder="https://hooks.example.com/sibyl" />
+            <Input type="url" mono value={draft.webhookUrl} onChange={(e) => set({ webhookUrl: e.target.value })} placeholder="https://hooks.example.com/zenith" />
           </Field>
           {webhookKey ? (
             <Notice tone="warning" action={<Button size="sm" onClick={() => setWebhookKey(null)}>Done</Button>}>
@@ -375,7 +375,7 @@ export function UsageControls() {
           </Field>
           <Spacer />
           <Button
-            onClick={() => void gatewayDownload(`/api/usage-controls/report.csv?${reportQuery}`, "sibyl-usage.csv").catch((cause: unknown) => setReportError(errorText(cause)))}
+            onClick={() => void gatewayDownload(`/api/usage-controls/report.csv?${reportQuery}`, "zenith-usage.csv").catch((cause: unknown) => setReportError(errorText(cause)))}
           >
             Export CSV
           </Button>

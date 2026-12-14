@@ -68,7 +68,7 @@ export default function SetupPage() {
 
   return (
     <AuthCard
-      title="Set up Sibyl"
+      title="Set up Zenith"
       lead="Create the owner account. You can invite your team once you're in."
     >
       <form className="identForm" onSubmit={(event) => void submit(event)} noValidate>

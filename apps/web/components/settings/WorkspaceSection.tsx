@@ -109,7 +109,7 @@ export default function WorkspaceSection() {
             maxLength={8000}
             rows={5}
             disabled={!canEdit}
-            placeholder="How Sibyl should work in this workspace: audience, tone, things to always check."
+            placeholder="How Zenith should work in this workspace: audience, tone, things to always check."
             onChange={(event) => setInstructions(event.target.value)}
           />
         </Field>

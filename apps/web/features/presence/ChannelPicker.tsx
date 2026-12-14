@@ -58,7 +58,7 @@ export function ChannelPicker({ provider, value, onChange }: { provider: Presenc
           </Select>
         </Field>
       ) : null}
-      <Field label="Channel" hint={provider === "slack" ? "Invite the app to a channel in Slack (/invite @Sibyl) before an agent answers there." : undefined}>
+      <Field label="Channel" hint={provider === "slack" ? "Invite the app to a channel in Slack (/invite @Zenith) before an agent answers there." : undefined}>
         <Select
           id={`${id}-channel`}
           value={value?.channelId ?? ""}

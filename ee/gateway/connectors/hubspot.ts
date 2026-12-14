@@ -285,7 +285,7 @@ export const hubspotConnector: ConnectorDefinition = {
     steps: [
       "Simplest: in HubSpot, Settings → Integrations → Private apps → Create a private app with the CRM scopes for contacts, companies and deals (read, and write if wanted). Copy its access token and use “Connect with a token”.",
       "For OAuth instead: in a HubSpot developer account create a public app, add the redirect URI shown below and the scopes listed per action group.",
-      "Paste the app's client ID and client secret here. They are stored encrypted in Sibyl's secrets vault."
+      "Paste the app's client ID and client secret here. They are stored encrypted in Zenith's secrets vault."
     ]
   },
   async identify(ctx) {

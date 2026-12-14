@@ -19,7 +19,7 @@ export default function CheckEmailPage() {
       title="Check your email"
       lead={
         <>
-          If <strong>{email || "that address"}</strong> {signIn ? "has a Sibyl account" : "is yours"}, a link is on its way. It works once, for 15 minutes.
+          If <strong>{email || "that address"}</strong> {signIn ? "has a Zenith account" : "is yours"}, a link is on its way. It works once, for 15 minutes.
         </>
       }
     >

@@ -403,7 +403,7 @@ export class IdentityService {
   private async setupNow(input: { email: unknown; name: unknown; password: unknown }, caller: { ownerTokenOk: boolean }) {
     if (this.options.hosted) throw new IdentityError(404, "not_available", "Create an organization at sign-up instead.");
     const mode = await this.mode();
-    if (mode === "signin") throw new IdentityError(409, "already_set_up", "This Sibyl already has an owner. Sign in instead.");
+    if (mode === "signin") throw new IdentityError(409, "already_set_up", "This Zenith already has an owner. Sign in instead.");
     if (mode === "setup" && !caller.ownerTokenOk) {
       throw new IdentityError(401, "owner_token_required", "Enter the owner token (SIBYL_OWNER_TOKEN) to create the owner account.");
     }

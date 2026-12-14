@@ -2,7 +2,7 @@
  * Group-call etiquette (docs/plans/livekit.md, decision 6): agents listen as
  * note-takers and speak only when
  *
- * - addressed by name ("Sibyl, …", "… what do you think, Nova?", "@Nova"),
+ * - addressed by name ("Zenith, …", "… what do you think, Nova?", "@Nova"),
  * - the host handed them the floor, or
  * - the same person follows up within a few seconds of the agent's reply.
  *
@@ -36,7 +36,7 @@ function normalize(text: string): string {
     .trim();
 }
 
-/** How a word sounds, roughly: speech-to-text writes "Sybil", "Cybil" or "Sibel" for "Sibyl". */
+/** How a word sounds, roughly: speech-to-text writes "Zenyth", "Senith" or "Zeneth" for "Zenith". */
 function soundKey(word: string): string {
   return word
     .replace(/^@/, "")
@@ -48,7 +48,7 @@ function soundKey(word: string): string {
     .replace(/(.)\1+/g, "$1");
 }
 
-/** Same length, one vowel heard differently ("sibel" for "sibil"). */
+/** Same length, one vowel heard differently ("zeneth" for "zenith"). */
 function oneVowelOff(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   const differences = [...a].map((char, index) => [char, b[index]!] as const).filter(([x, y]) => x !== y);

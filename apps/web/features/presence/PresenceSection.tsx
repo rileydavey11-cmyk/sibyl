@@ -158,7 +158,7 @@ export function PresenceSection({ agentId, agentName }: { agentId: string; agent
                     <Muted>
                       {provider === "teams"
                         ? "In Teams it posts as the workspace's Microsoft 365 account; @mention that account to ask."
-                        : `In Slack it replies under its own name. Start a message with “@Sibyl ${agentName}” when several agents share a channel.`}{" "}
+                        : `In Slack it replies under its own name. Start a message with “@Zenith ${agentName}” when several agents share a channel.`}{" "}
                       In channels it only uses the workspace&apos;s shared connections, never anyone&apos;s personal accounts.
                     </Muted>
                   </>

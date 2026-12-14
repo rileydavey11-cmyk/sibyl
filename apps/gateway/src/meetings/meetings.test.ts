@@ -114,7 +114,7 @@ describe("meeting records and access", () => {
 });
 
 describe("the room reports the transcript; notes are incremental", () => {
-  test("only the host brings Sibyl in; segments carry offsets; arrivals get stable colours", async () => {
+  test("only the host brings Zenith in; segments carry offsets; arrivals get stable colours", async () => {
     const t = setup();
     const view = await t.service.create(ada0, { title: "Launch" });
     await expect(t.hooks().open({ callId: view.id, principal: bob, workspaceId: "default", conversationId: "c1" })).rejects.toThrow(/host/i);

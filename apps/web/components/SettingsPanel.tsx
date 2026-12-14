@@ -23,7 +23,7 @@ interface SectionProps {
   onChange: (patch: Partial<SessionSettings>) => void;
 }
 
-const WAITING = <p className="muted center">Waiting for Sibyl to connect…</p>;
+const WAITING = <p className="muted center">Waiting for Zenith to connect…</p>;
 
 /** Models: presets as plan-style cards, then each model choice. */
 export function ModelsSettings(props: SectionProps & { activePresetId: string | null }) {
@@ -34,7 +34,7 @@ export function ModelsSettings(props: SectionProps & { activePresetId: string | 
       <section className="settingsGroup" aria-labelledby="settings-presets">
         <h3 id="settings-presets" className="settingsGroupTitle">Presets</h3>
         <p className="settingsGroupHint">
-          Sibyl picks models from OpenRouter by cost, measured speed and benchmarks. Choose a preset, or tune each part below.
+          Zenith picks models from OpenRouter by cost, measured speed and benchmarks. Choose a preset, or tune each part below.
         </p>
         {catalog.presets?.length ? (
           <div className="planGrid">
@@ -167,7 +167,7 @@ function UsageTab(props: { usage: UsageView | null }) {
     <div className="fieldStack usagePanel">
       {usage.economyMode ? (
         <p className="usageEconomy" role="status">
-          Economy mode is on: spending is close to a budget, so Sibyl is using the Cheapest preset&apos;s models.
+          Economy mode is on: spending is close to a budget, so Zenith is using the Cheapest preset&apos;s models.
         </p>
       ) : null}
       <div className="usageStats">

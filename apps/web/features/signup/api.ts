@@ -50,7 +50,7 @@ export const signupApi = {
         body: JSON.stringify({ email, password, ...(org ? { org } : {}) })
       });
     } catch {
-      throw new GatewayError("Can't reach Sibyl. Check that the gateway is running.", 0, "network");
+      throw new GatewayError("Can't reach Zenith. Check that the gateway is running.", 0, "network");
     }
     const body = (await response.json().catch(() => null)) as (SignInResponse & { error?: string; message?: string; organizations?: Array<{ id: string; name: string }> }) | null;
     if (response.status === 409 && body?.error === "choose_organization" && body.organizations) return { choose: body.organizations };
@@ -81,7 +81,7 @@ export function signupErrorMessage(code: string, provider?: string | null): stri
     case "email_unverified":
       return `${who} hasn't confirmed your email address. Use your email instead.`;
     case "no_account":
-      return "There's no Sibyl account for that address here. Ask an admin for an invitation.";
+      return "There's no Zenith account for that address here. Ask an admin for an invitation.";
     case "account_disabled":
       return "This account is turned off. Ask an admin.";
     case "wrong_account":

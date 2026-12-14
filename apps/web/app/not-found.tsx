@@ -1,12 +1,12 @@
 import Link from "next/link";
 
-export const metadata = { title: "Not found · Sibyl" };
+export const metadata = { title: "Not found · Zenith" };
 
 export default function NotFound() {
   return (
     <main className="notFound">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="notFoundMark" src="/brand/sibyl-mark.png" alt="" width={56} height={56} />
+      <img className="notFoundMark" src="/brand/zenith.png" alt="" width={56} height={56} />
       <h1>This page isn&apos;t here</h1>
       <p>The link may be old, or the conversation was deleted.</p>
       <div className="notFoundActions">

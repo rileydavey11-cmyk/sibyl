@@ -233,7 +233,7 @@ export function approvalSummary(
     .filter((detail) => detail.value !== "••••••")
     .slice(0, 2)
     .map((detail) => `${detail.label.toLowerCase()} “${truncate(detail.value, 60)}”`);
-  return key.length > 0 ? `Sibyl will ${action} with ${key.join(" and ")}.` : `Sibyl will ${action}.`;
+  return key.length > 0 ? `Zenith will ${action} with ${key.join(" and ")}.` : `Zenith will ${action}.`;
 }
 
 /** Input as stored on the record: secrets masked, long strings cut. */

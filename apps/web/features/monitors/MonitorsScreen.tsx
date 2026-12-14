@@ -97,7 +97,7 @@ export function MonitorsScreen(props: MonitorsScreenProps) {
           start={
             <div>
               <h2 className={styles.viewTitle}>{view.kind === "new" ? "New monitor" : `Edit “${view.monitor.name}”`}</h2>
-              <Muted>Sibyl checks the source, keeps only what's new, and tells you when it matters.</Muted>
+              <Muted>Zenith checks the source, keeps only what's new, and tells you when it matters.</Muted>
             </div>
           }
         />
@@ -168,7 +168,7 @@ export function MonitorsScreen(props: MonitorsScreenProps) {
         >
           <div className={styles.secretBox}>
             <p>
-              <strong>Webhook for “{secret.name}”.</strong> POST JSON to <code>{secret.path}</code> on your Sibyl gateway, with the header{" "}
+              <strong>Webhook for “{secret.name}”.</strong> POST JSON to <code>{secret.path}</code> on your Zenith gateway, with the header{" "}
               <code>x-sibyl-signature: sha256=&lt;HMAC-SHA256 of the body&gt;</code>.
             </p>
             <p>
