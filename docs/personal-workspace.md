@@ -65,7 +65,7 @@ Create folders and describe what belongs in each. Swipe a message left or tap th
 
 **Daily** shows today's and tomorrow's fixed events in your device's time zone. Use **Add task** for work you need to finish, like a report due at 9 pm. Deadlines are optional. Tasks are private to your account in this workspace. They use no AI and reserve no calendar time. Tap a task to edit it or tick it off. Untick a completed task to reopen it.
 
-**Hobbies** keeps your existing scheduled runs. Choose **Add hobby** and enter a custom brief, or choose **Bands · NZ concerts** and enter your favourite artists. Pick an hourly, daily, weekday or weekly schedule. Concert checks need an AI provider with live search. Verify dates against the linked sources. Hobbies use the workspace AI budget and are visible to members with routine access. Keep the Mac awake and Zenith running for updates. Pause or resume from Daily, or open **Manage schedules** for more controls.
+Each hobby has its own section. Use its settings button to change its name, AI notes and schedule. Changes preserve the time zone, previous results and pause state. Choose **Add hobby** next to **Add task** and enter a custom brief, or choose **Bands · NZ concerts** and enter your favourite artists. Pick an hourly, daily, weekday or weekly schedule. Concert checks need an AI provider with live search. Verify dates against the linked sources. Hobbies use the workspace AI budget and are visible to members with routine access. Keep the Mac awake and Zenith running for updates. Pause or resume from Daily, or open **Manage schedules** for more controls.
 
 See [future work](../FUTURE_WORK.md) for hosting, Google sign-in, model ratings and concert check follow-ups.
 

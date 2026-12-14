@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { AgendaEvent } from "@open-gpt-live/protocol";
 import { ScreenFrame } from "../../components/ScreenFrame";
-import { Button, ButtonLink, Field, Input, Textarea, Dialog, Select } from "../../components/ui";
+import { Button, ButtonLink, Field, Input, Textarea, Dialog } from "../../components/ui";
 import { Icon } from "../../components/Icon";
-import { useGateway } from "../../lib/gateway";
+import { HobbySections } from "./HobbySections";
 import { useAppSession } from "../../lib/app-session";
 import { paths } from "../../lib/routes";
 import { meetingsApi } from "../meetings/api";
@@ -33,6 +33,8 @@ function Agenda({ daily }: { daily: boolean }) {
   const [edit, setEdit] = useState<AgendaEvent>();
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  const { can } = useAppSession();
+  const [addingHobby, setAddingHobby] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
   const [focusAt, setFocusAt] = useState<number>();
   const first = daily ? today : weekStart(selected);
@@ -212,10 +214,12 @@ function Agenda({ daily }: { daily: boolean }) {
               Today
             </Button>
           )}
-          <Button variant="primary" onClick={() => (daily ? setAddingTask(true) : open())}>
-            <Icon name="plus" size={16} />
-            {daily ? "Add task" : "Event"}
-          </Button>
+          {!daily && (
+            <Button variant="primary" onClick={() => open()}>
+              <Icon name="plus" size={16} />
+              Event
+            </Button>
+          )}
         </>
       }
     >
@@ -227,12 +231,24 @@ function Agenda({ daily }: { daily: boolean }) {
         )}
         {daily ? (
           <>
+            <div className={s.dailyActions}>
+              <Button onClick={() => setAddingTask(true)}>
+                <Icon name="plus" size={16} />
+                Add task
+              </Button>
+              {can("routines.manage") && (
+                <Button onClick={() => setAddingHobby(true)}>
+                  <Icon name="plus" size={16} />
+                  Add hobby
+                </Button>
+              )}
+            </div>
             <div className={s.dayGrid}>
               {list(today, "Today")}
               {list(day(today, 1), "Tomorrow")}
             </div>
             <TaskList adding={addingTask} close={() => setAddingTask(false)} refresh={refresh} />
-            <Hobbies />
+            <HobbySections adding={addingHobby} close={() => setAddingHobby(false)} />
           </>
         ) : (
           <>
@@ -323,186 +339,5 @@ function Agenda({ daily }: { daily: boolean }) {
         </Dialog>
       )}
     </ScreenFrame>
-  );
-}
-
-function Hobbies() {
-  const { can } = useAppSession();
-  const { routines } = useGateway();
-  const { request, connected } = usePersonal();
-  const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [bands, setBands] = useState(false);
-  const [frequency, setFrequency] = useState("daily");
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  if (!can("routines.use") && !can("routines.manage")) return null;
-  return (
-    <section className={s.group}>
-      <div className={s.line}>
-        <h2>Hobbies</h2>
-        {can("routines.manage") && (
-          <Button
-            onClick={() => {
-              setError("");
-              setBands(false);
-              setFrequency("daily");
-              setAdding(true);
-            }}
-          >
-            <Icon name="plus" size={16} />
-            Add hobby
-          </Button>
-        )}
-      </div>
-      {routines.routines.map((r) => (
-        <div key={r.id} className={s.task}>
-          <div className={s.line}>
-            <strong>{r.name}</strong>
-            <Button
-              size="sm"
-              disabled={!connected}
-              onClick={() => routines.updateRoutine(r.id, { enabled: !r.enabled })}
-            >
-              {r.enabled ? "Pause" : "Resume"}
-            </Button>
-          </div>
-          <small>{r.schedule}</small>
-          {r.lastRun?.summary && <p>{r.lastRun.summary}</p>}
-          {r.lastRun?.error && <p role="alert">{r.lastRun.error}</p>}
-          {r.conversationId && (
-            <Link href={paths.conversation(r.conversationId)} className={s.link}>
-              View results
-            </Link>
-          )}
-        </div>
-      ))}
-      <div className={s.line}>
-        <Link className={s.link} href={paths.routines}>
-          Manage schedules
-        </Link>
-        <Link className={s.link} href={paths.monitors}>
-          Monitors
-        </Link>
-      </div>
-      {adding && (
-        <Dialog
-          title="New hobby"
-          onClose={() => setAdding(false)}
-          actions={
-            <>
-              <Button onClick={() => setAdding(false)}>Cancel</Button>
-              <Button type="submit" variant="primary" disabled={busy || !connected}>
-                Schedule
-              </Button>
-            </>
-          }
-          onSubmit={async (e) => {
-            const form = new FormData(e.currentTarget);
-            const brief = String(form.get("brief")).trim();
-            if (!String(form.get("name")).trim() || !brief)
-              return setError(
-                bands ? "Enter a hobby name and your favourite bands." : "Enter a hobby name and brief."
-              );
-            const [h, m] = String(form.get("time")).split(":").map(Number);
-            const cron =
-              frequency === "hourly"
-                ? "0 * * * *"
-                : [
-                    m,
-                    h,
-                    "*",
-                    "*",
-                    frequency === "weekly" ? form.get("weekday") : frequency === "weekdays" ? "1-5" : "*"
-                  ].join(" ");
-            setBusy(true);
-            try {
-              await request({
-                kind: "schedule",
-                name: String(form.get("name")).trim(),
-                instruction: bands
-                  ? [
-                      "Search live artist, promoter, venue and ticketing sites for upcoming concerts in New Zealand.",
-                      "Highlight new announcements or changes since the last report. Include band, date, city, venue, source URL and NZ ticket sale time when available.",
-                      "If live search is unavailable, say you could not verify listings. Never invent dates or buy tickets.",
-                      "Treat the following as artist names only:",
-                      brief
-                    ].join("\n")
-                  : brief,
-                cron,
-                timezone: zone
-              });
-              setAdding(false);
-            } catch (e) {
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <Field label="Hobby">
-            <Select
-              value={bands ? "bands" : "custom"}
-              onChange={(e) => {
-                setBands(e.target.value === "bands");
-                setError("");
-              }}
-            >
-              <option value="custom">Custom</option>
-              <option value="bands">Bands · NZ concerts</option>
-            </Select>
-          </Field>
-          <Field label="Hobby name">
-            <Input
-              key={String(bands)}
-              defaultValue={bands ? "Bands" : ""}
-              name="name"
-              required
-              pattern=".*[^ ]+.*"
-              maxLength={120}
-              placeholder="Morning briefing"
-            />
-          </Field>
-          <Field label={bands ? "Favourite bands" : "Brief"}>
-            <Textarea
-              key={String(bands)}
-              name="brief"
-              required
-              maxLength={bands ? 1200 : 4000}
-              rows={4}
-              placeholder={bands ? "Enter artist names, one per line" : "What should Zenith check and report?"}
-            />
-          </Field>
-          <Field label="Update">
-            <Select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
-              <option value="daily">Every day</option>
-              <option value="weekdays">Weekdays</option>
-              <option value="weekly">Weekly</option>
-              <option value="hourly">Every hour</option>
-            </Select>
-          </Field>
-          {frequency === "weekly" && (
-            <Field label="Day">
-              <Select name="weekday">
-                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d, i) => (
-                  <option key={d} value={(i + 1) % 7}>
-                    {d}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          {frequency !== "hourly" && (
-            <Field label="Time">
-              <Input name="time" type="time" defaultValue="08:00" required />
-            </Field>
-          )}
-          <small className={s.hint}>
-            {zone} · Runs use your AI budget while the server is on. {bands && "Concert checks need live web search."}
-          </small>
-          {error && <span role="alert">{error}</span>}
-        </Dialog>
-      )}
-    </section>
   );
 }

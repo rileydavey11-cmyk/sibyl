@@ -68,7 +68,7 @@ export type PersonalAction =
   | { kind: "agenda"; start: number; end: number }
   | { kind: "event"; id?: string; title: string; note: string; start: number; end: number }
   | { kind: "removeEvent"; id: string }
-  | { kind: "schedule"; name: string; instruction: string; cron: string; timezone: string }
+  | { kind: "schedule"; id?: string; name: string; instruction: string; cron: string; timezone: string }
   | { kind: "mail"; box: Mailbox; cursors?: Record<string, string> }
   | { kind: "read"; message: MailRef }
   | { kind: "folder"; name: string; description: string; id?: string }
@@ -139,7 +139,13 @@ export function personalAction(value: unknown): value is PersonalAction {
     case "removeFolder":
       return text(a.id);
     case "schedule":
-      return text(a.name, 120) && text(a.instruction, 4000) && text(a.cron, 120) && text(a.timezone, 64);
+      return (
+        (a.id === undefined || text(a.id)) &&
+        text(a.name, 120) &&
+        text(a.instruction, 4000) &&
+        text(a.cron, 120) &&
+        text(a.timezone, 64)
+      );
     case "compose": {
       const addresses = (items: string[]) =>
         Array.isArray(items) &&

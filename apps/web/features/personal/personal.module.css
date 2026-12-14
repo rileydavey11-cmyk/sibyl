@@ -4,7 +4,7 @@
 .column,
 .message,
 .group,
-.task {
+.hobby {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -101,7 +101,6 @@
   flex: 1;
 }
 .detail small,
-.task p,
 .filename {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -109,7 +108,7 @@
   overflow: hidden;
 }
 .detail strong,
-.task strong,
+.hobby strong,
 .row strong {
   font-weight: 600;
 }
@@ -124,13 +123,25 @@
   text-decoration: none;
   padding: 7px 0;
 }
-.task {
-  padding: 12px 0;
+.dailyActions {
+  display: flex;
+  gap: 10px;
+}
+.dailyActions button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 24px;
+  background: var(--wash);
+  color: var(--purple);
+  border: 0;
+}
+.hobby {
+  padding: 14px 4px 0;
   border-top: 1px solid var(--border);
   gap: 4px;
   font-size: 14px;
 }
-.task p {
+.hobby p {
   line-height: 1.5;
   margin: 4px 0;
 }

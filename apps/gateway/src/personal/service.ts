@@ -34,7 +34,14 @@ export async function personal(ctx: Context, a: PersonalAction): Promise<Persona
   }
   if (a.kind === "schedule") {
     if (!ctx.routines) throw new PersonalError("Scheduling is unavailable.");
-    await ctx.routines.createDaily({ principal, workspaceId }, a);
+    const caller = { principal, workspaceId };
+    if (a.id) {
+      const { name, instruction, cron, timezone } = a;
+      const saved = await ctx.routines.update(caller, a.id, { name, instruction, cron, timezone });
+      if (typeof saved === "string") throw new PersonalError(saved);
+      return { notice: "Hobby updated." };
+    }
+    await ctx.routines.createDaily(caller, a);
     return { notice: "Hobby scheduled." };
   }
   if (a.kind === "agenda" || a.kind === "event" || a.kind === "removeEvent") {
