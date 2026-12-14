@@ -10,8 +10,8 @@
   gap: 14px;
   min-width: 0;
   overflow-wrap: anywhere;
-  --purple: color-mix(in srgb, #8040fb 72%, var(--text));
-  --wash: color-mix(in srgb, #8040fb 9%, var(--surface));
+  --purple: var(--accent);
+  --wash: var(--accent-soft);
 }
 .page {
   max-width: 900px;
@@ -400,4 +400,34 @@
 }
 .detail .overdue {
   color: color-mix(in srgb, #e2394c 80%, var(--text));
+}
+
+@media (max-width: 760px) {
+  .page:has(.dailyActions) {
+    gap: 18px;
+    padding: 0 7px;
+  }
+  .page:has(.dailyActions) .group {
+    padding: 0;
+    border: none;
+    background: none;
+    gap: 9px;
+  }
+  .page:has(.dailyActions) .event {
+    background: none;
+    border-radius: 0;
+    padding: 3px 0 3px 12px;
+    border-left-width: 2px;
+    min-height: 40px;
+  }
+  .page:has(.dailyActions) .todo {
+    border: none;
+    padding: 0;
+  }
+  .dailyActions button {
+    font-size: 15px;
+  }
+  .hobby {
+    padding: 10px 0 0;
+  }
 }

@@ -1,30 +1,29 @@
 @import "@openuidev/react-ui/styles/index.css";
 
 /* ───────────────────────── Zenith tokens ─────────────────────────
-   Quiet premium utility (Zenith PRD §5.1): warm neutrals, sage accent,
-   flat surfaces, 1 px borders, shadows only on floating layers. */
+   Cool neutral surfaces with Indigo accents. */
 
 :root {
   --bg: #ffffff;
-  --canvas: #f7f7f5;
+  --canvas: #f9faff;
   --surface: #ffffff;
-  --subtle: #f1f2ef;
-  --hover: #ecedea;
-  --text: #1d211f;
-  --text-2: #646b67;
-  --text-3: #8b918d;
-  --border: #e4e7e2;
-  --border-strong: #d5d9d3;
-  --ink: #1d211f;
-  --ink-hover: #343a37;
-  --ink-text: #fafaf8;
-  --accent: #596c5d;
-  --accent-soft: #e9eee8;
-  /* Corners, shared with the website: boxed, not pills. */
+  --subtle: #f0f1f8;
+  --hover: #eeeef9;
+  --text: #141524;
+  --text-2: #62667a;
+  --text-3: #70758a;
+  --border: #e5e6ed;
+  --border-strong: #dadde8;
+  --ink: #141524;
+  --ink-hover: #30314a;
+  --ink-text: #ffffff;
+  --accent: #5149bc;
+  --accent-soft: #efeffc;
+  /* Shared control and panel corners. */
   --radius-tag: 4px;
-  --radius-ctl: 6px;
+  --radius-ctl: 10px;
   --radius-box: 8px;
-  --radius-panel: 10px;
+  --radius-panel: 16px;
   /* Motion, shared with the website (apps/site/site.css): quick, settled, never bouncy. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 120ms;
@@ -48,7 +47,7 @@
   --shadow-card: 0 1px 2px rgba(17, 20, 18, 0.04), 0 10px 30px rgba(17, 20, 18, 0.06);
   --shadow-pop: 0 2px 6px rgba(17, 20, 18, 0.06), 0 24px 60px rgba(17, 20, 18, 0.14);
   --plan-active-bg: linear-gradient(180deg, #121514 0%, #2b312e 100%);
-  --plan-active-text: #ecedea;
+  --plan-active-text: #eeeef9;
   --plan-active-text-2: #a7aea9;
   --plan-active-line: rgba(255, 255, 255, 0.1);
   --mist: radial-gradient(closest-side, rgba(29, 33, 31, 0.1), rgba(29, 33, 31, 0) 100%);
@@ -58,21 +57,21 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #121413;
-  --canvas: #161817;
-  --surface: #1b1d1c;
-  --subtle: #222624;
-  --hover: #272b29;
+  --bg: #10111b;
+  --canvas: #141524;
+  --surface: #1d1e30;
+  --subtle: #23253a;
+  --hover: #2a2d44;
   --text: #ecedea;
-  --text-2: #a3a9a5;
-  --text-3: #7c827e;
-  --border: #2b2f2d;
-  --border-strong: #363b38;
+  --text-2: #b2b5c9;
+  --text-3: #979bb1;
+  --border: #2c3046;
+  --border-strong: #414663;
   --ink: #ecedea;
   --ink-hover: #ffffff;
-  --ink-text: #121413;
-  --accent: #9db3a2;
-  --accent-soft: #26302a;
+  --ink-text: #10111b;
+  --accent: #aba8ff;
+  --accent-soft: #29294b;
   --positive: #6fbf9a;
   --warning: #d6a46d;
   --danger: #e08a92;
@@ -517,7 +516,7 @@ img[src="/brand/zenith.png"] {
 
   .sidebar > * { flex-shrink: 0; }
   .sidebar .sidebarHistory { flex: none; overflow: visible; margin-top: 6px; }
-  .sidebar :is(.iconBtn, .historyItem, .sidebarItem, .newChat, summary, .sidebarPlace, [role=dialog] button) {
+  .sidebar :is(.iconBtn, .historyItem, .sidebarItem, .newChat, summary, [role=dialog] button) {
     min-height: 44px;
   }
   .sidebar .iconBtn { width: 44px; }
@@ -679,7 +678,7 @@ img[src="/brand/zenith.png"] {
 }
 
 .canvas.empty:has(.modelMenu .popover) .hero {
-  visibility: hidden;
+  display: none;
 }
 
 /* Keep the logo and greeting inside the top half in landscape. */
@@ -1966,7 +1965,7 @@ img[src="/brand/zenith.png"] {
 }
 
 :root[data-theme="dark"] .plan.active .planTag {
-  background: #596c5d;
+  background: #5149bc;
 }
 
 .planCurrent {
@@ -2286,7 +2285,7 @@ img[src="/brand/zenith.png"] {
   }
 
   .app {
-    grid-template-columns: 68px 288px minmax(0, 1fr);
+    grid-template-columns: 68px minmax(0, 1fr);
   }
 }
 
@@ -4828,42 +4827,6 @@ a.railBtn.active {
   margin: 6px 4px;
 }
 
-/* Phone menu in the chat sidebar (no rail on phones) */
-
-.sidebarPlaces {
-  border-bottom: 1px solid var(--border);
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-}
-
-.sidebarPlaces ul {
-  display: grid;
-  gap: 2px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.sidebarPlace {
-  align-items: center;
-  border-radius: var(--radius-box);
-  color: var(--text-2);
-  display: flex;
-  font-weight: 500;
-  gap: 8px;
-  height: 40px;
-  padding: 0 10px;
-  text-decoration: none;
-}
-
-.sidebarPlace:hover {
-  background: var(--subtle);
-  color: var(--text);
-}
-
 .sidebarBadge {
   background: var(--warning);
   border-radius: 999px;
@@ -5084,20 +5047,12 @@ a.railBtn.active {
 }
 
 @media (max-width: 1100px) {
-  .sidebar .sidebarPlaces.mobileOnly {
-    display: none;
-  }
-
   .screen.hasNav {
     grid-template-columns: 220px minmax(0, 1fr);
   }
 }
 
 @media (max-width: 760px) {
-  .sidebar .sidebarPlaces.mobileOnly {
-    display: flex;
-  }
-
   .screenMain {
     padding: 0 8px 8px;
   }

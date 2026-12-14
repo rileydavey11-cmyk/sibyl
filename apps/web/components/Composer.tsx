@@ -195,7 +195,7 @@ export function Composer(props: ComposerProps) {
           aria-label="Message Zenith"
           aria-autocomplete={props.mention ? "list" : undefined}
           aria-expanded={props.mention ? Boolean(mention) : undefined}
-          placeholder={props.placeholder ?? (props.liveMode ? "Or type a message…" : "Ask Zenith anything… (@ to mention)")}
+          placeholder={props.placeholder ?? (props.liveMode ? "Or type a message…" : "Ask Zenith anything…")}
           value={props.value}
           onChange={(event) => {
             props.onChange(event.target.value);
@@ -400,7 +400,7 @@ function ModelMenu(props: {
         onClick={() => setOpen((value) => !value)}
       >
         <span className="modelPillIcon" aria-hidden>
-          <Icon name="sparkle" size={14} />
+          <Icon name="layers" size={19} />
         </span>
         <span className="modelPillLabel" title={droid ? `Droid · ${label}` : label}>{label}</span>
         {props.activePreset ? <span className="badge">Auto</span> : null}

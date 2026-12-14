@@ -751,6 +751,23 @@ video.outputLarge {
     max-width: 140px;
   }
 
+  .modeMenu .modePill {
+    padding: 0 3px;
+    gap: 3px;
+    min-height: 42px;
+    border: none;
+    background: transparent;
+  }
+
+  .modeMenu .modePill svg:first-child {
+    width: 18px;
+    height: 18px;
+  }
+
+  .modeMenu .modePillOn {
+    color: var(--accent);
+  }
+
   /* Phone: the mode pill shows its icon only. */
   .modeMenu .modePill > span {
     display: none;

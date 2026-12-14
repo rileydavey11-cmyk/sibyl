@@ -20,6 +20,7 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ThemeProvider, useSystemThemeMode } from "@openuidev/react-ui";
+import { MobileNav } from "./MobileNav";
 import { AppRail } from "./AppRail";
 import { NotificationToast } from "./Inbox";
 import { SignIn } from "./SignIn";
@@ -154,6 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AppRail place={place} />
           <ChatScreen active={place === "chat"} />
           {place !== "chat" ? <div className="screenSlot">{children}</div> : null}
+          <MobileNav place={place} />
           <NotificationToast notification={gateway.notifications.toast} onDismiss={gateway.notifications.dismissToast} onOpen={(href) => router.push(href)} />
         </div>
       </ThemeProvider>

@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./indigo.css";
 import { AppShell } from "../components/AppFrame";
 import { GatewayProvider } from "../lib/gateway";
 
@@ -11,8 +12,8 @@ export const metadata = {
 
 export const viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F7F7F5" },
-    { media: "(prefers-color-scheme: dark)", color: "#121413" }
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#10111B" }
   ]
 };
 

@@ -1,0 +1,417 @@
+/* The wave is anchored to the mark as the composer and viewport resize. */
+.main:has(.canvas.empty) {
+  background: linear-gradient(var(--bg), var(--accent-soft) 34%, var(--bg) 66%, var(--canvas));
+}
+.canvas.empty {
+  background: transparent;
+  border: 0;
+}
+.canvas.empty .hero {
+  max-width: none;
+  position: relative;
+  isolation: isolate;
+  padding: 0 16px clamp(22px, 5dvh, 44px);
+}
+.indigoWave {
+  position: absolute;
+  top: -147px;
+  left: 0;
+  width: 100%;
+  height: 300px;
+  z-index: -1;
+  pointer-events: none;
+}
+.canvas.empty .hero .brandMark {
+  display: block;
+  margin: auto;
+  border-radius: 24%;
+}
+.canvas.empty .hero h1 {
+  font-size: clamp(28px, 8.5vw, 34px);
+  line-height: 1.08;
+  margin: clamp(20px, 4.6dvh, 39px) 0 0;
+  letter-spacing: -0.055em;
+  font-weight: 700;
+}
+.canvas.empty .scroller {
+  overflow: clip;
+}
+.canvas .composerCard {
+  border-radius: 24px;
+  border-color: var(--border-strong);
+  box-shadow: 0 6px 18px #161b3008;
+  padding: 16px 15px 13px;
+}
+.composerCard:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.composerCard .composerInput {
+  font-size: 17px;
+  padding-inline: 4px;
+  letter-spacing: -0.02em;
+}
+.composerCard .composerInput::placeholder {
+  color: var(--text-2);
+}
+.composerCard .composerBar {
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+.composerBar .composerActions {
+  margin-left: auto;
+}
+.composerBar .roundBtn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.composerBar .roundBtn.primary {
+  background: var(--accent);
+  color: var(--bg);
+}
+.composerBar .roundBtn.primary:disabled {
+  opacity: 0.76;
+}
+.composerBar .roundBtn.primary:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+.composerBar .roundBtn svg {
+  width: 21px;
+  height: 21px;
+}
+.composerBar .roundBtn:is(.holding, .on) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.composerBar .modelPill {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  min-height: 42px;
+}
+.composerBar .modelPillIcon {
+  width: 20px;
+  height: 20px;
+  background: none;
+  color: var(--text);
+}
+.composerBar .modelMenu {
+  min-width: 0;
+}
+.composerBar .modelPillLabel {
+  min-width: 0;
+}
+.mobileNav {
+  display: none;
+}
+.moreSheet {
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  max-height: 90dvh;
+  background: var(--surface);
+  color: var(--text);
+  margin: auto 0 0;
+  overscroll-behavior: contain;
+}
+.moreSheet::backdrop,
+.app .sidebarOpen .scrim {
+  background: #14152442;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.moreSheet > div {
+  padding: 12px 24px max(24px, env(safe-area-inset-bottom));
+}
+.moreSheet header,
+.moreSheet a {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-height: 56px;
+}
+.moreSheet h2 {
+  margin: 0;
+  flex: 1;
+  letter-spacing: -0.04em;
+}
+.moreSheet .iconBtn {
+  width: 44px;
+  height: 44px;
+}
+.moreSheet a {
+  border-top: 1px solid var(--border);
+  font-size: 16px;
+  color: var(--text);
+  text-decoration: none;
+}
+.moreSheet a svg:first-child,
+.moreSheet a[aria-current] {
+  color: var(--accent);
+}
+.moreSheet a svg:last-child {
+  margin-left: auto;
+  color: var(--text-2);
+}
+@media (max-width: 760px) {
+  .app {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .app :is(.chatScreen, .screenSlot, .screen) {
+    height: 100%;
+    min-height: 0;
+  }
+  .app .chatScreen[data-keyboard] {
+    position: relative;
+    top: var(--chat-top);
+    height: var(--chat-height);
+  }
+  .chatScreen[data-keyboard] .sidebar {
+    height: var(--chat-height);
+    top: var(--chat-top);
+  }
+  .chatScreen[data-keyboard] .composerInput {
+    max-height: min(120px, var(--chat-height) * 0.25);
+  }
+  .chatScreen[data-keyboard] .canvas.empty .hero,
+  .chatScreen[data-keyboard] ~ .mobileNav {
+    display: none;
+  }
+  .chatScreen[data-keyboard] .modelMenu .popover {
+    max-height: max(100px, var(--chat-height) - 170px);
+  }
+  .app .main,
+  .screen .screenMain {
+    padding: 0;
+  }
+  .main .canvas,
+  .screen .screenCanvas {
+    border: 0;
+    border-radius: 0;
+  }
+  .screen .screenCanvas {
+    background: linear-gradient(var(--canvas), var(--bg) 75%);
+  }
+  .mobileNav {
+    display: flex;
+    align-items: center;
+    padding: 3px 9px max(9px, env(safe-area-inset-bottom));
+    background: var(--canvas);
+  }
+  .mobileNav :is(a, button) {
+    display: flex;
+    position: relative;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    background: none;
+    color: var(--text-2);
+    padding: 0;
+    font-size: 11.5px;
+    height: 60px;
+    border: 0;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobileNav :is([aria-current], [data-active="true"]) {
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .mobileNav :is([aria-current], [data-active="true"])::after {
+    content: "";
+    background: currentColor;
+    width: 15px;
+    height: 2px;
+    position: absolute;
+    bottom: 1px;
+    border-radius: 2px;
+  }
+  .mobileNav :is([aria-current], [data-active="true"]) svg {
+    stroke-width: 2;
+  }
+  .chatScreen .sidebar {
+    top: auto;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: min(80dvh, 760px);
+    border-radius: 28px 28px 0 0;
+    border: 0;
+    padding: 12px 18px max(20px, env(safe-area-inset-bottom));
+  }
+  .chatScreen .sidebar:not(.open) {
+    transform: translateY(105%);
+  }
+  .moreSheet > div::before,
+  .chatScreen .sidebar::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4px;
+    background: var(--border-strong);
+    border-radius: 6px;
+    flex: none;
+    margin: 0 auto 12px;
+  }
+  .sidebar .newChat {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 22px;
+  }
+  .main .topbar {
+    padding-inline: 10px;
+    gap: 0;
+    height: 54px;
+    position: relative;
+  }
+  .main .topbar .iconBtn,
+  .main .topActions .newConversation {
+    height: 44px;
+    width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+  }
+  .main .topbar .iconBtn svg {
+    width: 22px;
+    height: 22px;
+  }
+  .main .topbar .topActions {
+    gap: 1px;
+  }
+  .main .startBar .topTitle {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 200px);
+    justify-content: center;
+  }
+  .main .startBar .titleText {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.05em;
+  }
+  .main .startBar .inboxBtn {
+    margin-left: auto;
+  }
+  .startBar .topActions .ghostBtn {
+    display: none;
+  }
+  .canvas .dock {
+    padding: 0 clamp(11px, 4.3vw, 20px) 10px;
+  }
+  .canvas.empty:not(:has(.popover)) {
+    grid-template-rows: minmax(0, 1.2fr) auto minmax(0, 1fr);
+  }
+  .composerBar .modelPill {
+    max-width: 100%;
+    gap: 5px;
+    font-size: 15px;
+  }
+  .composerBar .modelPill > svg {
+    flex: none;
+  }
+  .composerBar .modelPillLabel {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    line-height: 1.12;
+    text-align: left;
+    text-wrap: balance;
+  }
+  .composerBar .modelMenu .popover {
+    max-height: min(520px, 100dvh - 285px - env(safe-area-inset-bottom));
+  }
+  .composerBar .composerActions {
+    gap: 6px;
+  }
+  .composerCard .composerBar {
+    gap: 7px;
+  }
+  .composerCard .roundBtn.attachBtn {
+    margin-left: -7px;
+  }
+  .composerCard .composerInput {
+    max-height: min(168px, 24dvh);
+  }
+  .app:has(.chatScreen:not([hidden]) .modelMenu .popover) .mobileNav {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .composerCard .composerBar {
+    gap: 3px;
+  }
+  .composerBar .composerActions {
+    gap: 2px;
+  }
+  .canvas .composerCard {
+    padding-inline: 10px;
+  }
+  .composerBar .modelPill {
+    font-size: 14px;
+    gap: 4px;
+  }
+}
+@media (max-height: 580px) {
+  .canvas.empty .hero .brandMark {
+    height: 38px;
+    width: 38px;
+  }
+  .canvas.empty .hero h1 {
+    font-size: 19px;
+    margin: 8px 0 0;
+  }
+  .canvas.empty .hero {
+    padding-bottom: 12px;
+  }
+  .canvas.empty .indigoWave {
+    display: none;
+  }
+  .composerBar .modelMenu .popover {
+    max-height: calc(100dvh - 165px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .screenSlot,
+  .canvas.empty .hero {
+    animation: indigoIn 0.25s ease-out;
+  }
+  .moreSheet[open] {
+    animation: sheetIn 0.24s var(--ease-out);
+  }
+  .mobileNav :is(a, button) {
+    transition: color 0.2s ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chatScreen .sidebar {
+    transition: none;
+  }
+}
+@keyframes indigoIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheetIn {
+  from {
+    transform: translateY(100%);
+  }
+}

@@ -4,9 +4,7 @@ import { presetPriceShort } from "../lib/pricing";
 import { useState } from "react";
 import type { ModelCatalog, SessionSettings } from "@open-gpt-live/protocol";
 import type { ConversationSummary } from "../lib/conversations";
-import Link from "next/link";
 import { Icon } from "./Icon";
-import { useRailEntries } from "./AppRail";
 import { useAppSession } from "../lib/app-session";
 import { ProjectHistory } from "./ProjectHistory";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -35,7 +33,6 @@ const PRESET_INITIAL: Record<string, string> = {
 };
 
 export function Sidebar(props: SidebarProps) {
-  const places = useRailEntries();
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const { currentWorkspaceId, user } = useAppSession();
@@ -51,19 +48,6 @@ export function Sidebar(props: SidebarProps) {
     <aside className={`sidebar${props.open ? " open" : ""}`} aria-label="Conversations">
       <WorkspaceSwitcher />
 
-      {/* Phones have no rail: the workspace and the rail groups live here (the inbox bell is in the top bar). */}
-      <nav className="sidebarPlaces mobileOnly" aria-label="Zenith">
-        <ul>
-          {places.map((entry) => (
-            <li key={entry.place}>
-              <Link className="sidebarPlace" href={entry.href} aria-label={entry.label} onClick={props.onClose}>
-                <Icon name={entry.icon} />
-                <span className="itemLabel">{entry.name}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
       <div className="sidebarHead">
         <span className="sidebarTitle">Conversations</span>
         <button
@@ -74,7 +58,7 @@ export function Sidebar(props: SidebarProps) {
         >
           <Icon name="search" />
         </button>
-        <button type="button" className="iconBtn mobileOnly" aria-label="Close sidebar" onClick={props.onClose}>
+        <button type="button" className="iconBtn mobileOnly" aria-label="Close history" onClick={props.onClose}>
           <Icon name="close" />
         </button>
       </div>
@@ -82,7 +66,6 @@ export function Sidebar(props: SidebarProps) {
       <button type="button" className="newChat" onClick={props.onNewChat}>
         <Icon name="plus" size={16} />
         New chat
-        <Icon name="sparkle" size={15} />
       </button>
 
       {searching ? (

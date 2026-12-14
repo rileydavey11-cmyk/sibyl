@@ -2,6 +2,7 @@
 
 /** Minimal 1.6px-stroke icon set (24×24 grid) used across the Sibyl UI. */
 const PATHS = {
+  compose: "M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h6m6.5-1.5 3 3L12 15l-4 1 1-4Z",
   mail: "M3 5h18v14H3Z M3 6l9 7 9-7",
   star: "M12 2.8 14.9 8.7 21.5 9.6 16.7 14.2 17.9 20.8 12 17.7 6.1 20.8 7.3 14.2 2.5 9.6 9.1 8.7Z",
   folder: "M3 6a1.5 1.5 0 0 1 1.5-1.5h5l2.5 3h7.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18Z",

@@ -16,6 +16,7 @@ import {
   type SecretRequestView
 } from "@open-gpt-live/protocol";
 import { GenUiView, type GenUiAction } from "../../components/GenUiView";
+import { IndigoWave } from "../../components/IndigoWave";
 import { Composer } from "../../components/Composer";
 import { FreeUsageBar } from "../../components/FreeUsageBar";
 import { QueueStack, type QueuedMessage } from "../../components/QueueStack";
@@ -285,6 +286,36 @@ export function ChatScreen({ active }: { active: boolean }) {
   conversationsRef.current = conversations;
   const conversationIdRef = useRef<string | null>(null);
   const { historyOpen: sidebarOpen, setHistoryOpen: setSidebarOpen } = shell;
+  const chatRoot = useRef<HTMLDivElement>(null);
+
+  // Safari's keyboard can shrink the visual viewport without changing 100dvh.
+  useEffect(() => {
+    const root = chatRoot.current;
+    const viewport = window.visualViewport;
+    if (!active || !root || !viewport) return;
+    const clear = () => {
+      root.removeAttribute("data-keyboard");
+      root.style.removeProperty("--chat-height");
+      root.style.removeProperty("--chat-top");
+    };
+    const resize = () => {
+      if (window.innerWidth > 760 || viewport.scale !== 1 || window.innerHeight - viewport.height < 120) {
+        clear();
+        return;
+      }
+      root.setAttribute("data-keyboard", "");
+      root.style.setProperty("--chat-height", `${viewport.height}px`);
+      root.style.setProperty("--chat-top", `${viewport.offsetTop}px`);
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+      clear();
+    };
+  }, [active]);
   const [showJump, setShowJump] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [openSources, setOpenSources] = useState<Set<string>>(new Set());
@@ -398,7 +429,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     }
     const socket = socketRef.current;
     if (!socket) return;
-    setError(event.restored ? "Gateway reconnected." : null);
+    setError(null);
     // History lives on the Gateway: resume the live conversation (with its
     // full context) if it was saved. The address wins on first load
     // (/c/<id>, or the chat a redirected old link named), then the live one.
@@ -2326,11 +2357,10 @@ export function ChatScreen({ active }: { active: boolean }) {
   const modelLabel = (id?: string) =>
     catalog?.llm.find((model) => model.id === id)?.label ?? id?.split("/").pop() ?? "";
 
-  const firstName = session.user?.name?.trim().split(/\s+/)[0];
-  const greeting = `${partOfDay(new Date())}${firstName ? `, ${firstName}` : ""}`;
+  const greeting = partOfDay(new Date());
 
   return (
-    <div className={`chatScreen${sidebarOpen ? " sidebarOpen" : ""}`} hidden={!active}>
+    <div ref={chatRoot} className={`chatScreen${sidebarOpen ? " sidebarOpen" : ""}`} hidden={!active}>
       <Sidebar
         open={sidebarOpen}
         catalog={catalog}
@@ -2344,17 +2374,16 @@ export function ChatScreen({ active }: { active: boolean }) {
         onOpenSettings={() => openSettings("models")}
         onClose={() => setSidebarOpen(false)}
       />
-      {sidebarOpen ? <button type="button" className="scrim" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} /> : null}
+      {sidebarOpen ? <button type="button" className="scrim" aria-label="Close history" onClick={() => setSidebarOpen(false)} /> : null}
 
       <SidePanelLayout conversationId={conversationId} sources={panelSources} active={active} onVisualAction={sendUiAction}>
       <main className="main" id={active ? "main" : undefined}>
-        <header className="topbar">
-          <button type="button" className="iconBtn mobileOnly" aria-label="Open sidebar" onClick={() => setSidebarOpen(true)}>
-            <Icon name="menu" />
+        <header className={`topbar${empty ? " startBar" : ""}`}>
+          <button type="button" className="iconBtn mobileOnly" aria-label="Chat history" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>
+            <Icon name="history" size={23} />
           </button>
-          <InboxBell className="iconBtn mobileOnly" count={gateway.inboxCount} />
           <div className="topTitle">
-            <span className="titleText" title={title}>{title}</span>
+            <span className="titleText" title={empty ? "Zenith" : title}>{empty ? "Zenith" : title}</span>
             {connectionStatus !== "connected" || liveMode ? (
               <span className={`statusBadge ${connectionStatus}`}>
                 <i />
@@ -2366,6 +2395,7 @@ export function ChatScreen({ active }: { active: boolean }) {
               </span>
             ) : null}
           </div>
+          <InboxBell className="iconBtn mobileOnly" count={gateway.inboxCount} />
           <div className="topActions">
             <SidePanelToggle className="ghostBtn" />
             {realtime.available ? (
@@ -2390,8 +2420,8 @@ export function ChatScreen({ active }: { active: boolean }) {
                 <span className="hideSm">Share</span>
               </button>
             )}
-            <button type="button" className="darkBtn" onClick={startNewChat}>
-              <Icon name="plus" size={16} />
+            <button type="button" className="darkBtn newConversation" aria-label="New chat" onClick={startNewChat}>
+              <Icon name="compose" size={21} />
               <span className="hideSm">New chat</span>
             </button>
           </div>
@@ -2401,7 +2431,8 @@ export function ChatScreen({ active }: { active: boolean }) {
           <div className="scroller" ref={scrollerRef} onScroll={onConversationScroll} aria-live="polite">
             {empty ? (
               <div className="hero">
-                <Mark size={80} />
+                <IndigoWave active={active && !sidebarOpen} />
+                <Mark size={62} />
                 <h1>{greeting}</h1>
               </div>
             ) : (
