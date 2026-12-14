@@ -260,6 +260,10 @@ export interface ModelOption {
   id: string;
   label: string;
   description?: string;
+  /** Within-provider relative text usage, with GPT-6.2 Sol as 1. Missing means unknown. */
+  usageRatio?: number;
+  /** Underlying public model for a linked plan, used only for benchmark matching. */
+  upstreamModelId?: string;
   /** Estimated USD per 100 conversational turns (from OpenRouter pricing). */
   costPer100Turns?: number;
   /** Measured time to first token / first audio byte. */
@@ -1196,6 +1200,8 @@ function parseModelOptions(input: unknown): ParseResult<TtsModelOption[]> {
         : {}),
       ...(typeof item.defaultVoice === "string" ? { defaultVoice: item.defaultVoice } : {}),
       ...(typeof item.emotionTags === "boolean" ? { emotionTags: item.emotionTags } : {}),
+      ...(isFiniteNumber(item.usageRatio) && item.usageRatio >= 0 ? { usageRatio: item.usageRatio } : {}),
+      ...(isNonEmptyString(item.upstreamModelId) ? { upstreamModelId: item.upstreamModelId } : {}),
       ...(isFiniteNumber(item.costPer100Turns) ? { costPer100Turns: item.costPer100Turns } : {}),
       ...(isFiniteNumber(item.latencyMs) ? { latencyMs: item.latencyMs } : {}),
       ...(isFiniteNumber(item.elo) ? { elo: item.elo } : {})

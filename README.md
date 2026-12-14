@@ -102,6 +102,14 @@ Each of these was recorded live from the app (waiting is sped up).
 
 Use a trusted private network. Anyone with chat access to this running server can use its configured accounts. Share the GitHub download link and keep your own configured folder private.
 
+### Model favourites and comparisons
+
+Tap the outline star beside a model or preset to move it into **Favourites** above the other choices for that provider. Tap the yellow star to return it. Favourites stay in this browser and do not change the selected model. Tap **Model** in the picker for the comparison guide.
+
+- **Usage** sets GPT-6.2 Sol to 1× within each provider. Droid reads [Factory multipliers](https://docs.factory.com/models) on gateway startup. Linked accounts have their own limits. OpenRouter’s automatic model scout compares listed text prices for 16,000 input and 1,300 output tokens on its usual daily refresh. Actual usage varies with message length, reasoning, caching, speech and tools.
+- **Power** estimates engineering task performance using the [Factory Enterprise Intelligence Index](https://factory.com/enterprise-intelligence-index). A score of 100 represents the highest best-effort pass rate measured for a [Droid Core](https://docs.factory.com/pricing/individuals) model on that benchmark. This comparison does not guarantee free access on a particular account or predict everyday chat quality.
+- **Maintenance** — New models can get usage figures automatically. Review the dated results, exact model IDs and Core membership together in `apps/web/lib/model-comparison.ts` when Factory publishes a new benchmark. Review the Sol reference in `apps/gateway/src/scout.ts` and the fallback rate in `apps/gateway/src/droid.ts` if Sol changes. A dash means the data are unavailable.
+
 ### Manual setup
 
 With Node.js 22.13 or newer and npm installed, run the following commands.

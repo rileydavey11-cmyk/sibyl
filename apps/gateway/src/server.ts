@@ -106,6 +106,10 @@ async function main(): Promise<void> {
         log
       });
       mergePinnedModels(scouted.catalog, staticCatalog, models.source !== "env");
+      for (const model of [...scouted.catalog.llm, ...(scouted.catalog.voice ?? [])]) {
+        const ratio = scouted.usageRatios?.[model.id];
+        if (typeof ratio === "number") model.usageRatio = ratio;
+      }
       logger.info("models.scouted", {
         ms: Date.now() - startedAt,
         generatedAt: scouted.generatedAt,

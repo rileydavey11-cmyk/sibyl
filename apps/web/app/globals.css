@@ -1864,12 +1864,81 @@ code {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.droidModels .popoverLabel {
+.modelMenu .popover {
+  --metric-width: 54px;
+  --star-width: 44px;
+  overscroll-behavior: contain;
+}
+.modelGuide {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.modelGuide summary,
+.modelRow .modelSelect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, var(--metric-width));
+  align-items: center;
+  padding: 0 0 0 10px;
+  gap: 0;
+}
+.modelGuide summary {
+  list-style: none;
+  min-height: 36px;
+  padding-right: var(--star-width);
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.modelGuide summary::-webkit-details-marker { display: none; }
+.modelGuide summary span:first-child { display: flex; align-items: center; gap: 4px; }
+.modelGuide[open] summary svg { transform: rotate(180deg); }
+.modelGuide[open] { position: static; }
+.modelGuide p { margin: 4px 10px 10px; color: var(--text-2); line-height: 1.45; font-size: 13px; }
+.modelRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--star-width);
+  border-radius: var(--radius-box);
+}
+.modelRow.selected { background: var(--subtle); }
+.modelRow .modelSelect { min-height: 50px; }
+.modelName { display: grid; gap: 2px; padding: 7px 0; }
+.modelName .popoverLabel {
   white-space: normal;
   overflow-wrap: anywhere;
-  padding: 8px 0;
+  font-size: 14px;
+  line-height: 1.25;
 }
-.droidModels .badge { flex: none; }
+.modelDetail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+.modelDetail:empty { display: none; }
+.modelMetric { text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.modelStar {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  padding: 0;
+  border-radius: var(--radius-box);
+  touch-action: manipulation;
+}
+.modelStar[aria-checked="true"] svg { fill: #ffcf22; stroke: #be8c00; }
+.modelStar:focus-visible, .modelSelect:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 351px) {
+  .modelMenu .popover { --metric-width: 48px; }
+  .modelName .popoverLabel { font-size: 13px; }
+}
 
 .planGrid {
   display: grid;

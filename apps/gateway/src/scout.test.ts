@@ -3,7 +3,7 @@ import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { applyTypicalPricing, rankCandidates, scoreAll, scoutModels, typicalPriceRatio, type OpenRouterModel, type ScoutCandidate } from "./scout.js";
+import { applyTypicalPricing, rankCandidates, scoreAll, scoutModels, textUsageRatios, typicalPriceRatio, type OpenRouterModel, type ScoutCandidate } from "./scout.js";
 
 const now = Date.parse("2026-11-09T00:00:00Z");
 const created = Math.floor(now / 1000) - 30 * 86_400;
@@ -81,6 +81,16 @@ test("scout builds presets, defaults and a cache without probing", async () => {
   const again = await scoutModels({ ...options, strategy: "cheapest" });
   assert.equal(fetches, 3); // text + speech + transcription listings, then cached
   assert.equal(again.defaults.llmModel, "weak/brain");
+});
+
+test("usage ratios use equal token counts and live Sol prices, even outside the ranked shortlist", () => {
+  const sol = chat("openai/gpt-6.2-sol", 1e-6, 5e-6);
+  const twice = chat("twice", 2e-6, 1e-5);
+  const missing = { id: "missing", pricing: { completion: "0" } };
+  assert.deepEqual(textUsageRatios([twice]), {});
+  assert.deepEqual(textUsageRatios([sol, twice, chat("free", 0, 0), missing]), {
+    "openai/gpt-6.2-sol": 1, twice: 2, free: 0
+  });
 });
 
 test("typicalPriceRatio is median over cheapest provider, capped and ignoring single providers", () => {

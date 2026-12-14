@@ -49,17 +49,19 @@ if (request.method !== "droid.list_models" || request.type !== "request" ||
     request.params.includeDisabled || !process.argv.includes("--require-folder-trust")) process.exit(1);
 console.log(JSON.stringify({type:"notification"}));
 console.log(JSON.stringify({id:request.id,result:{models:[
-  {id:"plan:gpt",displayName:"My GPT",credentialSource:"chatgpt-plan",apiKey:"secret"},
+  {id:"plan:gpt",displayName:"My GPT",credentialSource:"chatgpt-plan",apiKey:"secret",tokenMultiplier:4,upstreamModelId:"gpt-6.2-sol"},
   {id:"gone",displayName:"Old",deprecated:true},
   {id:"locked",displayName:"No",disabled:true},
   {id:"--auto",displayName:"No"},
   {id:"custom:local",displayName:"Local",isCustom:true},
-  {id:"gpt",displayName:"My GPT"}
+  {id:"gpt-6.2-sol",displayName:"Sol",tokenMultiplier:0.4},
+  {id:"gpt",displayName:"My GPT",tokenMultiplier:0.8}
 ]}}));`, { mode: 0o700 });
     expect(await listDroidModels({ binary })).toEqual([
-      { id: "plan:gpt", label: "My GPT", description: "ChatGPT plan" },
+      { id: "plan:gpt", label: "My GPT", description: "ChatGPT plan", upstreamModelId: "gpt-6.2-sol" },
       { id: "custom:local", label: "Local", description: "Custom" },
-      { id: "gpt", label: "My GPT", description: "Droid" }
+      { id: "gpt-6.2-sol", label: "Sol", description: "Droid", usageRatio: 1 },
+      { id: "gpt", label: "My GPT", description: "Droid", usageRatio: 2 }
     ]);
     expect(await listDroidModels({ binary: join(dir, "missing") })).toEqual([]);
   } finally {

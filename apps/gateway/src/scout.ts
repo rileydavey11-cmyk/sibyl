@@ -59,6 +59,7 @@ export interface ScoutCandidate {
 export interface ScoutResult {
   generatedAt: string;
   strategy: Strategy;
+  usageRatios?: Record<string, number>;
   catalog: ModelCatalog;
   defaults: Partial<SessionSettings>;
   /** Server-side request params per model id (reasoning effort, provider routing). */
@@ -128,7 +129,23 @@ const TRUSTED_STT_AUTHORS = ["openai", "deepgram", "elevenlabs", "mistralai", "a
 const PREFERRED_VOICES = ["sarah", "af_heart", "Kore", "aura-2-thalia-en", "en_paul_neutral", "alloy", "jessica"];
 const MAX_AGE_DAYS = 600;
 /** Bump when scoring or probing changes so stale caches are re-scouted. */
-const CACHE_VERSION = 9;
+const CACHE_VERSION = 10;
+
+// Keep this reference in sync with the Droid picker if Sol is retired. Use the same
+// text basket for every model, including pinned models outside the ranked shortlist.
+// This compares list prices only and never changes provider selection or metering.
+export function textUsageRatios(models: OpenRouterModel[]): Record<string, number> {
+  const costs = new Map<string, number>();
+  for (const model of models) {
+    const input = price(model, "prompt", -1);
+    const output = price(model, "completion", -1);
+    if (input < 0 || output < 0 || !String(model.pricing?.prompt ?? "").trim() || !String(model.pricing?.completion ?? "").trim()) continue;
+    costs.set(model.id, input * USAGE.llm.prompt + output * USAGE.llm.completion);
+  }
+  const baseline = costs.get("openai/gpt-6.2-sol");
+  if (!baseline) return {};
+  return Object.fromEntries([...costs].map(([id, cost]) => [id, cost / baseline]));
+}
 
 export async function scoutModels(options: ScoutOptions): Promise<ScoutResult> {
   const now = options.now ?? Date.now;
@@ -137,12 +154,14 @@ export async function scoutModels(options: ScoutOptions): Promise<ScoutResult> {
   const log = options.log ?? (() => undefined);
 
   const cached = readCache(options.cacheFile, maxAgeMs, now());
+  let usageRatios = cached?.usageRatios;
   let candidates: ScoutCandidate[];
   if (cached) {
     candidates = cached.candidates;
     log("scout.cache_hit", { generatedAt: cached.generatedAt });
   } else {
     const models = await fetchCatalog(options);
+    usageRatios = textUsageRatios(models);
     candidates = applyQualityFloor(
       rankCandidates(models, { allowFree: options.allowFree ?? false, now: now() })
     );
@@ -155,11 +174,12 @@ export async function scoutModels(options: ScoutOptions): Promise<ScoutResult> {
   candidates = scoreAll(candidates.map((c) => ({ ...c, scores: { cheapest: 0, balanced: 0, fastest: 0, best: 0 } })));
 
   const result = buildResult(candidates, strategy, options.perRole ?? 6, new Date(now()));
+  result.usageRatios = usageRatios;
   if (!cached && options.cacheFile) {
     try {
       writeFileSync(
         options.cacheFile,
-        JSON.stringify({ version: CACHE_VERSION, generatedAt: result.generatedAt, candidates }, null, 1)
+        JSON.stringify({ version: CACHE_VERSION, generatedAt: result.generatedAt, candidates, usageRatios }, null, 1)
       );
     } catch {
       // Cache is optional.
@@ -747,7 +767,7 @@ function readCache(
   file: string | undefined,
   maxAgeMs: number,
   now: number
-): { generatedAt: string; candidates: ScoutCandidate[] } | undefined {
+): { generatedAt: string; candidates: ScoutCandidate[]; usageRatios?: Record<string, number> } | undefined {
   if (!file || !existsSync(file)) return undefined;
   try {
     const cached = JSON.parse(readFileSync(file, "utf8")) as {

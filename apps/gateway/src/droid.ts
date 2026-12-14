@@ -36,6 +36,16 @@ async function isolatedSettings(cwd: string) {
   return ["--disable-builtin-skills", "--require-folder-trust", "--no-cloud-sync", "--settings", settings];
 }
 
+// Review this fallback if Factory retires Sol or changes its rate. Older CLI catalogs
+// may omit the reference model. https://docs.factory.com/models (14 Dec 2026).
+const SOL_RATE_FALLBACK = 0.8;
+function factoryRate(model: { tokenMultiplier?: unknown; isCustom?: boolean; credentialSource?: string; kind?: string; id?: string }) {
+  // A linked subscription, custom key or automatic router has no fixed Factory rate.
+  if (model.isCustom || model.credentialSource || model.kind === "router" || model.id === "auto") return undefined;
+  const rate = model.tokenMultiplier;
+  return typeof rate === "number" && Number.isFinite(rate) && rate >= 0 ? rate : undefined;
+}
+
 /** Ask the installed CLI for its catalog without starting a chat or sending a prompt.
  * Only expose picker fields, never raw account metadata or custom provider configuration. */
 export async function listDroidModels(config: DroidConfig): Promise<ModelOption[]> {
@@ -57,6 +67,8 @@ export async function listDroidModels(config: DroidConfig): Promise<ModelOption[
         let reply;
         try { reply = JSON.parse(line); } catch { continue; }
         if (reply?.id !== "models" || !Array.isArray(reply.result?.models)) continue;
+        const sol = reply.result.models.find((m: { id?: string }) => m?.id === "gpt-6.2-sol" && factoryRate(m));
+        const baseline = (sol && factoryRate(sol)) || SOL_RATE_FALLBACK;
         const found = new Map<string, ModelOption>();
         for (const item of reply.result.models) {
           if (!item || item.disabled || item.deprecated || typeof item.id !== "string" ||
@@ -67,7 +79,13 @@ export async function listDroidModels(config: DroidConfig): Promise<ModelOption[
             : item.credentialSource === "github-copilot-plan" ? "GitHub Copilot"
             : item.credentialSource === "vercel-ai-gateway-account" ? "Vercel AI Gateway"
             : item.isCustom ? "Custom" : "Droid";
-          found.set(item.id, { id: item.id, label: item.displayName.trim(), description });
+          const rate = factoryRate(item);
+          const upstream = item.credentialSource === "chatgpt-plan" ? item.upstreamModelId : undefined;
+          found.set(item.id, {
+            id: item.id, label: item.displayName.trim(), description,
+            ...(rate !== undefined ? { usageRatio: rate / baseline } : {}),
+            ...(typeof upstream === "string" && /^gpt-[a-z0-9.-]+$/.test(upstream) ? { upstreamModelId: upstream } : {})
+          });
         }
         return [...found.values()];
       }

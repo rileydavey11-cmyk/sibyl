@@ -1,6 +1,6 @@
 "use client";
 
-import { presetPriceShort } from "../lib/pricing";
+import { ModelChoices } from "./ModelChoices";
 import type { ReactNode } from "react";
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -11,7 +11,6 @@ import { VOICE_LABELS, type VoiceState } from "./voice-state";
 import { ATTACHMENT_ACCEPT, type ComposerAttachment } from "./AttachmentClient";
 import { AttachmentIcon, AttachmentTray } from "./AttachmentChips";
 import { MentionPicker, type MentionItem } from "../features/media/ChatMedia";
-import { VoiceEngineMenuItems } from "../features/voice-engine";
 
 interface ComposerProps {
   /** Who answers: the agent picker (shown before the model menu). */
@@ -352,15 +351,6 @@ function formatSessionSpend(value: number): string {
   return value >= 0.01 ? `$${value.toFixed(2)}` : `$${value.toFixed(4)}`;
 }
 
-function monogram(id: string): string {
-  const vendor = id.split("/")[0] ?? id;
-  return vendor.slice(0, 1).toUpperCase();
-}
-
-function speed(ms?: number): string | null {
-  return ms === undefined ? null : `${(ms / 1000).toFixed(1)}s`;
-}
-
 /** Search + presets + voice brains, in a compact popover. */
 function ModelMenu(props: {
   catalog: ModelCatalog | null;
@@ -394,29 +384,12 @@ function ModelMenu(props: {
     };
   }, [open]);
 
-  const needle = query.trim().toLowerCase();
-  const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
-  const presets = (props.catalog?.presets ?? []).filter((preset) => matches(preset.label));
-  const free = props.activePreset?.id === "free";
   const droid = props.settings?.chatProvider === "droid";
   const droidModel = props.capabilities?.droidModel;
   const models = props.capabilities?.droidModels ?? [];
   const selectedId = props.settings?.droidModelId;
   const selectedModel = models.find((model) => model.id === selectedId);
   const label = !droid ? props.label : selectedId ? selectedModel?.label ?? "Select model" : "Droid";
-  const rank = (model: (typeof models)[number]) =>
-    model.id === selectedId ? 0 : model.description === "ChatGPT plan" ? 1 :
-    model.description !== "Droid" ? 2 : model.id.startsWith("gpt-") ? 3 : 4;
-  const filtered = models.filter((model) => matches(`${model.label} ${model.id} ${model.description}`))
-    .sort((a, b) => rank(a) - rank(b));
-  const selectDroid = (id: string | null) => {
-    props.onChange({ chatProvider: "droid", droidModelId: id });
-    setQuery("");
-    setOpen(false);
-  };
-  const voices = free ? [] : (props.catalog?.voice ?? []).filter((model) => matches(`${model.label} ${model.id}`));
-  const brains = needle ? (props.catalog?.llm ?? []).filter((model) => matches(`${model.label} ${model.id}`)) : [];
-
   return (
     <div className="modelMenu" ref={rootRef}>
       <button
@@ -466,132 +439,12 @@ function ModelMenu(props: {
             onChange={(event) => setQuery(event.target.value)}
           />
 
-          {droid ? (
-            !droidModel ? <p className="providerNote">Droid unavailable. Select OpenRouter to continue chatting.</p> :
-            <>
-              {selectedId && !selectedModel ? (
-                <p className="providerNote" role="alert">Your saved model is unavailable. Choose another Droid model.</p>
-              ) : null}
-              {!needle ? (
-                <button type="button" role="menuitemradio" aria-checked={!selectedId}
-                  className={`popoverItem${!selectedId ? " selected" : ""}`}
-                  onClick={() => selectDroid(null)}>
-                  <span className="monogram"><Icon name="sparkle" size={14} /></span>
-                  <span className="popoverLabel">{droidModel === "Droid default" ? droidModel : `Default · ${droidModel}`}</span>
-                  {!selectedId ? <Icon name="check" size={16} className="popoverCheck" /> : null}
-                </button>
-              ) : null}
-              {!models.length ? (
-                <p className="providerNote">Couldn’t load models. Check your Droid sign-in on the Mac and restart Sibyl.</p>
-              ) : !filtered.length ? (
-                <p className="popoverEmpty">No Droid models match “{query}”.</p>
-              ) : (
-                <div className="droidModels">
-                  <p className="popoverSection">Text chat &amp; project sorting · Account limits apply</p>
-                  {filtered.map((model) => (
-                    <button key={model.id} type="button" role="menuitemradio" aria-checked={model.id === selectedId}
-                      className={`popoverItem${model.id === selectedId ? " selected" : ""}`}
-                      onClick={() => selectDroid(model.id)} title={model.id}>
-                      <span className="popoverLabel">{model.label}</span>
-                      <span className="badge subtle">{model.description}</span>
-                      {model.id === selectedId ? <Icon name="check" size={16} className="popoverCheck" /> : null}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-          <>
-          {presets.length ? (
-            <>
-              <p className="popoverSection">Auto-picked presets</p>
-              {presets.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={preset.id === props.activePreset?.id}
-                  className={`popoverItem${preset.id === props.activePreset?.id ? " selected" : ""}`}
-                  onClick={() => {
-                    props.onChange(preset.settings);
-                    setOpen(false);
-                  }}
-                >
-                  <span className="monogram preset">{preset.id === "free" ? "0" : preset.label[0]}</span>
-                  <span className="popoverLabel">{preset.label}</span>
-                  {preset.id === "free" ? (
-                    <span className="badge subtle">Chat only · $0</span>
-                  ) : presetPriceShort(preset) ? (
-                    <span className="badge subtle" title={presetPriceShort(preset)!.title}>
-                      {presetPriceShort(preset)!.text}/100
-                    </span>
-                  ) : null}
-                  {preset.id === props.activePreset?.id ? <Icon name="check" size={16} className="popoverCheck" /> : null}
-                </button>
-              ))}
-            </>
-          ) : null}
-
-          {needle || free ? null : <VoiceEngineMenuItems onPicked={() => setOpen(false)} />}
-
-          {voices.length ? (
-            <>
-              <p className="popoverSection">Voice brain</p>
-              {voices.slice(0, needle ? 12 : 5).map((model) => {
-                const selected = model.id === props.settings?.voiceModel;
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={selected}
-                    className={`popoverItem${selected ? " selected" : ""}`}
-                    onClick={() => {
-                      props.onChange({ voiceModel: model.id });
-                      setOpen(false);
-                    }}
-                    title={model.id}
-                  >
-                    <span className="monogram">{monogram(model.id)}</span>
-                    <span className="popoverLabel">{model.label}</span>
-                    {speed(model.latencyMs) ? <span className="badge subtle">{speed(model.latencyMs)}</span> : null}
-                    {selected ? <Icon name="check" size={16} className="popoverCheck" /> : null}
-                  </button>
-                );
-              })}
-            </>
-          ) : null}
-
-          {brains.length ? (
-            <>
-              <p className="popoverSection">Deep work</p>
-              {brains.slice(0, 8).map((model) => {
-                const selected = model.id === props.settings?.llmModel;
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    className={`popoverItem${selected ? " selected" : ""}`}
-                    onClick={() => {
-                      props.onChange({ llmModel: model.id });
-                      setOpen(false);
-                    }}
-                  >
-                    <span className="monogram">{monogram(model.id)}</span>
-                    <span className="popoverLabel">{model.label}</span>
-                    {selected ? <Icon name="check" size={16} className="popoverCheck" /> : null}
-                  </button>
-                );
-              })}
-            </>
-          ) : null}
-
-          {!presets.length && !voices.length && !brains.length ? (
-            <p className="popoverEmpty">No models match “{query}”.</p>
-          ) : null}
-
-          </>
-          )}
+          <ModelChoices catalog={props.catalog} capabilities={props.capabilities} settings={props.settings}
+            activePreset={props.activePreset} query={query} onPick={(patch) => {
+              props.onChange(patch);
+              setQuery("");
+              setOpen(false);
+            }} />
           <div className="popoverDivider" />
           <button
             type="button"

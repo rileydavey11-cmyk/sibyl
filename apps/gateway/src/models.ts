@@ -17,7 +17,7 @@ export function chatCatalog(catalog: ModelCatalog | undefined, provider: string)
     ...catalog,
     llm: [
       ...catalog.llm.filter((item) => item.id !== FREE_ROUTER_MODEL),
-      { id: FREE_ROUTER_MODEL, label: "OpenRouter Free", costPer100Turns: 0 }
+      { id: FREE_ROUTER_MODEL, label: "OpenRouter Free", costPer100Turns: 0, usageRatio: 0 }
     ],
     presets: [
       { id: "free", label: "Free", settings: { llmModel: FREE_ROUTER_MODEL }, costPer100Messages: 0 },

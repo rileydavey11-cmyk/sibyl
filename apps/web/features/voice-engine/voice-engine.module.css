@@ -74,19 +74,3 @@
 .sectionTitle {
   font-size: 14px;
 }
-
-/* ── composer model menu ── */
-
-.menuPrice {
-  color: var(--text-2);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.menuNote {
-  color: var(--text-3);
-  font-size: 12px;
-  padding: 2px 12px 6px;
-}

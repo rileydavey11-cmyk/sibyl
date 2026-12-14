@@ -461,7 +461,7 @@ test("Droid handles chat and project sorting without OpenRouter fallback and pre
   const router: Recorded = { llm: [] };
   const droid: Recorded = { llm: [] };
   const mock = providers(() => "Router reply", router);
-  mock.droidModels = [{ id: "plan:gpt", label: "My GPT", description: "ChatGPT plan" }];
+  mock.droidModels = [{ id: "plan:gpt", label: "My GPT", description: "ChatGPT plan", upstreamModelId: "gpt-6.2-sol" }];
   mock.droid = providers((_, n) => {
     if (n === 2) throw new Error("Droid needs sign-in");
     return n === 3 ? "[1]" : "Droid reply";
