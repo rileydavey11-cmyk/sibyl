@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ModelCatalog, ModelOption, ModelPreset, SessionCapabilities, SessionSettings } from "@open-gpt-live/protocol";
 import { useVoiceEngineMenuItems } from "../features/voice-engine";
-import { benchmarkDate, formatUsage, powerIndex, powerReference } from "../lib/model-comparison";
+import { benchmarkDate, modelFigures, powerReference } from "../lib/model-comparison";
 import { presetPriceShort } from "../lib/pricing";
 import { Icon } from "./Icon";
 
@@ -120,8 +120,7 @@ export function ModelChoices(props: {
       <p className="popoverSection">{name}</p>
       {choices.map((choice) => {
         const starred = favourites.has(choice.key);
-        const power = choice.model ? powerIndex(choice.model) : undefined;
-        const usage = formatUsage(choice.model?.usageRatio);
+        const { usage, power } = modelFigures(choice.model, models);
         return (
           <div className={`modelRow${choice.selected ? " selected" : ""}`} key={choice.key}>
             <button type="button" className="popoverItem modelSelect" role="menuitemradio"
@@ -135,7 +134,7 @@ export function ModelChoices(props: {
                 </span>
               </span>
               <span className="modelMetric" aria-label={`Usage ${usage}`}>{usage}</span>
-              <span className="modelMetric" aria-label={`Power ${power ?? "unknown"}`}>{power ?? "—"}</span>
+              <span className="modelMetric" aria-label={`Power ${power}`}>{power}</span>
             </button>
             <button type="button" className="modelStar" role="menuitemcheckbox" aria-checked={starred}
               aria-label={`${starred ? "Remove" : "Add"} ${choice.label} ${starred ? "from" : "to"} favourites`}
@@ -157,10 +156,10 @@ export function ModelChoices(props: {
       <details className="modelGuide">
         <summary><span>Model <Icon name="chevronDown" size={12} /></span><span>Usage</span><span>Power</span></summary>
         <p><strong>1× = GPT-6.2 Sol.</strong> {droid
-          ? "Relative Factory credits for equal token counts. Linked plans have their own limits."
-          : "Relative OpenRouter text prices for 16,000 input and 1,300 output tokens. Audio and tools cost extra."}</p>
+          ? "Relative Factory credits for equal token counts. For ChatGPT, ≈ uses the matching Droid rate. Your plan may count usage differently."
+          : "Relative OpenRouter text prices for 16,000 input and 1,300 output tokens. Presets show their chat model. Audio and tools cost extra."}</p>
         <p><strong>100 = {powerReference}.</strong> Highest tested Droid Core model. Scores compare best-effort pass rates on Factory’s engineering tasks ({benchmarkDate}). Everyday chat may differ.</p>
-        <p>A dash means no comparable data. Presets show their chat model.</p>
+        <p>≈ marks an estimate. Power estimates use the standard speed or a nearby tested version in the same family. A dash means no close match.</p>
       </details>
       {pinned.length ? section("Favourites", pinned) : null}
       {[...groups].map(([name, choices]) => section(name, choices))}
