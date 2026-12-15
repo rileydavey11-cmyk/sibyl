@@ -123,6 +123,10 @@ describe("model access", () => {
     const info = await checkOpenRouterKey("sk-or-v1-abcdefghijklmnopqrstuvwxyz1234", { fetch });
     expect(seen).toEqual(["https://openrouter.ai/api/v1/key Bearer sk-or-v1-abcdefghijklmnopqrstuvwxyz1234"]);
     expect(info).toMatchObject({ last4: "1234", label: "Team", limitUsd: 10, usageUsd: 2.5, remainingUsd: 7.5, freeTier: false });
+    const zero = async () => ({ ok: true, status: 200, json: async () => ({ data: { limit: 0, usage: 0, is_free_tier: true } }) });
+    await expect(checkOpenRouterKey("sk-or-v1-abcdefghijklmnopqrstuvwxyz1234", { fetch: zero })).resolves.toMatchObject({ remainingUsd: 0, freeTier: true });
+    const malformed = async () => ({ ok: true, status: 200, json: async () => ({}) });
+    await expect(checkOpenRouterKey("sk-or-v1-abcdefghijklmnopqrstuvwxyz1234", { fetch: malformed })).rejects.toMatchObject({ code: "check_failed" });
     const rejected = async () => ({ ok: false, status: 401, json: async () => ({}) });
     await expect(checkOpenRouterKey("sk-or-v1-abcdefghijklmnopqrstuvwxyz1234", { fetch: rejected })).rejects.toMatchObject({ code: "invalid_key" });
     await expect(checkOpenRouterKey("short", { fetch })).rejects.toMatchObject({ code: "invalid_key" });

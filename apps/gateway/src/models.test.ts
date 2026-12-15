@@ -58,8 +58,17 @@ test("OPENROUTER_API_KEY selects the OpenRouter preset for LLM, STT, and TTS", (
   assert.equal(config.extraHeaders["X-Title"], "Zenith");
 });
 
-test("LLM_PROVIDER=openrouter without a key fails fast", () => {
-  assert.throws(() => loadGatewayRuntimeConfig({ LLM_PROVIDER: "openrouter" }), /OPENROUTER_API_KEY/);
+test("personal Zenith can open without AI, while hosted OpenRouter still requires a key", () => {
+  assert.equal(loadGatewayRuntimeConfig({ NODE_ENV: "development" }).provider, "openrouter");
+  const env = { LLM_PROVIDER: "openrouter", MODEL_SELECTION: "auto", TTS_ENABLED: "true", NODE_ENV: "production" };
+  for (const key of [undefined, "", "sk-or-your-key"]) {
+    const config = loadGatewayRuntimeConfig({ ...env, OPENROUTER_API_KEY: key, OPENAI_API_KEY: "sk-unrelated" });
+    assert.equal(config.llm.apiKey, undefined);
+    assert.equal(config.modelSelection, "manual");
+    assert.equal(config.ttsEnabled, false);
+    assert.equal(config.provider, "openrouter");
+  }
+  assert.throws(() => loadGatewayRuntimeConfig({ ...env, SIBYL_MODE: "hosted" }), /OPENROUTER_API_KEY/);
 });
 
 test("per-model params stay server-side and merge with group params", () => {

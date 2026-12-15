@@ -1,5 +1,6 @@
 "use client";
 
+import { providerLocked } from "../lib/chat-providers";
 import { usd } from "../lib/pricing";
 import { Icon } from "./Icon";
 import type {
@@ -29,6 +30,9 @@ const WAITING = <p className="muted center">Waiting for Zenith to connect…</p>
 export function ModelsSettings(props: SectionProps & { activePresetId: string | null }) {
   const { catalog, settings, capabilities } = props;
   if (!catalog || !settings) return WAITING;
+  if (providerLocked(capabilities)) return (
+    <p className="muted center"><Icon name="lock" size={16} /> Connect OpenRouter to use these models and voice settings.</p>
+  );
   return (
     <div className="settingsStack">
       <section className="settingsGroup" aria-labelledby="settings-presets">
@@ -104,6 +108,9 @@ export function ModelsSettings(props: SectionProps & { activePresetId: string | 
 export function VoiceSettings(props: SectionProps) {
   const { catalog, settings, capabilities } = props;
   if (!catalog || !settings) return WAITING;
+  if (providerLocked(capabilities)) return (
+    <p className="muted center"><Icon name="lock" size={16} /> Connect OpenRouter to use these models and voice settings.</p>
+  );
   return (
     <div className="fieldStack">
       <Toggle

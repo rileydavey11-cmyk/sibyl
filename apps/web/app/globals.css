@@ -1826,13 +1826,19 @@ img[src="/brand/zenith.png"] {
   background: var(--subtle);
 }
 .providerPicker button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   flex: 1;
-  height: 40px;
+  min-width: 0;
+  padding: 0 4px;
+  min-height: 44px;
   background: transparent;
   border-color: transparent;
   font-size: 14px;
 }
-.providerPicker button:disabled { opacity: .55; }
+.providerPicker button:disabled { color: var(--text-2); opacity: .85; cursor: not-allowed; }
 .providerNote {
   margin: 10px 12px;
   color: var(--text-2);

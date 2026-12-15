@@ -18,6 +18,7 @@ import {
 import { GenUiView, type GenUiAction } from "../../components/GenUiView";
 import { IndigoWave } from "../../components/IndigoWave";
 import { Composer } from "../../components/Composer";
+import { providerLocked } from "../../lib/chat-providers";
 import { FreeUsageBar } from "../../components/FreeUsageBar";
 import { QueueStack, type QueuedMessage } from "../../components/QueueStack";
 import { Sidebar } from "../../components/Sidebar";
@@ -221,7 +222,8 @@ export function ChatScreen({ active }: { active: boolean }) {
     activePresetId
   } = gateway;
   const droid = settings?.chatProvider === "droid";
-  const chatOnly = droid || activePresetId === "free";
+  const locked = providerLocked(gateway.capabilities, settings?.chatProvider);
+  const chatOnly = locked || droid || activePresetId === "free";
   const router = useRouter();
   const pathname = usePathname() ?? "/";
   const shell = useShell();
@@ -393,10 +395,10 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   const canSend = useMemo(
     () =>
-      connected &&
+      connected && !locked &&
       !attachments.some((item) => item.status === "uploading") &&
       (input.trim().length > 0 || attachments.some((item) => item.status === "ready")),
-    [connected, input, attachments]
+    [connected, locked, input, attachments]
   );
 
   // The gateway owns the socket; the chat follows its lifecycle and messages.
@@ -1085,7 +1087,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   ): void {
     const text = (overrideText ?? input).trim();
     const socket = socketRef.current;
-    if (!socket || !connected || activeRequestIdRef.current || (!text && !files?.length) || (mediaSpec && !text)) {
+    if (locked || !socket || !connected || activeRequestIdRef.current || (!text && !files?.length) || (mediaSpec && !text)) {
       return;
     }
     void playerRef.current?.unlock();
@@ -2091,7 +2093,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   // Send the next queued message as soon as Sibyl is free.
   useEffect(() => {
-    if (!connected || activeRequestId || recording || queue.length === 0) return;
+    if (locked || !connected || activeRequestId || recording || queue.length === 0) return;
     const timer = window.setTimeout(() => {
       if (activeRequestIdRef.current) return;
       const [next, ...rest] = queue;
@@ -2100,7 +2102,7 @@ export function ChatScreen({ active }: { active: boolean }) {
       sendWithTransition(next.text, next.attachments, next.media);
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [connected, activeRequestId, recording, queue]);
+  }, [locked, connected, activeRequestId, recording, queue]);
 
   // Follow new content unless the user scrolled up to read.
   useEffect(() => {
@@ -2185,6 +2187,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   /** Send now if Sibyl is free, otherwise add to the queue. */
   function submitText(raw: string, fromComposer = false): void {
+    if (locked) return;
     const text = raw.trim();
     const uploaded = fromComposer ? toAttachmentRefs(attachments) : [];
     if (fromComposer && attachments.some((item) => item.status === "uploading")) return;
@@ -2256,6 +2259,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   }
 
   function sendQueuedNow(id: string): void {
+    if (locked) return;
     const item = queue.find((entry) => entry.id === id);
     if (!item) return;
     setQueue((items) => items.filter((entry) => entry.id !== id));
@@ -2293,6 +2297,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   }
 
   function sendQueueTogether(): void {
+    if (locked) return;
     if (queue.length === 0) return;
     const combined = queue.map((entry) => entry.text).filter(Boolean).join("\n\n");
     const files = queue.flatMap((entry) => entry.attachments ?? []).slice(0, MAX_ATTACHMENTS);
@@ -2363,7 +2368,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     <div ref={chatRoot} className={`chatScreen${sidebarOpen ? " sidebarOpen" : ""}`} hidden={!active}>
       <Sidebar
         open={sidebarOpen}
-        catalog={catalog}
+        catalog={providerLocked(gateway.capabilities) ? null : catalog}
         settings={settings}
         conversations={conversations}
         activeConversationId={conversationId}
@@ -2747,7 +2752,7 @@ export function ChatScreen({ active }: { active: boolean }) {
                 onSendTogether={sendQueueTogether}
                 onClear={() => setQueue([])}
               />
-              {activePresetId === "free" ? (
+              {!locked && activePresetId === "free" ? (
                 <FreeUsageBar quota={usage?.freeRequests} connected={connected} refresh={gateway.requestUsage} />
               ) : null}
               <Composer

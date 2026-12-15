@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { createDroidProvider, listDroidModels } from "./droid.js";
+import { createDroidProvider, droidSignedIn, listDroidModels } from "./droid.js";
 
 test("Droid accepts only chat text on stdin, restricts tools and returns just the assistant reply", async () => {
   const dir = await mkdtemp(join(tmpdir(), "droid-test-"));
@@ -67,4 +67,20 @@ console.log(JSON.stringify({id:request.id,result:{models:[
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("Droid requires verified authentication even with readable credentials and cached models", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "droid-check-"));
+  const binary = join(dir, "fake droid");
+  try {
+    await writeFile(binary, `#!${process.execPath}
+if (!process.argv.includes("doctor")) process.exit(1);
+console.log(JSON.stringify({results: [
+  {id: "auth.credentials", status: "pass"},
+  {id: "auth.verify", status: process.env.FACTORY_API_KEY || "warn"}
+]}));`, { mode: 0o700 });
+    expect(await droidSignedIn({ binary })).toBe(false);
+    expect(await droidSignedIn({ binary, apiKey: "fail" })).toBe(false);
+    expect(await droidSignedIn({ binary, apiKey: "pass" })).toBe(true);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

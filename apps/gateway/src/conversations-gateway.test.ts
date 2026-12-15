@@ -519,3 +519,28 @@ test("a restored Droid selection with a disabled bridge never sends a message to
     } finally { close(); }
   }, { providerName: "openrouter" });
 });
+
+test("a locked OpenRouter cannot send, save or divert a draft, even with Droid available", async () => {
+  const router: Recorded = { llm: [] };
+  const droid: Recorded = { llm: [] };
+  const mock = providers(() => "Router", router);
+  mock.openRouterAvailable = false;
+  mock.droid = providers(() => "Droid", droid).llm;
+  await withGateway(mock, async ({ port }) => {
+    const { client, close } = await connect(port);
+    try {
+      const config = await client.waitFor<ServerSessionConfigMessage>((m) => m.type === WS_EVENTS.SESSION_CONFIG);
+      assert.deepEqual(config.capabilities.chatProviders, { openrouter: false, droid: true });
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: "locked", text: "Private draft" });
+      await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === "locked" && m.reason === "error");
+      assert.equal((await listAfter(client)).items.length, 0);
+      assert.equal(droid.llm.length, 0);
+      client.send({ type: WS_EVENTS.SESSION_UPDATE, settings: { chatProvider: "droid" } });
+      client.send({ type: WS_EVENTS.USER_TEXT, requestId: "ok", text: "New message" });
+      await client.waitFor((m) => m.type === WS_EVENTS.LLM_DONE && m.requestId === "ok");
+      assert.equal(router.llm.length, 0);
+      assert.equal(droid.llm.length, 1);
+      assert.ok(!JSON.stringify(droid.llm).includes("Private draft"));
+    } finally { close(); }
+  }, { providerName: "openrouter" });
+});

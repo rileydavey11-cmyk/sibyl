@@ -30,6 +30,23 @@ function droidEnv(apiKey?: string) {
   return { HOME, PATH, USER, TMPDIR, LANG, ...(apiKey ? { FACTORY_API_KEY: apiKey } : {}) };
 }
 
+/** The CLI can list models even when signed out. Only trust the account check,
+ * never a credential file, a cached catalog or the overall diagnostics status. */
+export async function droidSignedIn(config: DroidConfig): Promise<boolean> {
+  const binary = config.binary ?? await droidBinary();
+  return new Promise((resolve) => {
+    execFile(binary, ["--no-telemetry", "doctor", "--checks", "auth", "--timeout", "4000", "--json"],
+      { env: droidEnv(config.apiKey), cwd: tmpdir(), timeout: 6000, maxBuffer: 256 * 1024 },
+      (error, stdout) => {
+        if (error?.killed) return resolve(false);
+        try {
+          const results = JSON.parse(stdout)?.results;
+          resolve(Array.isArray(results) && results.some(r => r?.id === "auth.verify" && r.status === "pass"));
+        } catch { resolve(false); }
+      });
+  });
+}
+
 async function isolatedSettings(cwd: string) {
   const settings = join(cwd, "settings.json");
   await writeFile(settings, JSON.stringify({ hooks: { hooksDisabled: true } }), { mode: 0o600 });

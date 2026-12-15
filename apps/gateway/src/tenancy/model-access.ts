@@ -57,7 +57,10 @@ async function requestKeyData(key: string, options: KeyOptions): Promise<Record<
   if (response.status === 401 || response.status === 403) throw new ModelAccessError(400, "invalid_key", "OpenRouter didn't accept this key. Check that you copied all of it.");
   if (!response.ok) throw new ModelAccessError(502, "check_failed", `OpenRouter couldn't check the key (HTTP ${response.status}). Try again in a moment.`);
   const body = (await response.json().catch(() => ({}))) as { data?: Record<string, unknown> };
-  return body.data ?? {};
+  if (!body?.data || typeof body.data !== "object" || Array.isArray(body.data) || !Object.keys(body.data).length) {
+    throw new ModelAccessError(502, "check_failed", "OpenRouter did not return key information.");
+  }
+  return body.data;
 }
 
 /** Keep quota reads separate from the stored key status and never send key metadata to chat. */

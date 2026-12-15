@@ -147,6 +147,7 @@ function chatOnly(model?: string): boolean {
 
 export interface GatewayProviders {
   llm: LLMProvider;
+  openRouterAvailable?: boolean;
   droid?: LLMProvider;
   droidModels?: ModelCatalog["llm"];
   stt: STTProvider;
@@ -1253,14 +1254,16 @@ class GatewayConnection implements VoiceSessionPort {
       return;
     }
 
-    if (this.chatOnlyModel && (
+    const locked = this.providerLockMessage;
+    const voiceOrMedia = (
       message.type === WS_EVENTS.VAD_SPEECH_START || message.type === WS_EVENTS.VAD_SPEECH_END ||
       message.type === WS_EVENTS.AUDIO_CHUNK || message.type === VOICE_LATENCY_EVENTS.SPEECH_PAUSE ||
       message.type === REALTIME_EVENTS.JOIN || message.type === AGENT_EVENTS.VOICE_PREVIEW ||
       (message.type === WS_EVENTS.USER_TEXT && message.media)
-    )) {
+    );
+    if ((locked && message.type === WS_EVENTS.USER_TEXT) || ((locked || this.chatOnlyModel) && voiceOrMedia)) {
       const requestId = "requestId" in message ? message.requestId : undefined;
-      this.send({ type: "error", requestId, message: "Select an OpenRouter voice or media preset to use this feature." });
+      this.send({ type: "error", requestId, message: locked ?? "Select an OpenRouter voice or media preset to use this feature." });
       if (requestId && message.type === WS_EVENTS.USER_TEXT) {
         this.send({ type: WS_EVENTS.LLM_DONE, requestId, reason: "error" });
       }
@@ -1678,9 +1681,17 @@ class GatewayConnection implements VoiceSessionPort {
   }
 
   private get droidDisabledMessage() {
-    return this.config.env.SIBYL_DROID === "remote"
-      ? "Remote Droid is unavailable. Run Connect Remote Droid.command, then restart Zenith."
-      : "Droid is disabled. Open Connect Droid.command on your Mac, then restart Zenith.";
+    return "Droid is disabled. Connect a valid account or choose another provider.";
+  }
+
+  private get providerLockMessage(): string | undefined {
+    if (this.session.settings.chatProvider === "droid") {
+      return this.providers.droid ? undefined : this.droidDisabledMessage;
+    }
+    if (this.providers.openRouterAvailable === false) {
+      return "OpenRouter is locked. Connect a valid key or choose another provider.";
+    }
+    return undefined;
   }
 
   private chatProvider(model?: string): LLMProvider {
@@ -1715,6 +1726,7 @@ class GatewayConnection implements VoiceSessionPort {
     model: string | undefined,
     requestId: string
   ): { model: string | undefined } | undefined {
+    if (this.providerLockMessage) return undefined;
     // Never redirect a pending turn to a different provider while context is loading.
     if ((this.chatOnlyModel === DROID_ROUTE) !== (model === DROID_ROUTE)) return undefined;
     if (feature === "voice" && this.chatOnlyModel) return undefined;
@@ -1818,6 +1830,9 @@ class GatewayConnection implements VoiceSessionPort {
   private capabilities(): SessionCapabilities {
     return {
       provider: this.config.providerName,
+      ...(this.config.providerName === "openrouter" ? {
+        chatProviders: { openrouter: this.providers.openRouterAvailable !== false, droid: Boolean(this.providers.droid) }
+      } : {}),
       ...(this.config.env.SIBYL_DROID === "remote" ? { droidRemote: true } : {}),
       ...(this.providers.droid ? {
         droidModel: this.config.env.SIBYL_DROID === "remote" ? "Remote Droid" : this.config.env.SIBYL_DROID_MODEL?.trim() || "Droid default",
@@ -2706,7 +2721,7 @@ class GatewayConnection implements VoiceSessionPort {
   private warmUpVoice(): void {
     const live = this.config.live;
     const model = this.session.settings.voiceModel;
-    if (!live?.warmUp || !model || this.disposed || this.chatOnlyModel) return;
+    if (!live?.warmUp || !model || this.disposed || this.chatOnlyModel || this.providerLockMessage) return;
     if (this.config.providerName === "openrouter" && !this.session.userChosen.has("voiceModel")) return;
     // No warm-up spend when the budget (or an organization's AI credits) would block the turn anyway.
     const { meter, ownerId } = this.config.runtime;

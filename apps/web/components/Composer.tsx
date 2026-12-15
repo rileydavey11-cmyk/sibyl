@@ -1,5 +1,6 @@
 "use client";
 
+import { chatProviders, providerLocked } from "../lib/chat-providers";
 import { ModelChoices } from "./ModelChoices";
 import type { ReactNode } from "react";
 
@@ -117,7 +118,8 @@ export function Composer(props: ComposerProps) {
   }, [props.value]);
 
   const droid = props.settings?.chatProvider === "droid";
-  const chatOnly = droid || props.activePresetId === "free";
+  const locked = providerLocked(props.capabilities, props.settings?.chatProvider);
+  const chatOnly = locked || droid || props.activePresetId === "free";
   const voiceActive = props.liveMode || props.pushToTalk;
   const activePreset = props.catalog?.presets?.find((preset) => preset.id === props.activePresetId);
   const voiceModel = props.catalog?.voice?.find((model) => model.id === props.settings?.voiceModel);
@@ -288,8 +290,8 @@ export function Composer(props: ComposerProps) {
               type="button"
               className={`roundBtn voiceBtn${props.liveMode ? " on" : ""}${props.pushToTalk ? " holding" : ""}`}
               aria-pressed={props.liveMode}
-              aria-label={chatOnly ? (droid ? "Voice unavailable in Droid" : "Voice unavailable in Free") : props.liveMode ? "End voice conversation" : "Talk to Zenith (hold to talk once)"}
-              title={chatOnly ? "Select a voice-enabled OpenRouter preset" : props.liveMode ? "End voice" : "Tap for hands-free · hold to talk"}
+              aria-label={locked ? "Voice unavailable without a connected provider" : chatOnly ? (droid ? "Voice unavailable in Droid" : "Voice unavailable in Free") : props.liveMode ? "End voice conversation" : "Talk to Zenith (hold to talk once)"}
+              title={locked ? "Connect a provider to use voice" : chatOnly ? "Select a voice-enabled OpenRouter preset" : props.liveMode ? "End voice" : "Tap for hands-free · hold to talk"}
               disabled={chatOnly || !props.connected || (props.responding && !props.liveMode && !props.pushToTalk)}
               onPointerDown={(event) => {
                 event.preventDefault();
@@ -386,11 +388,13 @@ function ModelMenu(props: {
 
   const droid = props.settings?.chatProvider === "droid";
   const remote = props.capabilities?.droidRemote;
-  const droidModel = props.capabilities?.droidModel;
+  const locked = providerLocked(props.capabilities, props.settings?.chatProvider);
+  const noneAvailable = chatProviders.every(provider => providerLocked(props.capabilities, provider));
   const models = props.capabilities?.droidModels ?? [];
   const selectedId = props.settings?.droidModelId;
   const selectedModel = models.find((model) => model.id === selectedId);
-  const label = !droid ? props.label : selectedId || remote ? selectedModel?.label ?? "Select model" : "Droid";
+  const label = locked ? (noneAvailable ? "No provider" : "Select provider")
+    : !droid ? props.label : selectedId || remote ? selectedModel?.label ?? "Select model" : "Droid";
   return (
     <div className="modelMenu" ref={rootRef}>
       <button
@@ -401,10 +405,10 @@ function ModelMenu(props: {
         onClick={() => setOpen((value) => !value)}
       >
         <span className="modelPillIcon" aria-hidden>
-          <Icon name="layers" size={19} />
+          <Icon name={locked ? "lock" : "layers"} size={19} />
         </span>
         <span className="modelPillLabel" title={droid ? `Droid · ${label}` : label}>{label}</span>
-        {props.activePreset ? <span className="badge">Auto</span> : null}
+        {!locked && props.activePreset ? <span className="badge">Auto</span> : null}
         <Icon name="chevronDown" size={14} />
       </button>
 
@@ -412,43 +416,52 @@ function ModelMenu(props: {
         <div className="popover" role="menu">
           {props.capabilities?.provider === "openrouter" ? (
             <div className="segmented providerPicker" role="group" aria-label="Chat provider">
-              {(["openrouter", "droid"] as const).map((provider) => {
-                const selected = (provider === "droid") === droid;
+              {chatProviders.map((provider) => {
+                const unavailable = providerLocked(props.capabilities, provider);
+                const selected = !unavailable && (provider === "droid") === droid;
+                const name = provider === "droid" ? (remote ? "Droid remote" : "Droid") : "OpenRouter";
                 return (
                   <button key={provider} type="button" role="menuitemradio" aria-checked={selected}
                     className={selected ? "active" : ""}
-                    disabled={provider === "droid" && !droidModel}
+                    disabled={unavailable}
+                    aria-label={unavailable ? name + ", locked" : name}
                     onClick={() => {
                       setQuery("");
                       if (!selected) props.onChange({ chatProvider: provider });
                     }}>
-                    {provider === "droid" ? (remote ? "Droid remote" : "Droid") : "OpenRouter"}
+                    {unavailable && <Icon name="lock" size={15} />}
+                    {name}
                   </button>
                 );
               })}
             </div>
           ) : null}
-          {props.capabilities?.provider === "openrouter" && !droidModel ? (
-            <p className="providerNote">Open {remote ? "Connect Remote Droid.command" : "Connect Droid.command"} on your Mac, then restart Zenith.</p>
-          ) : null}
-          {remote && droid && droidModel ? (
-            <p className="providerNote">Chat history goes to Factory. Remote usage may be billed separately.</p>
-          ) : null}
-          <input
-            className="popoverSearch"
-            autoFocus={window.matchMedia("(pointer: fine)").matches}
-            aria-label="Search models"
-            placeholder={droid ? "Search Droid models…" : "Search models…"}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          {locked ? (
+            <p className="providerNote" role="status">
+              {noneAvailable ? "No AI provider connected. Connect an account to use chat." : "Choose a connected provider to use chat."}
+            </p>
+          ) : (
+            <>
+              {remote && droid ? (
+                <p className="providerNote">Chat history goes to Factory. Remote usage may be billed separately.</p>
+              ) : null}
+              <input
+                className="popoverSearch"
+                autoFocus={window.matchMedia("(pointer: fine)").matches}
+                aria-label="Search models"
+                placeholder={droid ? "Search Droid models…" : "Search models…"}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
 
-          <ModelChoices catalog={props.catalog} capabilities={props.capabilities} settings={props.settings}
-            activePreset={props.activePreset} query={query} onPick={(patch) => {
-              props.onChange(patch);
-              setQuery("");
-              setOpen(false);
-            }} />
+              <ModelChoices catalog={props.catalog} capabilities={props.capabilities} settings={props.settings}
+                activePreset={props.activePreset} query={query} onPick={(patch) => {
+                  props.onChange(patch);
+                  setQuery("");
+                  setOpen(false);
+                }} />
+            </>
+          )}
           <div className="popoverDivider" />
           <button
             type="button"
@@ -464,7 +477,7 @@ function ModelMenu(props: {
             <span className="popoverLabel">All models &amp; voice settings</span>
             <span className="popoverChevron" aria-hidden>›</span>
           </button>
-          {!droid && props.sessionUsd !== undefined && props.onOpenUsage ? (
+          {!locked && !droid && props.sessionUsd !== undefined && props.onOpenUsage ? (
             <button
               type="button"
               className="popoverItem usageSpend"

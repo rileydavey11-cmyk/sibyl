@@ -86,12 +86,12 @@ if [[ ${1:-} == --setup-google || ${1:-} == --google-local || ${1:-} == --google
 fi
 if ! node --env-file=.env -e '
   const key = process.env.OPENROUTER_API_KEY;
-  process.exit(key && key !== "sk-or-your-key" ? 0 : 1)
+  process.exit((key && key !== "sk-or-your-key") || (key === "" && process.env.LLM_PROVIDER === "openrouter") ? 0 : 1)
 '; then
   echo "Get your own OpenRouter key at https://openrouter.ai/keys"
-  IFS= read -r -s -p "Paste the key here (hidden) and press Return: " key
+  IFS= read -r -s -p "Paste your key (hidden), or press Return to skip: " key
   echo
-  if [[ ! "$key" =~ ^sk-or-[A-Za-z0-9_-]+$ || "$key" == sk-or-your-key ]]; then
+  if [[ -n "$key" && ( ! "$key" =~ ^sk-or-[A-Za-z0-9_-]+$ || "$key" == sk-or-your-key ) ]]; then
     echo "That does not look like an OpenRouter key. Reopen Start Zenith.command to retry."
     exit 1
   fi

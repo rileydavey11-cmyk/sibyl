@@ -72,6 +72,7 @@ export function loadGatewayRuntimeConfig(
   const port = parseInteger(env.GATEWAY_PORT, 8787, "GATEWAY_PORT", 0, 65_535);
   const production = env.NODE_ENV === "production";
   const openRouterApiKey = nonEmpty(env.OPENROUTER_API_KEY);
+  const openAiKey = nonEmpty(env.OPENAI_API_KEY);
   const explicitProvider = optionalEnum(
     env.LLM_PROVIDER,
     ["openrouter", "openai"] as const,
@@ -79,15 +80,17 @@ export function loadGatewayRuntimeConfig(
   );
   const provider: GatewayRuntimeConfig["provider"] =
     explicitProvider === "openrouter" ||
-    (explicitProvider === undefined && openRouterApiKey && !nonEmpty(env.OPENAI_BASE_URL))
+    (explicitProvider === undefined && !nonEmpty(env.OPENAI_BASE_URL) &&
+      (openRouterApiKey || (!production && !openAiKey)))
       ? "openrouter"
       : "openai-compatible";
   const defaults = provider === "openrouter" ? OPENROUTER_DEFAULTS : OPENAI_DEFAULTS;
 
-  const openAiApiKey =
-    provider === "openrouter"
-      ? openRouterApiKey ?? nonEmpty(env.OPENAI_API_KEY)
-      : nonEmpty(env.OPENAI_API_KEY);
+  // Older installs put a Router key in OPENAI_API_KEY. Never check an unrelated key with OpenRouter.
+  const routerKey = openRouterApiKey ?? (openAiKey?.startsWith("sk-or-") ? openAiKey : undefined);
+  const openAiApiKey = provider === "openrouter"
+    ? (routerKey === "sk-or-your-key" ? undefined : routerKey)
+    : openAiKey;
   const openAiBaseUrl =
     provider === "openrouter"
       ? nonEmpty(env.OPENROUTER_BASE_URL) ?? OPENROUTER_BASE_URL
@@ -97,22 +100,24 @@ export function loadGatewayRuntimeConfig(
   const ttsApiKey = nonEmpty(env.TTS_API_KEY) ?? openAiApiKey;
   const ttsBaseUrl = nonEmpty(env.TTS_BASE_URL) ?? openAiBaseUrl;
 
-  if (provider === "openrouter" && !openAiApiKey) {
+  if (provider === "openrouter" && !openAiApiKey && env.SIBYL_MODE?.trim().toLowerCase() === "hosted") {
     throw new Error("LLM_PROVIDER=openrouter requires OPENROUTER_API_KEY");
   }
 
-  if (production && isOpenAIHostedUrl(openAiBaseUrl) && !openAiApiKey) {
+  // Personal workspaces remain usable with the OpenRouter picker locked.
+  const disconnected = provider === "openrouter" && !openAiApiKey;
+  if (production && !disconnected && isOpenAIHostedUrl(openAiBaseUrl) && !openAiApiKey) {
     throw new Error(
       "OPENAI_API_KEY is required for api.openai.com when NODE_ENV=production"
     );
   }
-  if (production && isOpenAIHostedUrl(sttBaseUrl) && !sttApiKey) {
+  if (production && !(disconnected && sttBaseUrl === openAiBaseUrl) && isOpenAIHostedUrl(sttBaseUrl) && !sttApiKey) {
     throw new Error(
       "STT_API_KEY or OPENAI_API_KEY is required for api.openai.com when NODE_ENV=production"
     );
   }
 
-  const ttsEnabled = parseBoolean(
+  const ttsEnabled = !(disconnected && !ttsApiKey && ttsBaseUrl === openAiBaseUrl) && parseBoolean(
     env.TTS_ENABLED,
     Boolean(ttsApiKey),
     "TTS_ENABLED"
@@ -128,7 +133,7 @@ export function loadGatewayRuntimeConfig(
     );
   }
 
-  const realtimeSttEnabled = parseBoolean(
+  const realtimeSttEnabled = !(disconnected && !sttApiKey && sttBaseUrl === openAiBaseUrl) && parseBoolean(
     env.STT_REALTIME_ENABLED,
     false,
     "STT_REALTIME_ENABLED"
@@ -179,7 +184,7 @@ export function loadGatewayRuntimeConfig(
     extraHeaders,
     genUiEnabled: parseBoolean(env.GENUI_ENABLED, true, "GENUI_ENABLED"),
     liveConversation: parseBoolean(env.LIVE_CONVERSATION, true, "LIVE_CONVERSATION"),
-    modelSelection:
+    modelSelection: disconnected ? "manual" :
       optionalEnum(env.MODEL_SELECTION, ["auto", "manual"] as const, "MODEL_SELECTION") ??
       (provider === "openrouter" ? "auto" : "manual"),
     modelStrategy:

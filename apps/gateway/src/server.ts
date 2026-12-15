@@ -26,14 +26,14 @@ import type { GatewayProviders, GatewayServerHandle, GatewayTenant, ModelUpdate 
 import { loadProjectEnvironment } from "./environment.js";
 import { createGatewayServer } from "./gateway.js";
 import { remoteDroid } from "./remote-droid.js";
-import { createDroidProvider, listDroidModels } from "./droid.js";
+import { createDroidProvider, droidSignedIn, listDroidModels } from "./droid.js";
 import { liveKitSpeechFromEnv } from "./voice/livekit-inference.js";
 import { createJsonLogger } from "./logger.js";
 import { deploymentMode } from "./tenancy/mode.js";
 import { TenantRegistry, tenantIdleMs, type TenantHandle } from "./tenancy/registry.js";
 import { paymentProviderFromEnv } from "./tenancy/credits.js";
 import { PresenceStore } from "./presence/store.js";
-import { createFreeRequestReader, keyFingerprint, OPENROUTER_API_BASE } from "./tenancy/model-access.js";
+import { checkOpenRouterKey, createFreeRequestReader, keyFingerprint, OPENROUTER_API_BASE } from "./tenancy/model-access.js";
 import { OrganizationService } from "./tenancy/organizations.js";
 import { createHostedRouting } from "./tenancy/hosted.js";
 import { SignupService } from "./identity/signup.js";
@@ -149,7 +149,7 @@ async function main(): Promise<void> {
       runtime.readFreeRequests = createFreeRequestReader(tenantKey);
     }
     let tenantModels = serverModels();
-    if (ownKey && config.modelSelection === "auto") {
+    if (ownKey && tenantConfig.modelSelection === "auto") {
       const fingerprint = keyFingerprint(tenantKey);
       let scouted = ownCatalogs.get(fingerprint);
       if (!scouted) {
@@ -167,24 +167,32 @@ async function main(): Promise<void> {
     const holder: { current: ModelUpdate } = { current: tenantModels };
     const tenantModelsNow = () => holder.current;
     const providers = createProviders(tenantConfig);
-    const personalDroid = !hosted && tenantConfig.provider === "openrouter";
-    if (personalDroid && process.env.SIBYL_DROID === "remote") {
+    const personalPicker = !hosted && tenantConfig.provider === "openrouter";
+    // Verify the account without generating text. Zero paid credit still allows Free.
+    if (personalPicker) {
+      providers.openRouterAvailable = Boolean(tenantKey) && await checkOpenRouterKey(tenantKey, {
+        baseUrl: tenantConfig.llm.baseUrl
+      }).then(() => true, () => false);
+    }
+    if (personalPicker && process.env.SIBYL_DROID === "remote") {
       try {
         const remote = remoteDroid(process.env);
-        providers.droidModels = await remote.listModels();
+        providers.droidModels = await remote.listModels(true);
         providers.droid = remote.provider;
       } catch {
         // Keep non-Droid features available, but never substitute another provider.
         logger.warn("droid.remote_unavailable", {});
       }
-    } else if (personalDroid && process.env.SIBYL_DROID === "true") {
+    } else if (personalPicker && process.env.SIBYL_DROID === "true") {
       const droid = {
         model: process.env.SIBYL_DROID_MODEL?.trim(),
         apiKey: process.env.FACTORY_API_KEY?.trim()
       };
-      providers.droid = createDroidProvider(droid);
-      providers.droidModels = await listDroidModels(droid).catch(() => []);
-      if (!providers.droidModels.length) logger.warn("droid.catalog_unavailable", {});
+      if (await droidSignedIn(droid).catch(() => false)) {
+        providers.droidModels = await listDroidModels(droid).catch(() => []);
+        if (providers.droidModels.length) providers.droid = createDroidProvider(droid);
+      }
+      if (!providers.droid) logger.warn("droid.unavailable", {});
     }
     // Knowledge OCR (images, scanned PDFs) picks its vision model from the live catalog.
     runtime.knowledge?.ocr?.useCatalog(() => tenantModelsNow().catalog);
