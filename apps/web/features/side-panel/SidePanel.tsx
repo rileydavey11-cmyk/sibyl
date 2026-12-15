@@ -70,7 +70,14 @@ interface LayoutProps {
 }
 
 /** The chat plus its side panel. */
-export function SidePanelLayout({ conversationId, sources, active, onVisualAction, children }: LayoutProps) {
+// Text-only deployments have no browser, computer or activity feed. Keep
+// the same layout without mounting their store, listeners and shortcuts.
+export function SidePanelLayout({ sources, ...rest }: Omit<LayoutProps, "sources"> & { sources: SidePanelSources | null }) {
+  if (!sources) return <div className={styles.workspace}>{rest.children}</div>;
+  return <ActivityPanel {...rest} sources={sources} />;
+}
+
+function ActivityPanel({ conversationId, sources, active, onVisualAction, children }: LayoutProps) {
   const state = useSidePanelStore();
   const { dispatch } = state;
   const sheet = useMediaQuery(SHEET_QUERY);

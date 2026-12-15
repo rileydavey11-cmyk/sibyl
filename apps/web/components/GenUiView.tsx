@@ -1,5 +1,6 @@
 "use client";
 
+import "@openuidev/react-ui/styles/index.css";
 import { Component, useEffect, useRef, type ReactNode } from "react";
 import {
   BuiltinActionType,

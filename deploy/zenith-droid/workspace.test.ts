@@ -42,6 +42,12 @@ test("the public site cannot claim the account, access data, or use either backe
   expect(await (await worker.fetch(new Request(url+"/c/123",{headers}),env)).text()).toBe("/index.html");
   const rsc=await worker.fetch(new Request(url+"/daily",{headers:{...headers,RSC:"1"}}),env);
   expect(await rsc.text()).toBe("/daily.rsc");
+  for (const [link, page] of [["settings/models","settings"],["admin/users","settings"],["routines","daily"],["media","library"]]) {
+    const legacy = await worker.fetch(new Request(url+"/"+link,{headers}),env);
+    expect(await legacy.text()).toBe("/"+page+".html");
+  }
+  const setup = await worker.fetch(new Request(url+"/setup",{headers}),env);
+  expect(setup.headers.get("location")).toBe("/");
   expect(rsc.headers.get("Content-Type")).toBe("text/x-component");
   expect((await worker.fetch(new Request(url+"/gateway/",{headers:{...headers,Upgrade:"websocket",Origin:"https://other.test"}}),env)).status).toBe(403);
   expect((await worker.fetch(new Request(url+"/models",{headers}),env)).status).toBe(401);

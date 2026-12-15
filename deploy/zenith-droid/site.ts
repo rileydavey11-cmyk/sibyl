@@ -75,7 +75,7 @@ export async function site(request: Request, env: SiteEnv) {
   }
   if (request.method !== "GET" && request.method !== "HEAD") return json({error:"Unsupported method"},405);
   if (env.ASSETS && (path.startsWith("/_next/static/") ||
-      ["/apple-icon.png", "/manifest.webmanifest", "/icon.png", "/brand/zenith.png", "/vad-worklet.js"].includes(path))) {
+      ["/apple-icon.png", "/manifest.webmanifest", "/icon.png", "/brand/zenith.png"].includes(path))) {
     return env.ASSETS.fetch(request);
   }
   const token = request.headers.get("cookie")?.match(/(?:^|;\s*)__Host-zenith=([^;]+)/)?.[1] ?? "";
@@ -94,9 +94,18 @@ export async function site(request: Request, env: SiteEnv) {
   if (path === "/gateway/api/model-access") return json({mode:"server",hosted:false,serverKey:!!env.OPENROUTER_API_KEY});
   if (path.startsWith("/gateway/")) return json({error:"This service is not connected on Cloudflare."}, 501);
   if (!env.ASSETS) return json({error:"Missing client build"},503);
-  // The App Router requests server components on tab changes, HTML on fresh loads.
+  // Older bookmarks still open their corresponding personal screen. The
+  // Worker owns sign-in, and serves no separate setup or administration UI.
+  if (/^\/(login|signup|welcome|setup)(\/|$)/.test(path)) {
+    return new Response(null, {status:302, headers:{...headers, Location:"/"}});
+  }
   const rsc = request.headers.get("RSC") === "1" || url.searchParams.has("_rsc");
-  const route = path === "/" || /^\/c\/[\w-]+$/.test(path) ? "/index" : path.replace(/\/$/, "");
+  let route = path.replace(/\/$/, "");
+  if (!route || /^\/c\/[\w-]+$/.test(route)) route = "/index";
+  else if (/^\/(settings|admin|knowledge|skills)(\/|$)/.test(route)) route = "/settings";
+  else if (route === "/routines" || route === "/monitors") route = "/daily";
+  else if (route === "/media" || route === "/library/slides") route = "/library";
+  else if (route === "/meetings/recordings") route = "/meetings";
   url.pathname = route + (rsc ? ".rsc" : ".html");
   url.search = "";
   const asset = await env.ASSETS.fetch(new Request(url, {method:request.method}));

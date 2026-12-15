@@ -162,14 +162,13 @@ export function useAgents(client: AgentsClient | null | undefined): AgentsApi {
           return;
       }
     });
-    client.send({ type: AGENT_EVENTS.REQUEST });
     return unsubscribe;
   }, [client]);
 
-  // Re-sync after a reconnect.
+  // Request once after subscribing and again on reconnect. Some clients are always online.
   const connected = client?.connected;
   useEffect(() => {
-    if (client && connected) client.send({ type: AGENT_EVENTS.REQUEST });
+    if (client && connected !== false) client.send({ type: AGENT_EVENTS.REQUEST });
   }, [client, connected]);
 
   const send = useCallback((message: ClientMessage) => client?.send(message), [client]);

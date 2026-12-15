@@ -1,5 +1,7 @@
 "use client";
 
+import { useDeviceTime } from "../../lib/useDeviceTime";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
@@ -980,7 +982,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   /** Settings live on their own screen now. */
   function openSettings(section: "models" | "usage"): void {
-    router.push(paths.settings(section));
+    if (!openWorkspace(paths.settings())) router.push(paths.settings(section));
   }
 
   /** Secure key prompts. Values are only ever sent, never received. */
@@ -2019,6 +2021,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   // Settings → Diagnostics shows the live voice numbers.
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_ZENITH_WORKER === "1") return;
     useVoiceDiagnostics.setState({
       latency: latencySnapshot,
       vad: vadSnapshot,
@@ -2356,7 +2359,8 @@ export function ChatScreen({ active }: { active: boolean }) {
             ? "ready"
             : "idle";
   const lastAssistantId = useMemo(() => [...messages].reverse().find((item) => item.role === "assistant")?.id, [messages]);
-  const panelSources = useMemo(() => sidePanelSources(messages), [messages]);
+  const panelSources = useMemo(() => process.env.NEXT_PUBLIC_ZENITH_WORKER === "1"
+    ? null : sidePanelSources(messages), [messages]);
   const turns = useMemo(() => groupTurns(messages).map((group) => ({
     ...group,
     replyText: group.replies.map((reply) => cleanText(reply.content)).filter(Boolean).join("\n\n"),
@@ -2369,7 +2373,10 @@ export function ChatScreen({ active }: { active: boolean }) {
   const modelLabel = (id?: string) =>
     catalog?.llm.find((model) => model.id === id)?.label ?? id?.split("/").pop() ?? "";
 
-  const greeting = partOfDay(new Date());
+  // Static HTML can be hours old and in another time zone. Use the device
+  // clock only after hydration, so React can reuse the server-rendered shell.
+  const mounted = useDeviceTime();
+  const greeting = mounted ? partOfDay(new Date()) : "Good day";
 
   return (
     <div ref={chatRoot} className={`chatScreen${sidebarOpen ? " sidebarOpen" : ""}`} hidden={!active}>
@@ -2409,7 +2416,7 @@ export function ChatScreen({ active }: { active: boolean }) {
           </div>
           <InboxBell className="iconBtn mobileOnly" count={gateway.inboxCount} />
           <div className="topActions">
-            <SidePanelToggle className="ghostBtn" />
+            {panelSources && <SidePanelToggle className="ghostBtn" />}
             {realtime.available ? (
               <button
                 type="button"

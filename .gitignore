@@ -43,3 +43,4 @@ crash.log
 .wrangler/
 
 /deploy/zenith-droid/assets/
+/apps/.zenith-*/

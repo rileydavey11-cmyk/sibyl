@@ -148,15 +148,16 @@ export function useChatMedia(input: {
     }
   }, [models, remix, setInput]);
   useEffect(() => {
+    if (!models) return;
     takeIntent();
     window.addEventListener(CHAT_INTENT_EVENT, takeIntent);
     return () => window.removeEventListener(CHAT_INTENT_EVENT, takeIntent);
-  }, [takeIntent]);
+  }, [models, takeIntent]);
 
   // Media of this conversation (cards for replies after a reload, the picker).
   useEffect(() => {
     if (!input.enabled || !input.conversationId) {
-      setConversationMedia([]);
+      setConversationMedia((current) => current.length ? [] : current);
       return;
     }
     const controller = new AbortController();

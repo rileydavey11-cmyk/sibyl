@@ -1,4 +1,6 @@
 "use client";
+
+import { useDeviceTime } from "../../lib/useDeviceTime";
 import Link from "../../components/WorkspaceLink";
 import { useEffect, useState } from "react";
 import type { AgendaEvent } from "@open-gpt-live/protocol";
@@ -19,6 +21,9 @@ const nice = (d: Date) => d.toLocaleDateString([], { weekday: "short", day: "num
 
 export function AgendaPage({ daily = false }: { daily?: boolean }) {
   const session = useAppSession();
+  // A prerendered calendar would use the build machine's day and time zone.
+  const mounted = useDeviceTime();
+  if (!mounted) return <ScreenFrame title={daily ? "Daily" : "Calendar"} />;
   return <Agenda key={JSON.stringify([session.currentWorkspaceId, session.user?.id])} daily={daily} />;
 }
 

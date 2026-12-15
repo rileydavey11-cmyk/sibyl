@@ -99,6 +99,7 @@ export interface Gateway {
 const SETTINGS_STORAGE_KEY = "open-gpt-live.settings.v1";
 const reconnectBaseDelayMs = 500;
 const reconnectMaximumDelayMs = 8_000;
+const personalWorker = process.env.NEXT_PUBLIC_ZENITH_WORKER === "1";
 /** Pages with their own sign-in flow (and meeting guest links, shared meeting notes): no gateway connection there. */
 const NO_GATEWAY = /^\/(setup|login|invite|join|signup|shared)(\/|$)/;
 
@@ -235,6 +236,7 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
   // Workspace switched (switcher, settings): move this connection to it,
   // then reload what depends on the workspace.
   useEffect(() => {
+    if (personalWorker) return;
     const workspaceId = appSession.currentWorkspaceId;
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN || sentWorkspaceRef.current === workspaceId) return;
@@ -270,8 +272,7 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
   /** Shared state; returns true when the message is fully consumed. */
   const handleShared = useCallback(
     (message: ServerMessage): boolean => {
-      if (routinesRef.current.handleMessage(message)) return true;
-      if (notificationsRef.current.handleMessage(message)) return true;
+      if (!personalWorker && (routinesRef.current.handleMessage(message) || notificationsRef.current.handleMessage(message))) return true;
       switch (message.type) {
         case IDENTITY_EVENTS.SESSION_IDENTITY:
           // The first one per connection is the greeting; later ones mean roles, workspaces
@@ -356,7 +357,7 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
         identityPushesRef.current = 0;
         setSignIn(null);
         // Act in the chosen workspace before anything is listed or opened.
-        const workspaceId = readWorkspaceId();
+        const workspaceId = personalWorker ? null : readWorkspaceId();
         sentWorkspaceRef.current = workspaceId;
         if (workspaceId) sendRaw(socket, { type: IDENTITY_EVENTS.SESSION_WORKSPACE, workspaceId });
         storedSettingsAppliedRef.current = false;
@@ -366,8 +367,11 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
         setStatus("connected");
         sendRaw(socket, { type: WS_EVENTS.USAGE_REQUEST });
         sendRaw(socket, { type: WS_EVENTS.CONVERSATIONS_REQUEST });
-        routinesRef.current.onConnected();
-        notificationsRef.current.onConnected();
+        // Only the full gateway serves automation, approval and notification feeds.
+        if (!personalWorker) {
+          routinesRef.current.onConnected();
+          notificationsRef.current.onConnected();
+        }
         emit({ type: "open", restored });
       });
 

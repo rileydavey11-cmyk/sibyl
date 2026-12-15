@@ -59,12 +59,14 @@ export function useRealtimeVoice(options: RealtimeVoiceOptions): RealtimeVoice {
   }, []);
 
   useEffect(
-    () =>
-      subscribe((message: ServerMessage) => {
+    () => {
+      if (!available) return;
+      return subscribe((message: ServerMessage) => {
         if (message.type === REALTIME_EVENTS.TURN && activeRef.current) optionsRef.current.onTurn(message);
         if (message.type === REALTIME_EVENTS.LEFT && activeRef.current && message.reason !== "left") teardown(message.reason, true);
-      }),
-    [subscribe, teardown]
+      });
+    },
+    [available, subscribe, teardown]
   );
 
   useEffect(() => () => teardown("unmounted", false), [teardown]);
