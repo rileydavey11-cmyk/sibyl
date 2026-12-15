@@ -14,6 +14,13 @@ async function login(pass = password, origin = url) {
     Origin:origin,"Content-Type":"application/x-www-form-urlencoded","Content-Length":String(body.length)
   }, body}),{ZENITH_PASSWORD:password});
 }
+test("sign-in preserves same-origin form submissions and rejects opaque origins",async()=>{
+  const form = await worker.fetch(new Request(url),{ZENITH_PASSWORD:password});
+  expect(form.headers.get("Referrer-Policy")).toBe("same-origin");
+  expect(await form.text()).toContain('action="/unlock"');
+  expect((await login(password,"null")).status).toBe(403);
+  expect((await login()).status).toBe(303);
+});
 test("the public site cannot claim the account, access data, or use either backend",async()=>{
   vi.stubGlobal("fetch",mock);
   const entry=await worker.fetch(new Request(url),{OPENROUTER_API_KEY:key});

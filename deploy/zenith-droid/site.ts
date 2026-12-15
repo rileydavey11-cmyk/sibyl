@@ -11,7 +11,8 @@ const cookieName = "__Host-zenith";
 const lifetime = 30 * 86400;
 const utf8 = new TextEncoder();
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
+  // Same-site form posts must retain their Origin for the checks below.
+  "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin" };
 const json = (body: object, status = 200) => Response.json(body, { status, headers });
 const configured = (password?: string): password is string => !!password && password.length >= 20 && password.length <= 256;
 
