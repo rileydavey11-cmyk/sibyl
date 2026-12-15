@@ -6,6 +6,9 @@ import {
   Renderer,
   type ActionEvent
 } from "@openuidev/react-lang";
+import { useShell } from "./AppFrame";
+import { sibylDarkTheme, sibylLightTheme } from "../lib/sibyl-theme";
+import { ThemeProvider } from "@openuidev/react-ui";
 import { openuiChatLibrary } from "@openuidev/react-ui/genui-lib";
 
 export interface GenUiAction {
@@ -24,10 +27,10 @@ interface GenUiViewProps {
 /**
  * Renders streamed OpenUI Lang from the assistant with the OpenUI chat
  * component library. Button / form actions become new user turns.
- * Theme tokens come from the app-level OpenUI ThemeProvider (see page.tsx), so
- * portaled popups (selects, date pickers, modals) are themed too.
+ * Load OpenUI and its portal theme together only when a visual is displayed.
  */
 export function GenUiView({ source, streaming, onAction }: GenUiViewProps) {
+  const { themeMode } = useShell();
   const wrapperRef = useRef<HTMLDivElement>(null);
   useImageGuard(wrapperRef);
 
@@ -56,7 +59,8 @@ export function GenUiView({ source, streaming, onAction }: GenUiViewProps) {
 
   return (
     <RenderBoundary>
-      <div className="genui" ref={wrapperRef}>
+      <ThemeProvider mode={themeMode} lightTheme={sibylLightTheme} darkTheme={sibylDarkTheme}>
+        <div className="genui" ref={wrapperRef}>
           <Renderer
             response={source}
             library={openuiChatLibrary}
@@ -68,7 +72,8 @@ export function GenUiView({ source, streaming, onAction }: GenUiViewProps) {
               }
             }}
           />
-      </div>
+        </div>
+      </ThemeProvider>
     </RenderBoundary>
   );
 }

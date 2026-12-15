@@ -5,7 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { Inbox, countByRoutine } from "../components/Inbox";
 import { RoutinesPanel } from "../components/RoutinesPanel";
 import { ScreenFrame } from "../components/ScreenFrame";
-import { EmptyState } from "../components/ui";
+import { NoAccess, OfflineHint } from "./ScreenStatus";
 import { useAppSession } from "../lib/app-session";
 import { useGateway } from "../lib/gateway";
 import {
@@ -14,7 +14,6 @@ import {
   type MonitorEventView,
   type MonitorStatusView
 } from "@open-gpt-live/protocol";
-import { AgentsScreen as AgentsFeature } from "../features/agents";
 import { IntegrationsScreen as IntegrationsFeature } from "../features/integrations";
 import { KnowledgeScreen as KnowledgeFeature } from "../features/knowledge";
 import { MonitorsScreen as MonitorsFeature, createMonitorsApi } from "../features/monitors";
@@ -22,25 +21,6 @@ import { PluginsScreen as PluginsFeature } from "../features/plugins";
 import { SkillsScreen as SkillsFeature } from "../features/skills";
 import { SlidesScreen as SlidesFeature } from "../features/slides";
 import { paths } from "../lib/routes";
-
-/** Shown when the gateway isn't reachable yet. */
-function OfflineHint() {
-  const { connected, status } = useGateway();
-  if (connected) return null;
-  return (
-    <p className="screenOffline" role="status">
-      {status === "connecting" || status === "reconnecting" ? "Connecting to Zenith…" : "Zenith is offline. Changes are paused until it reconnects."}
-    </p>
-  );
-}
-
-function NoAccess({ what }: { what: string }) {
-  return (
-    <EmptyState title={`You don't have access to ${what}`}>
-      <p>Ask a workspace owner or admin if you need it.</p>
-    </EmptyState>
-  );
-}
 
 export function RoutinesScreen() {
   const router = useRouter();
@@ -112,35 +92,6 @@ export function IntegrationsScreen() {
 
 /* Screens in a rail group with tabs (Spaces, Library, Automations) get them
    from ScreenFrame (components/PlaceTabs, defined in lib/nav.ts). */
-
-export function AgentsScreen() {
-  const router = useRouter();
-  const { agents, catalog } = useGateway();
-  const session = useAppSession();
-  const allowed = session.can("agents.use") || session.can("agents.create");
-  return (
-    <ScreenFrame
-      title="Agents"
-      subtitle={process.env.NEXT_PUBLIC_ZENITH_WORKER === "1"
-        ? "Private chat agents use your instructions and saved notes when you message them in Ask Me."
-        : "Teammates you build: their own look, voice, access and way of working. They learn as they go, and you stay in control of what they can do."}
-    >
-      <OfflineHint />
-      {allowed ? (
-        <AgentsFeature
-          agents={agents}
-          catalog={catalog}
-          onChat={(agentId) => {
-            agents.select(agentId);
-            router.push(paths.newChat);
-          }}
-        />
-      ) : (
-        <NoAccess what="agents" />
-      )}
-    </ScreenFrame>
-  );
-}
 
 export function KnowledgeScreen() {
   const session = useAppSession();

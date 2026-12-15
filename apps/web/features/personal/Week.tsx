@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { AgendaEvent } from "@open-gpt-live/protocol";
 import { Button } from "../../components/ui";
 import { Icon } from "../../components/Icon";
@@ -28,13 +28,18 @@ interface Props {
 export function Week({ items, selected, select, open, create, focusAt }: Props) {
   const first = weekStart(selected);
   const start = +first;
-  const days = Array.from({ length: 7 }, (_, i) => day(first, i));
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => day(new Date(start), i)), [start]);
   const [now, setNow] = useState(() => new Date());
   const scroller = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number }>();
-  const byDay = days.map((d) => onDate(items, d));
-  const allDay = byDay.map((list) => list.filter((e) => e.allDay));
-  const blocks = days.map((d) => dayBlocks(items, d));
+  const { byDay, allDay, blocks } = useMemo(() => {
+    const byDay = days.map((d) => onDate(items, d));
+    return {
+      byDay,
+      allDay: byDay.map((list) => list.filter((e) => e.allDay)),
+      blocks: byDay.map((list, i) => dayBlocks(list, days[i]!))
+    };
+  }, [days, items]);
   const scrollTo = (minute: number) => {
     const area = scroller.current;
     if (area) area.scrollTop = (Math.max(0, minute) * area.scrollHeight) / 1440;
@@ -47,8 +52,8 @@ export function Week({ items, selected, select, open, create, focusAt }: Props) 
     scrollTo(focusAt === undefined ? 7 * 60 : minutes(new Date(focusAt)) - 90);
   }, [start, focusAt]);
 
-  function pickDate(d: Date) {
-    const firstEvent = dayBlocks(items, d)[0];
+  function pickDate(d: Date, index: number) {
+    const firstEvent = blocks[index]?.[0];
     if (+d === +selected) scrollTo(firstEvent ? firstEvent.start - 60 : 7 * 60);
     select(d, firstEvent ? Math.max(+d, firstEvent.item.start) : undefined);
   }
@@ -119,13 +124,13 @@ export function Week({ items, selected, select, open, create, focusAt }: Props) 
       </div>
       <div className={s.dates}>
         <span />
-        {days.map((d) => (
+        {days.map((d, index) => (
           <button
             key={+d}
             aria-label={d.toLocaleDateString([], { dateStyle: "full" })}
             aria-pressed={+selected === +d}
             data-today={+day(now) === +d}
-            onClick={() => pickDate(d)}
+            onClick={() => pickDate(d, index)}
           >
             <span>{d.toLocaleDateString([], { weekday: "short" })}</span>
             <b>{d.getDate()}</b>

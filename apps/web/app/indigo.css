@@ -206,6 +206,15 @@
     padding: 3px 9px max(9px, env(safe-area-inset-bottom));
     background: var(--canvas);
   }
+  :where(.app a, .app button) {
+    touch-action: manipulation;
+  }
+  .mobileNav :is(a, button):active,
+  .moreSheet a:active,
+  .app .iconBtn:active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
   .mobileNav :is(a, button) {
     display: flex;
     position: relative;
@@ -391,13 +400,13 @@
 @media (prefers-reduced-motion: no-preference) {
   .screenSlot,
   .canvas.empty .hero {
-    animation: indigoIn 0.25s ease-out;
+    animation: indigoIn 0.14s ease-out;
   }
   .moreSheet[open] {
-    animation: sheetIn 0.24s var(--ease-out);
+    animation: sheetIn 0.16s var(--ease-out);
   }
   .mobileNav :is(a, button) {
-    transition: color 0.2s ease;
+    transition: color 0.09s ease;
   }
 }
 @media (prefers-reduced-motion: reduce) {

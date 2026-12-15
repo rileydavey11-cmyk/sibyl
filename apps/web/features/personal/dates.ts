@@ -8,11 +8,12 @@ export const dateKey = (date: Date) => [date.getFullYear(), two(date.getMonth() 
 export const localInput = (date: Date) => dateKey(date) + "T" + two(date.getHours()) + ":" + two(date.getMinutes());
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 export function onDate(items: AgendaEvent[], date: Date) {
-  return items.filter((item) => {
-    const start = item.allDay ? Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) : +day(date);
-    const end = item.allDay ? start + 86400000 : +day(date, 1);
-    return item.start < end && item.end > start;
-  });
+  const start = +day(date);
+  const end = +day(date, 1);
+  const utc = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return items.filter((item) => item.allDay
+    ? item.start < utc + 86400000 && item.end > utc
+    : item.start < end && item.end > start);
 }
 export function overlaps(item: AgendaEvent, others: AgendaEvent[]) {
   return (

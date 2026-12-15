@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ROUTINE_EVENTS,

@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import type { ToolArtifactView } from "@open-gpt-live/protocol";
-import { GenUiView, type GenUiAction } from "../../components/GenUiView";
+import { GenUiView, type GenUiAction } from "../../components/LazyGenUiView";
 import { SlidesCard } from "../../components/SlidesCard";
 import { uploadBlobUrl } from "../../components/AttachmentClient";
 import { Button, ButtonLink, EmptyState, Muted, Notice } from "../../components/ui";

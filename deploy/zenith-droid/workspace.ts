@@ -26,6 +26,7 @@ const errorText = (e: unknown) => e instanceof Notice || e instanceof ProjectErr
 
 export class Workspace {
   private sql: State["storage"]["sql"];
+  private latestCheck = new WeakMap<Socket, symbol>();
   private runs = new Map<Socket, AbortController>();
   constructor(private ctx: State, private env: SiteEnv) {
     this.sql = ctx.storage.sql;
@@ -67,6 +68,9 @@ export class Workspace {
   }
 
   private async usage(ws: Socket) {
+    // A newer reply or key rejection supersedes any slow quota response.
+    const checkId = Symbol();
+    this.latestCheck.set(ws,checkId);
     const key = this.env.OPENROUTER_API_KEY?.trim();
     let check: OpenRouterCheck = key ? "format" : "missing";
     let freeRequests = null;
@@ -91,6 +95,7 @@ export class Workspace {
         }
       } catch { check = "unreachable"; }
     }
+    if (this.latestCheck.get(ws) !== checkId) return;
     const s = ws.deserializeAttachment();
     if (s.check !== check) {
       s.check = check;
@@ -112,6 +117,7 @@ export class Workspace {
     });
     if (res.status === 401 || res.status === 403) {
       const next = ws.deserializeAttachment();
+      this.latestCheck.delete(ws);
       next.check = "rejected";
       ws.serializeAttachment(next);
       this.config(ws,next);
@@ -228,9 +234,14 @@ export class Workspace {
       send(ws,{type:"llm.delta",requestId,delta:reply});
       send(ws,{type:"llm.done",requestId,reason:"stop"});
       send(ws,{type:"conversations.list",items:this.list()});
-      await this.usage(ws);
-    } catch (e) { if (!run.signal.aborted) throw e; }
-    finally { if (this.runs.get(ws)===run) this.runs.delete(ws); }
+    } catch (e) {
+      if (run.signal.aborted) return;
+      throw e;
+    } finally {
+      if (this.runs.get(ws)===run) this.runs.delete(ws);
+    }
+    // The reply is saved. A quota lookup must never block the next turn.
+    await this.usage(ws);
   }
 
   private personal(a: PersonalAction) {
@@ -296,8 +307,8 @@ export class Workspace {
     this.runs.get(ws)?.abort();
     this.runs.delete(ws);
   }
-  webSocketClose(ws: Socket) { this.stop(ws); ws.close(); }
-  webSocketError(ws: Socket) { this.stop(ws); }
+  webSocketClose(ws: Socket) { this.latestCheck.delete(ws); this.stop(ws); ws.close(); }
+  webSocketError(ws: Socket) { this.latestCheck.delete(ws); this.stop(ws); }
 
   async webSocketMessage(ws: Socket, raw: string | ArrayBuffer) {
     const s = ws.deserializeAttachment();

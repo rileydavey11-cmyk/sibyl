@@ -1,4 +1,4 @@
-import { AgentsScreen } from "../../screens/PlaceScreens";
+import { AgentsScreen } from "../../screens/AgentsScreen";
 
 export const metadata = { title: "Agents · Zenith" };
 

@@ -188,3 +188,23 @@ test("private agent profiles and notes persist and only guide selected free chat
   expect((await c.send("agent.get",{agentId})).type).toBe("error");
   expect((await c.send("conversations.request")).items.length).toBe(1);
 });
+
+test("a slow quota refresh neither locks the next turn nor overwrites newer usage", async () => {
+  vi.stubGlobal("fetch", mock);
+  const c = client(key);
+  const quota = (remaining: number) => Response.json({data:{free_model_daily_requests:{remaining,limit:50}}});
+  const reply = (content: string) => Response.json({choices:[{message:{content}}]});
+  let finish!: (res: Response) => void;
+  const slow = new Promise<Response>((resolve) => { finish = resolve; });
+  mock.mockResolvedValueOnce(quota(50)).mockResolvedValueOnce(reply("First")).mockReturnValueOnce(slow)
+    .mockResolvedValueOnce(reply("Second")).mockResolvedValueOnce(quota(48));
+  await c.send("usage.request");
+  const first = c.send("user.text",{requestId:"one",text:"Hi"});
+  await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(3));
+  await c.send("user.text",{requestId:"two",text:"Follow up"});
+  finish(quota(49));
+  await first;
+  expect(c.replies[0].delta).toBe("Second");
+  expect(c.replies.at(-1).usage.freeRequests.remaining).toBe(48);
+  expect((await c.send("conversation.open",{conversationId:"initial"})).messages).toHaveLength(4);
+});

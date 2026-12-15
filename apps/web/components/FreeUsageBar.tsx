@@ -15,16 +15,17 @@ export function FreeUsageBar({ quota, connected, refresh }: {
     let timer: number;
     // Align to minute boundaries so the countdown and UTC rollover stay in sync.
     // iOS can suspend timers while the app is in the background.
-    function tick(forceRefresh = false) {
+    function tick(forceRefresh = false, initial = false) {
       window.clearTimeout(timer);
       if (document.hidden) return;
       const time = Date.now();
       setNow(time);
-      if (forceRefresh || Math.floor(time / minute) % 5 === 0) refresh();
+      if (forceRefresh || (!initial && Math.floor(time / minute) % 5 === 0)) refresh();
       timer = window.setTimeout(tick, minute - (time % minute));
     }
     const resume = () => tick(true);
-    resume();
+    // The Worker already checks on connection and after each answer.
+    tick(process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1", true);
     document.addEventListener("visibilitychange", resume);
     return () => {
       window.clearTimeout(timer);

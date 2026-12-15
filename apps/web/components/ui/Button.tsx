@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../WorkspaceLink";
 import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cx } from "./cx";
 import styles from "./ui.module.css";

@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "../../components/WorkspaceLink";
 import { useEffect, useState } from "react";
 import type { AgendaEvent } from "@open-gpt-live/protocol";
 import { ScreenFrame } from "../../components/ScreenFrame";
@@ -62,7 +62,7 @@ function Agenda({ daily }: { daily: boolean }) {
         if (!live) return;
         const [data, meetings] = await Promise.all([
           request({ kind: "agenda", start, end }),
-          meetingsApi.list().catch(() => [])
+          process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" ? [] : meetingsApi.list().catch(() => [])
         ]);
         if (!live) return;
         const events = data.events ?? [];

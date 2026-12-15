@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useRailEntries } from "./AppRail";

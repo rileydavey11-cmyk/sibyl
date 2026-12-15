@@ -15,12 +15,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type MutableRefObject,
   type ReactNode
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ThemeProvider, useSystemThemeMode } from "@openuidev/react-ui";
 import { CloudWorkspace } from "./CloudWorkspace";
+import { NAV_GROUPS } from "../lib/nav";
 import { MobileNav } from "./MobileNav";
 import { AppRail } from "./AppRail";
 import { NotificationToast } from "./Inbox";
@@ -29,9 +30,14 @@ import { ChatScreen } from "../screens/chat/ChatScreen";
 import { useOwnerSetup } from "../lib/useOwnerSetup";
 import { useGateway } from "../lib/gateway";
 import { chatPath, isChatPath, legacyRedirect, placeOf } from "../lib/routes";
-import { sibylDarkTheme, sibylLightTheme } from "../lib/sibyl-theme";
 
 const THEME_KEY = "sibyl.theme";
+const darkQuery = "(prefers-color-scheme: dark)";
+function watchTheme(change: () => void) {
+  const query = window.matchMedia(darkQuery);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+}
 
 export interface Shell {
   /** The chat's current address (/ or /c/<id>): where the Chat link goes. */
@@ -93,6 +99,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", redirect);
   }, [pathname, router, setChatPath]);
 
+  // Local Worker navigation keeps the current Next document mounted.
+  const previousPlace = useRef(place);
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1" || !place) return;
+    const title = NAV_GROUPS.find((group) => group.place === place)?.name ?? "Notifications";
+    document.title = place === "chat" ? "Zenith" : title + " · Zenith";
+    if (previousPlace.current !== place) {
+      document.getElementById("main")?.focus({ preventScroll: true });
+      previousPlace.current = place;
+    }
+  }, [place]);
+
   // Leaving the chat closes its history drawer.
   useEffect(() => {
     if (place !== "chat") setHistoryOpen(false);
@@ -108,7 +126,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       // ignore
     }
   }, []);
-  const systemMode = useSystemThemeMode();
+  const dark = useSyncExternalStore(watchTheme, () => window.matchMedia(darkQuery).matches, () => false);
+  const systemMode = dark ? "dark" : "light";
   const themeMode: "light" | "dark" = themePref === "system" ? systemMode : themePref;
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
@@ -148,20 +167,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ShellContext.Provider value={shell}>
-      <ThemeProvider mode={themeMode} lightTheme={sibylLightTheme} darkTheme={sibylDarkTheme}>
-        <div className="app">
-          <a className="skipLink" href="#main">
-            Skip to content
-          </a>
-          <AppRail place={place} />
-          <ChatScreen active={place === "chat"} />
-          {place !== "chat" ? <div className="screenSlot">
-            {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" ? <CloudWorkspace place={place}>{children}</CloudWorkspace> : children}
-          </div> : null}
-          <MobileNav place={place} />
-          <NotificationToast notification={gateway.notifications.toast} onDismiss={gateway.notifications.dismissToast} onOpen={(href) => router.push(href)} />
-        </div>
-      </ThemeProvider>
+      <div className="app">
+        <a className="skipLink" href="#main">
+          Skip to content
+        </a>
+        <AppRail place={place} />
+        <ChatScreen active={place === "chat"} />
+        {place !== "chat" ? <div className="screenSlot">
+          {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" ? <CloudWorkspace place={place} /> : children}
+        </div> : null}
+        <MobileNav place={place} />
+        <NotificationToast notification={gateway.notifications.toast} onDismiss={gateway.notifications.dismissToast} onOpen={(href) => router.push(href)} />
+      </div>
     </ShellContext.Provider>
   );
 }

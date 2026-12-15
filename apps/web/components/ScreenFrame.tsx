@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { useId, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { useShell } from "./AppFrame";

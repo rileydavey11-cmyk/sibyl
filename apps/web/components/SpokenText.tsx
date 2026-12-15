@@ -1,12 +1,14 @@
 "use client";
 
+import { memo } from "react";
+
 const CUE = /(\[[a-z][a-z' -]{0,30}\])/i;
 
 /**
  * Renders a spoken reply, showing emotion cues like [laughs] as subtle
  * inline chips instead of raw brackets.
  */
-export function SpokenText({ text, className }: { text: string; className?: string }) {
+export const SpokenText = memo(function SpokenText({ text, className }: { text: string; className?: string }) {
   const parts = text.split(CUE).filter((part) => part.length > 0);
   return (
     <p className={className}>
@@ -21,4 +23,4 @@ export function SpokenText({ text, className }: { text: string; className?: stri
       )}
     </p>
   );
-}
+});

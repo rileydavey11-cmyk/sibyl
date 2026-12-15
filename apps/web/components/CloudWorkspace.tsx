@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { AgendaPage } from "../features/personal/Agenda";
+import { AgentsScreen } from "../screens/AgentsScreen";
 import { useGateway } from "../lib/gateway";
 import type { Place } from "../lib/routes";
 import { useShell } from "./AppFrame";
@@ -17,10 +18,11 @@ const services = {
 } as const;
 
 /** Keep unavailable services explicit on the Workers deployment. */
-export function CloudWorkspace({place,children}:{place:Place;children:ReactNode}) {
+export function CloudWorkspace({ place }: { place: Exclude<Place, "chat"> }) {
   const gateway = useGateway();
   const shell = useShell();
-  if (place === "agents" || place === "calendar" || place === "daily" || place === "chat") return <>{children}</>;
+  if (place === "agents") return <AgentsScreen />;
+  if (place === "calendar" || place === "daily") return <AgendaPage key={place} daily={place === "daily"} />;
   if (place !== "settings") {
     const [title, message] = services[place];
     return <ScreenFrame title={title}><Card><Muted>{message}</Muted></Card></ScreenFrame>;

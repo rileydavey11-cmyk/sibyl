@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { Icon } from "./Icon";
 import { InboxBell } from "./Inbox";
 import { SibylLoader } from "./SibylLoader";

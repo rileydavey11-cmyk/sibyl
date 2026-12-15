@@ -15,7 +15,8 @@ import {
   type ToolArtifactView,
   type SecretRequestView
 } from "@open-gpt-live/protocol";
-import { GenUiView, type GenUiAction } from "../../components/GenUiView";
+import { GenUiView, type GenUiAction } from "../../components/LazyGenUiView";
+import { openWorkspace } from "../../components/WorkspaceLink";
 import { IndigoWave } from "../../components/IndigoWave";
 import { Composer } from "../../components/Composer";
 import { providerLocked } from "../../lib/chat-providers";
@@ -326,7 +327,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   // Create mode, the @ picker and media references (features/media).
   const chatFiles = useMemo(() => messages.flatMap((message) => message.attachments ?? []), [messages]);
-  const chatMedia = useChatMedia({ conversationId, agents: gateway.agents.agents, chatFiles, enabled: gateway.connected, refreshKey: activeRequestId, setInput });
+  const chatMedia = useChatMedia({ conversationId, agents: gateway.agents.agents, chatFiles, enabled: gateway.connected && process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1", refreshKey: activeRequestId, setInput });
   const uploadAbortsRef = useRef<Map<string, () => void>>(new Map());
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
@@ -2009,6 +2010,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   // Mirror playback into React so the voice indicator can show "Speaking".
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_ZENITH_WORKER === "1") return;
     const timer = window.setInterval(() => {
       setSpeaking(playerRef.current?.isActive() ?? false);
     }, 150);
@@ -2353,9 +2355,14 @@ export function ChatScreen({ active }: { active: boolean }) {
           : liveMode
             ? "ready"
             : "idle";
-  const lastAssistantId = [...messages].reverse().find((item) => item.role === "assistant")?.id;
+  const lastAssistantId = useMemo(() => [...messages].reverse().find((item) => item.role === "assistant")?.id, [messages]);
   const panelSources = useMemo(() => sidePanelSources(messages), [messages]);
-  const latestGroupKey = groupTurns(messages).at(-1)?.key;
+  const turns = useMemo(() => groupTurns(messages).map((group) => ({
+    ...group,
+    replyText: group.replies.map((reply) => cleanText(reply.content)).filter(Boolean).join("\n\n"),
+    visuals: group.replies.filter((reply) => reply.ui)
+  })), [messages]);
+  const latestGroupKey = turns.at(-1)?.key;
   const empty = messages.length === 0;
   const saved = conversations.find((item) => item.id === conversationId);
   const title = saved?.title ?? (messages.length ? titleFor(messages) : "New conversation");
@@ -2382,7 +2389,7 @@ export function ChatScreen({ active }: { active: boolean }) {
       {sidebarOpen ? <button type="button" className="scrim" aria-label="Close history" onClick={() => setSidebarOpen(false)} /> : null}
 
       <SidePanelLayout conversationId={conversationId} sources={panelSources} active={active} onVisualAction={sendUiAction}>
-      <main className="main" id={active ? "main" : undefined}>
+      <main className="main" id={active ? "main" : undefined} tabIndex={-1}>
         <header className={`topbar${empty ? " startBar" : ""}`}>
           <button type="button" className="iconBtn mobileOnly" aria-label="Chat history" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>
             <Icon name="history" size={23} />
@@ -2442,7 +2449,7 @@ export function ChatScreen({ active }: { active: boolean }) {
               </div>
             ) : (
               <div className="thread">
-                {groupTurns(messages).map((group) => {
+                {turns.map((group) => {
                   const replies = group.replies;
                   const lastReply = replies[replies.length - 1];
                   const isLatest = group.key === latestGroupKey;
@@ -2462,11 +2469,7 @@ export function ChatScreen({ active }: { active: boolean }) {
                     replies.length > 0 &&
                     replies.every((reply) => reply.done) &&
                     replies.some((reply) => reply.content.trim() || reply.ui);
-                  const replyText = replies
-                    .map((reply) => cleanText(reply.content))
-                    .filter(Boolean)
-                    .join("\n\n");
-                  const visuals = replies.filter((reply) => reply.ui);
+                  const { replyText, visuals } = group;
                   const replyAgent = replies.map((reply) => gateway.agents.turns[reply.requestId]).find(Boolean);
                   return (
                     <div className="turnGroup" key={group.key}>
@@ -2624,7 +2627,7 @@ export function ChatScreen({ active }: { active: boolean }) {
                                   />
                                 ))}
                                 {cleanText(message.content) ? (
-                                  <SpokenText className="spoken" text={cleanText(message.content)} />
+                                  <SpokenText className="spoken" text={replies.length === 1 ? replyText : cleanText(message.content)} />
                                 ) : null}
                                 {message.ui ? (
                                   <GenUiView
@@ -2762,7 +2765,7 @@ export function ChatScreen({ active }: { active: boolean }) {
                       agents={gateway.agents.agents}
                       selectedAgentId={gateway.agents.selectedAgentId}
                       onSelect={gateway.agents.select}
-                      onManage={() => router.push(paths.agents)}
+                      onManage={() => { if (!openWorkspace(paths.agents)) router.push(paths.agents); }}
                       disabled={!connected}
                     />
                   ) : null
