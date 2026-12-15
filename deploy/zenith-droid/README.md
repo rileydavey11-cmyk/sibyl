@@ -11,9 +11,11 @@ Use a dedicated Factory Environment with an active build, or a dedicated cloud c
 ## Deploy the relay
 
 1. Sign in at [Cloudflare](https://dash.cloudflare.com/). Under Workers & Pages choose Create application and import an existing GitHub repository as a Worker.
-2. Grant access only to `rileydavey11-cmyk/sibyl`. Pick `feature/personal-projects` as the production branch. Disable builds for other branches.
-3. Set Worker name to `zenith-droid` and root directory to `deploy/zenith-droid`. Leave the build command empty. Use `npx wrangler@4 deploy` as the deploy command. If the dashboard tries to install the full monorepo, set the build variable `SKIP_DEPENDENCY_INSTALL` to `1`. There are no Worker package dependencies.
-4. Deploy. Opening `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev` should show the service name and version. This checks only that the Worker is online. No custom domain, database or Cron Trigger is needed for this relay.
+2. Grant access only to `rileydavey11-cmyk/sibyl`. Name the Worker `zenith-droid`. Leave the build command empty, set the deploy command to `npx wrangler@4 deploy` and turn off preview builds.
+3. Under **Advanced settings**, set **Path** to `/deploy/zenith-droid` and the build variable `SKIP_DEPENDENCY_INSTALL` to `1`. This Worker has no package dependencies.
+4. Choose `feature/personal-projects` as the production branch. If you cannot choose a branch during creation, click **Deploy** and then open **Settings → Builds → Production branch** to select it. Leave **Disable builds** off.
+5. In **Deployments**, look for a new build labelled `feature/personal-projects`. An initial build from `main` can fail with “root directory not found” because that branch lacks the Worker folder. If changing the branch did not start a build, push a change to the selected branch. Retrying the old commit will still use a tree without the Worker.
+6. Once the new build succeeds, open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev`. Look for `{"service":"Zenith Droid","version":1}`. This verifies the relay is online. Factory access is checked separately below. No custom domain, database or Cron Trigger is needed for this relay.
 
 ## Connect your Mac
 
