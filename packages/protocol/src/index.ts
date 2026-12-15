@@ -331,6 +331,7 @@ export interface SessionSettings extends VoiceEngineSettings, VoiceLatencySettin
 export interface SessionCapabilities {
   provider: string;
   /** Present only when the self-hosted gateway has enabled its local Droid bridge. */
+  droidRemote?: boolean;
   droidModel?: string;
   droidModels?: ModelOption[];
   genUi: boolean;
@@ -1128,6 +1129,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
       settings: settings as SessionSettings,
       capabilities: {
         provider: caps.provider,
+        ...(caps.droidRemote === true ? { droidRemote: true } : {}),
         ...(isNonEmptyString(caps.droidModel) ? { droidModel: caps.droidModel } : {}),
         ...(droidModels?.success ? { droidModels: droidModels.data } : {}),
         genUi: caps.genUi,

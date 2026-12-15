@@ -1677,13 +1677,20 @@ class GatewayConnection implements VoiceSessionPort {
     return this.chatOnlyModel === FREE_ROUTER_MODEL;
   }
 
+  private get droidDisabledMessage() {
+    return this.config.env.SIBYL_DROID === "remote"
+      ? "Remote Droid is unavailable. Run Connect Remote Droid.command, then restart Zenith."
+      : "Droid is disabled. Open Connect Droid.command on your Mac, then restart Zenith.";
+  }
+
   private chatProvider(model?: string): LLMProvider {
     if (model !== DROID_ROUTE) return this.providers.llm;
     // A remembered selection must fail closed if the Mac was restarted without Droid.
     const droid = this.providers.droid;
-    if (!droid) return {
-      async *streamText() { throw new Error("Droid is disabled. Open Connect Droid.command on your Mac, then restart Zenith."); }
-    };
+    if (!droid) {
+      const message = this.droidDisabledMessage;
+      return { async *streamText() { throw new Error(message); } };
+    }
     const id = this.session.settings.droidModelId;
     if (!id) return droid;
     // Never fall back to a potentially billable default when a saved model disappears.
@@ -1811,8 +1818,9 @@ class GatewayConnection implements VoiceSessionPort {
   private capabilities(): SessionCapabilities {
     return {
       provider: this.config.providerName,
+      ...(this.config.env.SIBYL_DROID === "remote" ? { droidRemote: true } : {}),
       ...(this.providers.droid ? {
-        droidModel: this.config.env.SIBYL_DROID_MODEL?.trim() || "Droid default",
+        droidModel: this.config.env.SIBYL_DROID === "remote" ? "Remote Droid" : this.config.env.SIBYL_DROID_MODEL?.trim() || "Droid default",
         droidModels: this.providers.droidModels ?? []
       } : {}),
       genUi: Boolean(this.config.genUiSystemPrompt),
@@ -1839,7 +1847,7 @@ class GatewayConnection implements VoiceSessionPort {
       if (this.config.providerName !== "openrouter") return reject("Provider selection requires OpenRouter.");
       if (patch.chatProvider === "droid" && !this.providers.droid) {
         // Keep an unavailable saved provider selected, so the next prompt cannot go to OpenRouter.
-        this.send({ type: "error", message: "Droid is disabled. Open Connect Droid.command on your Mac, then restart Zenith." });
+        this.send({ type: "error", message: this.droidDisabledMessage });
       }
       next.chatProvider = patch.chatProvider;
     } else if (patch.llmModel && next.chatProvider === "droid") {

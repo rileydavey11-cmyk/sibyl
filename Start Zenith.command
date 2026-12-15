@@ -75,6 +75,11 @@ if [[ ${1:-} == --connect-droid ]]; then
 fi
 
 touch .env
+if [[ ${1:-} == --remote-droid ]]; then
+  source scripts/setup-remote-droid.sh
+  setup_remote_droid
+  exit 0
+fi
 if [[ ${1:-} == --setup-google || ${1:-} == --google-local || ${1:-} == --google-tailscale ]]; then
   source scripts/setup-zenith-google.sh
   setup_zenith_google "$1"

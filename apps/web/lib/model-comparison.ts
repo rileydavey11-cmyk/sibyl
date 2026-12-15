@@ -123,9 +123,10 @@ function estimatedPower(id: string, live: Record<string, number>): number | unde
 export function modelFigures(model: ModelOption | undefined, droidModels: ModelOption[], live: Record<string, number> = {}) {
   if (!model) return { usage: "", power: "" };
   const linked = model.description === "ChatGPT plan";
-  const id = (linked ? linkedId(model) : model.id) ?? model.id;
+  const remote = model.description === "Factory remote";
+  const id = (remote ? model.upstreamModelId : linked ? linkedId(model) : model.id) ?? model.id;
   const peer = linked ? droidModels.find((m) => m.description === "Droid" && m.id === id) : undefined;
-  const ratio = model.usageRatio ?? (linked ? peer?.usageRatio ?? publishedRatios.get(id) : undefined);
+  const ratio = model.usageRatio ?? (linked || remote ? peer?.usageRatio ?? publishedRatios.get(id) : undefined);
   let score = estimatedPower(id, live);
   if (id === "auto" && score === undefined) {
     const scores = droidModels.filter((m) => m.description === "Droid" && m.id !== "auto")

@@ -2,6 +2,8 @@
 
 ## Permanent hosting and sign-in
 
+- [ ] Validate [remote Droid](deploy/zenith-droid/README.md) on Factory Free with a disposable target. Check Execute, session message access, selected model and billing source separately. Keep the Mac CLI available until the ChatGPT allowance is confirmed. The Worker alone does not host the gateway.
+
 - [ ] Keep the Mac for testing. Choose a permanent HTTPS domain and a server with persistent storage. Confirm Calendar, Mail, chat and background jobs work while the Mac is off. Check how the server will access Droid before retiring the Mac.
 - [ ] Set up [Google Personal mode](https://console.cloud.google.com/auth/overview/personal) for the owner's Gmail and Calendar. Register the server's exact OAuth callback, keep credentials in the backend vault and verify automatic refresh with the real account. Follow the [migration guide](docs/personal-workspace.md) to preserve the database and original encryption key. Test sign-in on the new iPhone Home Screen shortcut.
 - [ ] Add Outlook sign-in and sending via Microsoft Graph to the same inbox. Add mail attachments and in-place draft editing.

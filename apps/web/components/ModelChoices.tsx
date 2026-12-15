@@ -68,7 +68,7 @@ export function ModelChoices(props: {
     const rank = (model: ModelOption) =>
       model.id === selectedId ? 0 : model.description === "ChatGPT plan" ? 1 :
       model.description !== "Droid" ? 2 : model.id.startsWith("gpt-") ? 3 : 4;
-    add("Droid models", {
+    if (!capabilities?.droidRemote) add("Droid models", {
       key: "droid-default", label: fallback === "Droid default" ? fallback : `Default · ${fallback}`,
       model: models.find((m) => m.id === fallback) ?? models.find((m) => m.id === "auto"), selected: !selectedId,
       patch: { chatProvider: "droid", droidModelId: null }

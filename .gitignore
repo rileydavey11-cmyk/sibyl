@@ -36,3 +36,8 @@ sibyl-license-*
 *.tfstate.*
 *.tfplan
 crash.log
+
+# Cloudflare Worker local secrets and Wrangler state
+.dev.vars
+.dev.vars.*
+.wrangler/

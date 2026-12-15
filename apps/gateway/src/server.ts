@@ -25,6 +25,7 @@ import { createMeteredFetch } from "./metering/fetch.js";
 import type { GatewayProviders, GatewayServerHandle, GatewayTenant, ModelUpdate } from "./gateway.js";
 import { loadProjectEnvironment } from "./environment.js";
 import { createGatewayServer } from "./gateway.js";
+import { remoteDroid } from "./remote-droid.js";
 import { createDroidProvider, listDroidModels } from "./droid.js";
 import { liveKitSpeechFromEnv } from "./voice/livekit-inference.js";
 import { createJsonLogger } from "./logger.js";
@@ -166,7 +167,17 @@ async function main(): Promise<void> {
     const holder: { current: ModelUpdate } = { current: tenantModels };
     const tenantModelsNow = () => holder.current;
     const providers = createProviders(tenantConfig);
-    if (!hosted && tenantConfig.provider === "openrouter" && process.env.SIBYL_DROID === "true") {
+    const personalDroid = !hosted && tenantConfig.provider === "openrouter";
+    if (personalDroid && process.env.SIBYL_DROID === "remote") {
+      try {
+        const remote = remoteDroid(process.env);
+        providers.droidModels = await remote.listModels();
+        providers.droid = remote.provider;
+      } catch {
+        // Keep non-Droid features available, but never substitute another provider.
+        logger.warn("droid.remote_unavailable", {});
+      }
+    } else if (personalDroid && process.env.SIBYL_DROID === "true") {
       const droid = {
         model: process.env.SIBYL_DROID_MODEL?.trim(),
         apiKey: process.env.FACTORY_API_KEY?.trim()

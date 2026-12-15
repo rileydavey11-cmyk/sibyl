@@ -99,7 +99,7 @@ export async function listDroidModels(config: DroidConfig): Promise<ModelOption[
   }
 }
 
-function promptFor(messages: LLMMessage[]): string {
+export function promptFor(messages: LLMMessage[]): string {
   const turns = messages.map(({ role, content }) => ({
     role,
     content: typeof content === "string" ? content : content.map((part) => {

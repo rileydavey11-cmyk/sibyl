@@ -385,11 +385,12 @@ function ModelMenu(props: {
   }, [open]);
 
   const droid = props.settings?.chatProvider === "droid";
+  const remote = props.capabilities?.droidRemote;
   const droidModel = props.capabilities?.droidModel;
   const models = props.capabilities?.droidModels ?? [];
   const selectedId = props.settings?.droidModelId;
   const selectedModel = models.find((model) => model.id === selectedId);
-  const label = !droid ? props.label : selectedId ? selectedModel?.label ?? "Select model" : "Droid";
+  const label = !droid ? props.label : selectedId || remote ? selectedModel?.label ?? "Select model" : "Droid";
   return (
     <div className="modelMenu" ref={rootRef}>
       <button
@@ -421,14 +422,17 @@ function ModelMenu(props: {
                       setQuery("");
                       if (!selected) props.onChange({ chatProvider: provider });
                     }}>
-                    {provider === "droid" ? "Droid" : "OpenRouter"}
+                    {provider === "droid" ? (remote ? "Droid remote" : "Droid") : "OpenRouter"}
                   </button>
                 );
               })}
             </div>
           ) : null}
           {props.capabilities?.provider === "openrouter" && !droidModel ? (
-            <p className="providerNote">Open Connect Droid.command on your Mac, then restart Zenith.</p>
+            <p className="providerNote">Open {remote ? "Connect Remote Droid.command" : "Connect Droid.command"} on your Mac, then restart Zenith.</p>
+          ) : null}
+          {remote && droid && droidModel ? (
+            <p className="providerNote">Chat history goes to Factory. Remote usage may be billed separately.</p>
           ) : null}
           <input
             className="popoverSearch"
