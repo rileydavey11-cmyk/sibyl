@@ -89,7 +89,7 @@ export async function site(request: Request, env: SiteEnv) {
   }
   if (path === "/gateway/api/auth/me") return json({
     authenticated:true, principal:"local", user:null, orgRole:"owner", setupAvailable:false,
-    workspaces:[{id:"default", name:"Personal", role:"owner"}], permissions:{default:["chat.use","integrations.use"]}, features:[]
+    workspaces:[{id:"default", name:"Personal", role:"owner"}], permissions:{default:["chat.use","integrations.use","agents.use","agents.create"]}, features:[]
   });
   if (path === "/gateway/api/model-access") return json({mode:"server",hosted:false,serverKey:!!env.OPENROUTER_API_KEY});
   if (path.startsWith("/gateway/")) return json({error:"This service is not connected on Cloudflare."}, 501);

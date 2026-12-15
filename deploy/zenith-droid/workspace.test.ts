@@ -1,3 +1,4 @@
+import { visibleNavGroups } from "../../apps/web/lib/nav";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, test, vi } from "vitest";
 import { parseServerMessage } from "../../packages/protocol/src/index";
@@ -55,7 +56,7 @@ function client(apiKey?:string) {
   }}},acceptWebSocket:()=>{}};
   const open=()=>new Workspace(ctx,{OPENROUTER_API_KEY:apiKey});
   let workspace=open();
-  let session={id:"session",chat:"initial",expires:Date.now()+300000,available:false,droid:false};
+  let session={id:"session",chat:"initial",expires:Date.now()+300000,check:"checking",droid:false};
   const replies:any[]=[];
   const ws={send:(raw:string)=>{
     const value=JSON.parse(raw);
@@ -111,4 +112,79 @@ test("only verified OpenRouter Free sends messages, and saved chats survive a re
   expect((await c.send("conversation.open",{conversationId:id})).messages).toHaveLength(2);
   await c.send("conversation.delete",{conversationId:id});
   expect((await c.send("conversations.request")).items).toEqual([]);
+});
+
+test("OpenRouter diagnostics distinguish bad keys, throttling and network errors without leaking secrets",async()=>{
+  vi.stubGlobal("fetch",mock);
+  for (const [secret,expected] of [[undefined,"missing"],["short","format"]] as const) {
+    const c=client(secret);
+    await c.send("usage.request");
+    expect(c.replies[0].capabilities.openRouterCheck).toBe(expected);
+  }
+  expect(mock).not.toHaveBeenCalled();
+  const c=client(key);
+  for (const [status,expected] of [[401,"rejected"],[429,"busy"],[302,"unreachable"],[200,"ready"]] as const) {
+    mock.mockResolvedValueOnce(Response.json({data:{label:key}}, {status}));
+    await c.send("usage.request");
+    const parsed=parseServerMessage(c.replies[0]);
+    expect(parsed.success && parsed.data.type==="session.config" && parsed.data.capabilities.openRouterCheck).toBe(expected);
+    expect(c.replies[0].capabilities.chatProviders.openrouter).toBe(status===200);
+  }
+  mock.mockResolvedValueOnce(new Response(null,{status:307}));
+  expect((await c.send("user.text",{text:"test"})).reason).toBe("error");
+  expect(mock).toHaveBeenCalledTimes(5);
+  for (const [,opts] of mock.mock.calls) expect(opts.redirect).toBe("manual");
+  mock.mockRejectedValueOnce(new Error(key));
+  await c.send("usage.request");
+  expect(c.replies[0].capabilities.openRouterCheck).toBe("unreachable");
+});
+
+test("the signed-in owner's More menu includes Agents even without an API key",async()=>{
+  const cookie=(await login()).headers.get("set-cookie")!.split(";")[0]!;
+  const response=await worker.fetch(new Request(url+"/gateway/api/auth/me",{headers:{cookie}}),{ZENITH_PASSWORD:password});
+  const {permissions}=await response.json();
+  const entries=visibleNavGroups(permission=>permissions.default.includes(permission));
+  expect(entries.map(item=>item.place)).toEqual(["chat","mail","calendar","daily","meetings","agents","library","settings"]);
+});
+
+test("private agent profiles and notes persist and only guide selected free chat turns",async()=>{
+  vi.stubGlobal("fetch",mock);
+  const c=client(key);
+  const agent={
+    name:"Editor",description:"Edit a report",instructions:"Use NZ English",
+    avatar:{kind:"bot",seed:"a",palette:"sage",eyes:"dot",mouth:"smile",accessory:"none"},
+    autonomy:"ask_first",learning:"ask_first",visibility:"private",access:{mode:"inherit"}
+  };
+  const list=await c.send("agent.save",{agent});
+  expect(c.replies[0].type).toBe("agent.saved");
+  const agentId=list.items[0].id;
+  await c.send("agent.save",{agent:{...agent,id:agentId,name:"Proofreader"}});
+  const note=await c.send("agent.memory.save",{agentId,text:"Prefer short sentences"});
+  const itemId=note.items[0].id;
+  await c.send("agent.memory.save",{agentId,itemId,text:"Use short paragraphs"});
+  c.restart();
+  expect((await c.send("agents.request")).items[0].name).toBe("Proofreader");
+  expect((await c.send("agent.get",{agentId})).memory[0].text).toBe("Use short paragraphs");
+  expect((await c.send("agent.select",{agentId})).selectedAgentId).toBe(agentId);
+  expect(mock).not.toHaveBeenCalled();
+  mock.mockImplementation(async (endpoint:string)=>endpoint.endsWith("/key") ? Response.json({data:{limit:null}}) :
+    Response.json({choices:[{message:{content:"Edited"}}]}));
+  await c.send("usage.request");
+  await c.send("user.text",{text:"Help me"});
+  expect(c.replies[0]).toMatchObject({type:"agent.turn",agentId});
+  const payload=JSON.parse(mock.mock.calls[1]![1].body);
+  expect(payload.model).toBe("openrouter/free");
+  expect(payload.messages[0].role).toBe("system");
+  expect(payload.messages[0].content).toContain("Use NZ English");
+  expect(payload.messages[0].content).toContain("Use short paragraphs");
+  await c.send("agent.select",{agentId:null});
+  await c.send("user.text",{requestId:"second",text:"Normal chat"});
+  expect(mock.mock.calls[3]![1].body).not.toContain("Use NZ English");
+  expect((await c.send("agent.memory.delete",{agentId,itemId})).items).toEqual([]);
+  await c.send("agent.select",{agentId});
+  const after=await c.send("agent.delete",{agentId});
+  expect(after.items).toEqual([]);
+  expect(after.selectedAgentId).toBeUndefined();
+  expect((await c.send("agent.get",{agentId})).type).toBe("error");
+  expect((await c.send("conversations.request")).items.length).toBe(1);
 });

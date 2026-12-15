@@ -1,6 +1,6 @@
 "use client";
 
-import { chatProviders, providerLocked } from "../lib/chat-providers";
+import { chatProviders, providerLocked, openRouterStatus } from "../lib/chat-providers";
 import { ModelChoices } from "./ModelChoices";
 import type { ReactNode } from "react";
 
@@ -438,7 +438,8 @@ function ModelMenu(props: {
           ) : null}
           {locked ? (
             <p className="providerNote" role="status">
-              {noneAvailable ? "No AI provider connected. Connect an account to use chat." : "Choose a connected provider to use chat."}
+              {noneAvailable && props.capabilities?.openRouterCheck ? openRouterStatus(props.capabilities)
+                : noneAvailable ? "No AI provider connected. Connect an account to use chat." : "Choose a connected provider to use chat."}
             </p>
           ) : (
             <>

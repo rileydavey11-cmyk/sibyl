@@ -26,6 +26,6 @@ for (const file of readdirSync(rendered, { recursive: true })) {
   if (!/\.(html|rsc)$/.test(file)) continue;
   cpSync(join(rendered, file), join(output, file));
 }
-for (const file of ["index.html", "index.rsc", "calendar.html", "daily.html", "mail.html", "settings/models.html"]) {
+for (const file of ["index.html", "index.rsc", "agents.html", "agents.rsc", "calendar.html", "daily.html", "mail.html", "settings/models.html"]) {
   if (!statSync(join(output, file)).size) throw new Error("Missing " + file);
 }

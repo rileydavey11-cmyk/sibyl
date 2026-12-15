@@ -1,7 +1,8 @@
 // Cloudflare runtime for one private workspace. Use the same protocol, client
 // and project organiser as the Node gateway. No browser-provided owner IDs.
-import { parseClientMessage, type ConversationMessageView, type ConversationSummary, type PersonalAction,
-  type DailyTask, type AgendaEvent, type ProjectAction, type ServerMessage } from "../../packages/protocol/src/index";
+import { isAgentsClientMessage, type AgentsClientMessage, type AgentView, type AgentMemoryView,
+  parseClientMessage, type ConversationMessageView, type ConversationSummary, type PersonalAction,
+  type DailyTask, type AgendaEvent, type ProjectAction, type OpenRouterCheck, type ServerMessage } from "../../packages/protocol/src/index";
 import { updateProjects, ProjectError } from "../../apps/gateway/src/projects";
 import type { SiteEnv } from "./site";
 
@@ -14,7 +15,7 @@ interface State {
   storage: {sql: {exec(sql: string, ...args: (string | number)[]): {toArray(): Record<string,unknown>[]}}};
   acceptWebSocket(ws: Socket): void;
 }
-type Session = { id: string; chat: string; expires: number; droid: boolean; available: boolean };
+type Session = { id: string; chat: string; expires: number; droid: boolean; agentId?: string; check?: OpenRouterCheck };
 type Chat = ConversationSummary & { messages: ConversationMessageView[] };
 const FREE = "openrouter/free";
 const api = "https://openrouter.ai/api/v1";
@@ -51,7 +52,7 @@ export class Workspace {
     const expires = Number(request.headers.get("cookie")?.match(/(?:^|;\s*)__Host-zenith=(\d+)\./)?.[1]);
     if (!Number.isSafeInteger(expires) || expires <= Date.now()) return new Response(null,{status:401});
     const {0:client,1:ws} = new WebSocketPair();
-    const s: Session = {id:uuid(),chat:uuid(),expires,droid:false,available:false};
+    const s: Session = {id:uuid(),chat:uuid(),expires,droid:false,check:"checking"};
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment(s);
     send(ws,{type:"session.start",sessionId:s.id,status:"ready"});
@@ -62,19 +63,25 @@ export class Workspace {
   private config(ws: Socket, s: Session) {
     send(ws,{type:"session.config", settings:{chatProvider:s.droid ? "droid" : "openrouter", llmModel:FREE,sttModel:"none",speak:false,genUi:false},
       catalog:{llm:[{id:FREE,label:"Free",usageRatio:0}],tts:[],stt:[],presets:[{id:"free",label:"Free",settings:{llmModel:FREE},costPer100Messages:0}]},
-      capabilities:{provider:"openrouter",chatProviders:{openrouter:s.available,droid:false},genUi:false,tts:false,realtimeStt:false}});
+      capabilities:{provider:"openrouter",openRouterCheck:s.check ?? "checking",chatProviders:{openrouter:s.check==="ready",droid:false},genUi:false,tts:false,realtimeStt:false}});
   }
 
   private async usage(ws: Socket) {
     const key = this.env.OPENROUTER_API_KEY?.trim();
-    let available = false;
+    let check: OpenRouterCheck = key ? "format" : "missing";
     let freeRequests = null;
     if (key && /^sk-or-[!-~]{15,290}$/.test(key)) {
       try {
-        const res = await fetch(api + "/key",{headers:{Authorization:"Bearer " + key},redirect:"error",signal:AbortSignal.timeout(8000)});
+        // This Worker predates fetch_redirect_error. Never follow redirects with a credential.
+        const res = await fetch(api + "/key",{
+          headers:{Authorization:"Bearer " + key, Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)
+        });
         const body = res.ok ? await res.json() as {data?: {free_model_daily_requests?: {limit:number;remaining?:number;used?:number}}} : null;
         const data = body?.data;
-        available = !!data && typeof data === "object" && !Array.isArray(data) && Object.keys(data).length > 0;
+        if (res.status === 401 || res.status === 403) check = "rejected";
+        else if (res.status === 429) check = "busy";
+        else if (data && typeof data === "object" && !Array.isArray(data) && Object.keys(data).length > 0) check = "ready";
+        else check = "unreachable";
         const daily = data?.free_model_daily_requests;
         if (daily && Number.isSafeInteger(daily.limit) && daily.limit > 0) {
           const remaining = daily.remaining ?? daily.limit - (daily.used ?? NaN);
@@ -82,11 +89,11 @@ export class Workspace {
             freeRequests = {limit:daily.limit,remaining,resetsAt:(Math.floor(Date.now()/86400000)+1)*86400000};
           }
         }
-      } catch { /* A missing or unverifiable credential stays locked. */ }
+      } catch { check = "unreachable"; }
     }
     const s = ws.deserializeAttachment();
-    if (s.available !== available) {
-      s.available = available;
+    if (s.check !== check) {
+      s.check = check;
       ws.serializeAttachment(s);
       this.config(ws,s);
     }
@@ -96,16 +103,16 @@ export class Workspace {
   private async answer(ws: Socket, messages: {role:string;content:string}[], signal: AbortSignal) {
     const s = ws.deserializeAttachment();
     const key = this.env.OPENROUTER_API_KEY?.trim();
-    if (!key || !s.available || s.droid) throw new Notice("Choose a connected provider first.");
+    if (!key || s.check !== "ready" || s.droid) throw new Notice("Choose a connected provider first.");
     if (messages.reduce((n,m)=>n+m.content.length,0) > 60000) throw new Notice("Please shorten the message.");
     const res = await fetch(api + "/chat/completions",{
-      method:"POST",redirect:"error", signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
+      method:"POST",redirect:"manual", signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"X-Title":"Zenith"},
       body:JSON.stringify({model:FREE,messages,max_tokens:4096})
     });
     if (res.status === 401 || res.status === 403) {
       const next = ws.deserializeAttachment();
-      next.available = false;
+      next.check = "rejected";
       ws.serializeAttachment(next);
       this.config(ws,next);
       throw new Notice("OpenRouter refused access. Check the connected key.");
@@ -118,7 +125,75 @@ export class Workspace {
     return text;
   }
 
-  private async chat(ws: Socket, s: Session, text: string, requestId: string) {
+  private agent(id: string) {
+    const agent = this.get<AgentView>("agent:" + id);
+    if (!agent) throw new Notice("This agent no longer exists. Choose another agent.");
+    return agent;
+  }
+
+  private memory(id: string) {
+    return this.get<AgentMemoryView[]>("memory:" + id) ?? [];
+  }
+
+  private agents(ws: Socket, s: Session, m: AgentsClientMessage) {
+    const list = () => {
+      const items = this.sql.exec("SELECT value FROM items WHERE key LIKE 'agent:%'").toArray()
+        .map(row => JSON.parse(String(row.value)) as AgentView)
+        .sort((a,b) => a.name.localeCompare(b.name));
+      if (s.agentId && !items.some(a => a.id === s.agentId)) {
+        delete s.agentId;
+        ws.serializeAttachment(s);
+      }
+      send(ws,{type:"agents.list",items,templates:[],selectedAgentId:s.agentId,canCreate:true,canShare:false});
+    };
+    switch (m.type) {
+      case "agents.request": return list();
+      case "agent.select":
+        s.agentId = m.agentId ? this.agent(m.agentId).id : undefined;
+        ws.serializeAttachment(s);
+        return list();
+      case "agent.save": {
+        const a = m.agent;
+        const old = a.id ? this.agent(a.id) : undefined;
+        const now = Date.now();
+        const agent: AgentView = {
+          id:old?.id ?? uuid(),name:a.name,description:a.description,instructions:a.instructions,avatar:a.avatar,
+          access:{mode:"controlled",tools:[],connectors:[],knowledgeBaseIds:[],skillIds:[],secrets:[]},
+          autonomy:"ask_first",learning:"off",visibility:"private",workspaceId:"default",createdBy:"owner",
+          mine:true,canEdit:true,pendingProposals:0,createdAt:old?.createdAt ?? now,updatedAt:now
+        };
+        this.put("agent:" + agent.id, agent);
+        send(ws,{type:"agent.saved",agent});
+        return list();
+      }
+      case "agent.delete":
+        this.sql.exec("DELETE FROM items WHERE key IN (?,?)","agent:"+m.agentId,"memory:"+m.agentId);
+        return list();
+      case "agent.get":
+        return send(ws,{type:"agent.detail",agent:this.agent(m.agentId),memory:this.memory(m.agentId),proposals:[]});
+      case "agent.memory.request":
+      case "agent.memory.save":
+      case "agent.memory.delete": {
+        const agentId = this.agent(m.agentId).id;
+        const items = this.memory(agentId);
+        if (m.type !== "agent.memory.request") {
+          const index = items.findIndex(item => item.id === m.itemId);
+          if (m.itemId && index < 0) throw new Notice("Agent memory was already removed.");
+          if (m.type === "agent.memory.delete") items.splice(index,1);
+          else if (index >= 0) Object.assign(items[index]!,{text:m.text,updatedAt:Date.now()});
+          else {
+            if (items.length >= 20) throw new Notice("Agent memory is full. Remove a note first.");
+            items.push({id:uuid(),agentId,text:m.text,source:"user",kind:"fact",createdAt:Date.now(),updatedAt:Date.now()});
+          }
+          this.put("memory:"+agentId,items);
+        }
+        return send(ws,{type:"agent.memory",agentId,items});
+      }
+      default: throw new Notice("This agent feature is unavailable for text chat.");
+    }
+  }
+
+  private async chat(ws: Socket, s: Session, text: string, requestId: string, agentId = s.agentId) {
     if (!text || text.length > 16000 || this.runs.has(ws)) throw new Notice("Send one message at a time, up to 16,000 characters.");
     const run = new AbortController();
     this.runs.set(ws,run);
@@ -126,11 +201,20 @@ export class Workspace {
       const chat = this.read(s.chat) ?? {id:s.chat,title:text.replace(/\s+/g," ").slice(0,72),updatedAt:0,messages:[]};
       if (chat.messages.some(m=>m.requestId===requestId)) throw new Notice("This message has already been saved.");
       const user = {role:"user" as const,content:text,requestId,id:uuid(),createdAt:Date.now()};
+      const agent = agentId ? this.agent(agentId) : undefined;
+      const instructions = agent ? [
+        "You are a private text chat agent in Zenith. You cannot browse, take external actions or run in the background.",
+        agent.name,agent.description,agent.instructions,...this.memory(agent.id).map(item=>item.text)
+      ].filter(Boolean).join("\n") : "";
       const context = [{role:"user",content:text}];
-      let size = text.length;
+      let size = text.length + instructions.length;
       for (const m of chat.messages.slice(-30).reverse()) {
         if ((size += m.content.length)>50000) break;
         context.unshift({role:m.role,content:m.content});
+      }
+      if (agent) {
+        context.unshift({role:"system",content:instructions});
+        send(ws,{type:"agent.turn",requestId,agentId:agent.id,name:agent.name,avatar:agent.avatar});
       }
       const reply = await this.answer(ws,context,run.signal);
       if (run.signal.aborted) return;
@@ -222,9 +306,14 @@ export class Workspace {
     let input: unknown;
     try { input = JSON.parse(raw); } catch { return; }
     const parsed = parseClientMessage(input);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      if (input && typeof input==="object" && "type" in input && input.type==="agent.save")
+        send(ws,{type:"error",message:"Invalid agent. Check the name and instructions."});
+      return;
+    }
     const m = parsed.data;
     try {
+      if (isAgentsClientMessage(m)) return this.agents(ws,s,m);
       switch(m.type) {
         case "usage.request": return await this.usage(ws);
         case "session.update":
@@ -250,13 +339,14 @@ export class Workspace {
         }
         case "interrupt": return this.stop(ws);
         case "user.text":
-          if (m.media || m.agentId || m.attachments?.length) throw new Notice("Cloud chat currently supports text only.");
-          return await this.chat(ws,s,m.text.trim(),m.requestId ?? uuid());
+          if (m.media || m.attachments?.length) throw new Notice("Cloud chat currently supports text only.");
+          return await this.chat(ws,s,m.text.trim(),m.requestId ?? uuid(),m.agentId);
         case "personal.request": return send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data:this.personal(m.action)});
         case "projects.request": return send(ws,{type:"projects.result",workspaceId:m.workspaceId,kind:m.action.kind,...await this.projects(ws,m.action)});
       }
     } catch(e) {
       const error = errorText(e);
+      if (isAgentsClientMessage(m)) return send(ws,{type:"error",message:"Agent request failed. " + error});
       if (m.type==="personal.request") return send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,error});
       if (m.type==="projects.request") return send(ws,{type:"projects.result",workspaceId:m.workspaceId,kind:m.action.kind,error});
       if (m.type==="user.text" && m.requestId) {

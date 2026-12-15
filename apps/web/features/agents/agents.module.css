@@ -540,6 +540,12 @@
 }
 
 @media (max-width: 760px) {
+  .picker { min-width: 0; max-width: 32vw; }
+  .pickerChip { min-width: 0; min-height: 38px; max-width: 100%; }
+  .pickerMenu { width: min(320px, calc(100vw - 64px)); }
+  .pickerMenu ul { max-height: min(30dvh, 260px); }
+  .memoryItem input { min-width: 0; }
+
   .editorGrid,
   .avatarStudio,
   .pair,

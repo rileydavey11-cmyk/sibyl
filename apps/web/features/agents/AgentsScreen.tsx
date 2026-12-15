@@ -12,6 +12,8 @@ import styles from "./agents.module.css";
 
 type View = { kind: "grid" } | { kind: "edit"; draft: AgentInput; agentId?: string } | { kind: "learning" };
 
+const textOnly = process.env.NEXT_PUBLIC_ZENITH_WORKER === "1";
+
 const AUTONOMY_LABEL: Record<AgentView["autonomy"], string> = {
   ask_first: "Asks first",
   act_then_tell: "Acts, then tells",
@@ -163,7 +165,6 @@ export function AgentsScreen({
                   {...(onChat
                     ? {
                         onChat: () => {
-                          agents.select(agent.id);
                           onChat(agent.id);
                         }
                       }
@@ -175,7 +176,7 @@ export function AgentsScreen({
             <EmptyState title="Make your first agent" compact>
               <p>
                 {agents.canCreate
-                  ? "An agent is a helper with its own job, voice and look. Start from a template below, or a blank one."
+                  ? textOnly ? "Give your agent a name and instructions, then choose Chat." : "An agent is a helper with its own job, voice and look. Start from a template below, or a blank one."
                   : "No agents are shared with you yet. Ask a workspace admin."}
               </p>
             </EmptyState>
@@ -234,8 +235,8 @@ function AgentCard({ agent, selected, onOpen, onChat }: { agent: AgentView; sele
           <strong>{agent.name}</strong>
           <small>{agent.description || "No description yet."}</small>
           <span className={styles.tags}>
-            <Badge>{AUTONOMY_LABEL[agent.autonomy]}</Badge>
-            <Badge>{agent.access.mode === "inherit" ? "Everything I can use" : "Controlled access"}</Badge>
+            {textOnly ? <Badge>Text chat</Badge> : <Badge>{AUTONOMY_LABEL[agent.autonomy]}</Badge>}
+            <Badge>{textOnly ? "Private" : agent.access.mode === "inherit" ? "Everything I can use" : "Controlled access"}</Badge>
             {agent.visibility === "workspace" ? <Badge>Shared</Badge> : null}
             {agent.computer?.enabled ? <Badge>Has a computer</Badge> : null}
             {agent.pendingProposals ? <Badge tone="accent">{agent.pendingProposals} to review</Badge> : null}

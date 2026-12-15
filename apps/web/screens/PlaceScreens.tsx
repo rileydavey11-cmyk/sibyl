@@ -121,7 +121,9 @@ export function AgentsScreen() {
   return (
     <ScreenFrame
       title="Agents"
-      subtitle="Teammates you build: their own look, voice, access and way of working. They learn as they go, and you stay in control of what they can do."
+      subtitle={process.env.NEXT_PUBLIC_ZENITH_WORKER === "1"
+        ? "Private chat agents use your instructions and saved notes when you message them in Ask Me."
+        : "Teammates you build: their own look, voice, access and way of working. They learn as they go, and you stay in control of what they can do."}
     >
       <OfflineHint />
       {allowed ? (

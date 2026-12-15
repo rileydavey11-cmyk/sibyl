@@ -328,7 +328,11 @@ export interface SessionSettings extends VoiceEngineSettings, VoiceLatencySettin
   speak: boolean;
 }
 
+const KEY_CHECKS = ["checking", "missing", "format", "rejected", "busy", "unreachable", "ready"] as const;
+export type OpenRouterCheck = (typeof KEY_CHECKS)[number];
+
 export interface SessionCapabilities {
+  openRouterCheck?: OpenRouterCheck;
   provider: string;
   /** Verified at the gateway. Never send credentials or account details to the picker. */
   chatProviders?: Record<NonNullable<SessionSettings["chatProvider"]>, boolean>;
@@ -1130,6 +1134,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
       settings: settings as SessionSettings,
       capabilities: {
         provider: caps.provider,
+        ...(isEnum(caps.openRouterCheck, KEY_CHECKS) ? { openRouterCheck: caps.openRouterCheck } : {}),
         ...(isRecord(caps.chatProviders) ? { chatProviders: {
           openrouter: caps.chatProviders.openrouter === true,
           droid: caps.chatProviders.droid === true

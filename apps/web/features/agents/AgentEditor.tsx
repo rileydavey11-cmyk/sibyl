@@ -71,6 +71,8 @@ const LEARNING: Array<{ id: AgentInput["learning"]; title: string; text: string 
   { id: "off", title: "Don't learn", text: "Never changes its own skills or memory." }
 ];
 
+const textOnly = process.env.NEXT_PUBLIC_ZENITH_WORKER === "1";
+
 export function blankAgent(seed = Math.random().toString(36).slice(2, 8)): AgentInput {
   return {
     name: "",
@@ -225,10 +227,12 @@ export function AgentEditor(props: AgentEditorProps) {
                 <Button size="sm" onClick={shuffle}>
                   Shuffle
                 </Button>
+                {!textOnly && <>
                 <Button size="sm" onClick={() => fileRef.current?.click()} disabled={uploading}>
                   {uploading ? "Uploading…" : "Upload image"}
                 </Button>
                 <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => void onUpload(e.target.files?.[0])} />
+                </>}
               </div>
             </div>
             <div className={styles.avatarControls}>
@@ -266,7 +270,7 @@ export function AgentEditor(props: AgentEditorProps) {
           <Field label="Instructions" hint="How it works, what good looks like, what to avoid. It follows these over generic style.">
             <Textarea value={draft.instructions} maxLength={8000} onChange={(e) => patch({ instructions: e.target.value })} />
           </Field>
-          <Field label="Model">
+          {!textOnly && <Field label="Model">
             <Select value={draft.modelPreset ?? ""} onChange={(e) => patch({ modelPreset: e.target.value || undefined })}>
               <option value="">Same as chat</option>
               {presets.map((p) => (
@@ -280,9 +284,10 @@ export function AgentEditor(props: AgentEditorProps) {
                 </option>
               ))}
             </Select>
-          </Field>
+          </Field>}
         </Section>
 
+        {!textOnly && <>
         <Section title="Voice" hint="Its own voice when you talk to it live.">
           <div className={styles.pair}>
             <Field label="Speech model">
@@ -384,9 +389,10 @@ export function AgentEditor(props: AgentEditorProps) {
         </Section>
 
         {props.existing ? <PresenceSection agentId={props.existing.id} agentName={props.existing.name} /> : null}
+        </>}
 
         {props.existing && props.memory ? (
-          <Section title="Memory" hint="What it keeps in mind about you and your team. Edit or remove anything.">
+          <Section title="Memory" hint={textOnly ? "Saved notes are sent to OpenRouter whenever this agent replies." : "What it keeps in mind about you and your team. Edit or remove anything."}>
             <MemoryList items={props.memory} onSave={props.onSaveMemory} onDelete={props.onDeleteMemory} />
           </Section>
         ) : null}
@@ -395,7 +401,7 @@ export function AgentEditor(props: AgentEditorProps) {
           <Section title="Delete">
             {confirmDelete ? (
               <Row>
-                <span>Delete {props.existing.name}, its memory and the skills it learned?</span>
+                <span>Delete {props.existing.name} {textOnly ? "and its saved notes?" : "its memory and the skills it learned?"}</span>
                 <Button variant="danger" onClick={props.onDelete}>
                   Delete
                 </Button>
@@ -534,7 +540,7 @@ function MemoryList({ items, onSave, onDelete }: { items: AgentMemoryView[]; onS
   const [editing, setEditing] = useState<{ id: string; text: string }>();
   return (
     <div className={styles.memoryList}>
-      {facts.length === 0 ? <Muted>Nothing yet. It remembers things as it works with you.</Muted> : null}
+      {facts.length === 0 ? <Muted>{textOnly ? "No saved notes." : "Nothing yet. It remembers things as it works with you."}</Muted> : null}
       <ul>
         {facts.map((item) => (
           <li key={item.id} className={styles.memoryItem}>

@@ -7,21 +7,20 @@ import { useShell } from "./AppFrame";
 import { ScreenFrame } from "./ScreenFrame";
 import { Button, Card, Muted, Stack } from "./ui";
 import { FreeUsageBar } from "./FreeUsageBar";
-import { providerLocked } from "../lib/chat-providers";
+import { providerLocked, openRouterStatus } from "../lib/chat-providers";
 
 const services = {
   mail: ["Mail", "Google and Outlook are not connected to this workspace."],
   meetings: ["Meetings", "Meeting rooms and recordings need the media server."],
   library: ["Library", "File generation and storage are not connected."],
   inbox: ["Notifications", "Background notifications are not connected."],
-  agents: ["Agents", "Agent execution is not connected."]
 } as const;
 
 /** Keep unavailable services explicit on the Workers deployment. */
 export function CloudWorkspace({place,children}:{place:Place;children:ReactNode}) {
   const gateway = useGateway();
   const shell = useShell();
-  if (place === "calendar" || place === "daily" || place === "chat") return <>{children}</>;
+  if (place === "agents" || place === "calendar" || place === "daily" || place === "chat") return <>{children}</>;
   if (place !== "settings") {
     const [title, message] = services[place];
     return <ScreenFrame title={title}><Card><Muted>{message}</Muted></Card></ScreenFrame>;
@@ -40,7 +39,7 @@ export function CloudWorkspace({place,children}:{place:Place;children:ReactNode}
       <Card>
         <Stack gap={12}>
           <strong>OpenRouter · Free</strong>
-          <Muted>{ready ? "Connected. Only free models can answer here." : "Locked. Check the OPENROUTER_API_KEY secret in Cloudflare."}</Muted>
+          <Muted>{gateway.connected ? openRouterStatus(gateway.capabilities) : "Waiting for the workspace connection…"}</Muted>
           {ready && <FreeUsageBar quota={gateway.usage?.freeRequests} connected={!!ready} refresh={gateway.requestUsage} />}
           <Button disabled={!gateway.connected} onClick={gateway.requestUsage}>Check connection</Button>
           <strong>Droid · Locked</strong>
