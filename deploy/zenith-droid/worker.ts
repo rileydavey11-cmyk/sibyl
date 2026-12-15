@@ -1,7 +1,10 @@
-// No Node dependencies, database, repository checkout or shared Factory session.
+import { site, type SiteEnv } from "./site";
+export { Workspace } from "./workspace";
+
+// Keep the optional Factory relay separate from the private web session.
 // Only use a dedicated, unprivileged Factory target. Execute grants agent access
 // to its computer, even when the prompt asks for a plain text response.
-interface Env {
+interface Env extends SiteEnv {
   ZENITH_DROID_TOKEN?: string;
   FACTORY_API_KEY?: string;
   FACTORY_ENVIRONMENT_ID?: string;
@@ -115,7 +118,8 @@ async function run(key: string, body: object, signal: AbortSignal) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === "/" && request.method === "GET") return json({ service: "Zenith Droid", version: 1 });
+    if (path === "/health" && request.method === "GET") return json({ service: "Zenith", version: 2 });
+    if (!["/chat", "/check", "/models"].includes(path)) return site(request, env);
     if (!await authorized(request, env.ZENITH_DROID_TOKEN)) return json({ error: "unauthorized" }, 401);
     const key = env.FACTORY_API_KEY?.trim();
     if (!key) return json({ error: "missing_key" }, 503);

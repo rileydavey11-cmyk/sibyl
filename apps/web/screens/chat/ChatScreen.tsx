@@ -2792,13 +2792,13 @@ export function ChatScreen({ active }: { active: boolean }) {
                 economyMode={usage?.economyMode}
                 onOpenUsage={() => openSettings("usage")}
                 attachments={attachments}
-                onAddFiles={addFiles}
+                onAddFiles={process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" ? undefined : addFiles}
                 onRemoveAttachment={removeAttachment}
                 mediaControls={chatMedia.controls}
                 hideModelMenu={chatMedia.mode !== "chat"}
                 topSlot={chatMedia.tray}
                 placeholder={chatMedia.placeholder}
-                mention={{ items: chatMedia.mentionItems, onOpen: chatMedia.loadMentions, onPick: chatMedia.pick }}
+                mention={process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" ? undefined : { items: chatMedia.mentionItems, onOpen: chatMedia.loadMentions, onPick: chatMedia.pick }}
               />
           </div>
         </section>

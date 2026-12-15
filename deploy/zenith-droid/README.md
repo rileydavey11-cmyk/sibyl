@@ -1,6 +1,24 @@
-# Zenith remote Droid on Cloudflare Free
+# Zenith on Cloudflare Free
 
-This optional Worker connects the personal Zenith gateway to [Factory Execute](https://docs.factory.com/droid-exec/execute-api). Your Mac still serves the interface, runs the gateway and schedules, and stores your history. Keep it running for now. Local Droid and OpenRouter still work as before. GitHub deploys changes to this Worker only.
+The existing `zenith-droid` Worker now serves Zenith at its root. It builds the same Next.js client used on the Mac and runs a single-owner gateway on a SQLite-backed Durable Object. It can open from an iPhone with the laptop off. The optional Factory relay still has separate endpoints and credentials.
+
+## Activate from your iPhone
+
+1. Check **Workers & Pages → zenith-droid → Deployments** for a successful production build of `feature/personal-projects`. Keep the existing root directory `/deploy/zenith-droid` and deploy command `npx wrangler@4 deploy`. The custom build packages the app from the repository root. If you use build watch paths, include web, protocol and project source changes.
+2. Under the Worker’s **Settings → Variables and Secrets**, create a **Secret** named `ZENITH_PASSWORD`. Use a unique, randomly generated password of 20–256 characters saved in your password manager. Only the workspace owner should have it. There is no public account registration.
+3. For chat, add `OPENROUTER_API_KEY` as a second **Secret**. Leave it unset to lock AI. Keep both values out of Build variables, source control and chat. Save and deploy. No Factory subscription or key is needed.
+4. Open the Worker URL in Safari. Tap **Share → Add to Home Screen**, enable **Open as Web App**, and add Zenith. Open it from the new icon, then sign in with the workspace password. Use Settings to sign out. A session lasts up to 30 days. Change the password secret to invalidate previously signed cookies on the next connection.
+5. Save a test task or event, fully close the app, then reopen it over mobile data. Confirm it persisted. Optionally verify OpenRouter Free with a short message.
+
+## Scope and data
+
+This deployment supports text chat through `openrouter/free`, history, manual and AI project organisation, weekly calendar events, Daily tasks, appearance and sign-out. The server always requests the free router. An unavailable or unverified key locks chat. Droid is locked on this deployment. The optional relay below is for the Node gateway.
+
+Cloud storage starts empty and separate. Nothing imports, syncs or deletes the Mac database. Keep the same Worker, binding, Durable Object class and owner identifier when updating. Back up important data before changing storage. Chat context is limited to recent turns, and an individual saved chat is capped at 1.5 MB. Chat and project organisation send text to OpenRouter. Do not enable if that is unsuitable.
+
+The Worker does not yet run Google or Outlook, scheduled hobbies, meeting rooms, agents, file generation, uploads or voice. The full Node installation remains available separately. Free tier resource limits still apply.
+
+## Optional remote Droid for the Node gateway
 
 ## Check Factory first
 
@@ -15,7 +33,7 @@ Use a dedicated Factory Environment with an active build, or a dedicated cloud c
 3. Under **Advanced settings**, set **Path** to `/deploy/zenith-droid` and the build variable `SKIP_DEPENDENCY_INSTALL` to `1`. This Worker has no package dependencies.
 4. Choose `feature/personal-projects` as the production branch. If you cannot choose a branch during creation, click **Deploy** and then open **Settings → Builds → Production branch** to select it. Leave **Disable builds** off.
 5. In **Deployments**, look for a new build labelled `feature/personal-projects`. An initial build from `main` can fail with “root directory not found” because that branch lacks the Worker folder. If changing the branch did not start a build, push a change to the selected branch. Retrying the old commit will still use a tree without the Worker.
-6. Once the new build succeeds, open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev`. Look for `{"service":"Zenith Droid","version":1}`. This verifies the relay is online. Factory access is checked separately below. No custom domain, database or Cron Trigger is needed for this relay.
+6. Open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev/health` and check for Zenith version 2. Factory access is checked separately.
 
 ## Connect your Mac
 
@@ -35,6 +53,6 @@ Use a dedicated Factory Environment with an active build, or a dedicated cloud c
 
 ## Data and limits
 
-Zenith sends the supplied text history and instructions through the Worker to a fresh Factory session per request. Factory can retain those sessions. The Worker has no database, does not log prompts and returns only the last matching assistant text. It never submits an automatic retry or changes to another provider. On timeout or cancellation local polling stops. Factory may still be running the original turn, so check it before resending.
+Zenith sends the supplied text history and instructions through the Worker to a fresh Factory session per request. Factory can retain those sessions. The relay does not write to the workspace database or log prompts. It returns only the last matching assistant text. It never submits an automatic retry or changes to another provider. On timeout or cancellation local polling stops. Factory may still be running the original turn, so check it before resending.
 
 The relay caps polling at 22 attempts, with a 120 second deadline and at most 45 outgoing requests. Cloudflare Free CPU limits can still affect large histories or transcripts. The local test suite mocks Factory and does not test live entitlements, billing or production limits.

@@ -41,3 +41,5 @@ crash.log
 .dev.vars
 .dev.vars.*
 .wrangler/
+
+/deploy/zenith-droid/assets/

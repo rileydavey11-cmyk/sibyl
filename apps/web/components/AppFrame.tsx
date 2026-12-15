@@ -20,6 +20,7 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ThemeProvider, useSystemThemeMode } from "@openuidev/react-ui";
+import { CloudWorkspace } from "./CloudWorkspace";
 import { MobileNav } from "./MobileNav";
 import { AppRail } from "./AppRail";
 import { NotificationToast } from "./Inbox";
@@ -154,7 +155,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </a>
           <AppRail place={place} />
           <ChatScreen active={place === "chat"} />
-          {place !== "chat" ? <div className="screenSlot">{children}</div> : null}
+          {place !== "chat" ? <div className="screenSlot">
+            {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" ? <CloudWorkspace place={place}>{children}</CloudWorkspace> : children}
+          </div> : null}
           <MobileNav place={place} />
           <NotificationToast notification={gateway.notifications.toast} onDismiss={gateway.notifications.dismissToast} onOpen={(href) => router.push(href)} />
         </div>

@@ -2,9 +2,39 @@
   "name": "zenith-droid",
   "main": "worker.ts",
   "compatibility_date": "2026-06-01",
-  "compatibility_flags": ["enable_request_signal"],
+  "compatibility_flags": [
+    "enable_request_signal",
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
-  "observability": { "enabled": false }
+  "observability": {
+    "enabled": false
+  },
+  "build": {
+    "command": "node build.mjs"
+  },
+  "assets": {
+    "directory": "./assets",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PERSONAL",
+        "class_name": "Workspace"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Workspace"
+      ]
+    }
+  ]
 }
