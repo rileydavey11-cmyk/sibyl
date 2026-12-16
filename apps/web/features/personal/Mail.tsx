@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../../components/WorkspaceLink";
 import { useEffect, useRef, useState } from "react";
 import type { MailItem, MailFolder, MailState, Mailbox, PersonalAction, PersonalData } from "@open-gpt-live/protocol";
 import { ScreenFrame } from "../../components/ScreenFrame";
@@ -8,10 +8,16 @@ import { Button, ButtonLink, Dialog, Input, Textarea, Field, Select } from "../.
 import { Icon } from "../../components/Icon";
 import { useAppSession } from "../../lib/app-session";
 import { Compose } from "./Compose";
-import { ConnectGoogle } from "../integrations";
+import { ConnectGoogle as LocalGoogle } from "../integrations";
+
 import { usePersonal } from "./client";
 import { clock, day } from "./dates";
 import s from "./personal.module.css";
+
+function ConnectGoogle() {
+  if (process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1") return <LocalGoogle />;
+  return <ButtonLink variant="primary" href="/settings">Connect email in Settings</ButtonLink>;
+}
 
 const names = { inbox: "Inbox", sent: "Sent", drafts: "Drafts" };
 const messageKey = (m: MailItem) => m.account + ":" + m.id;
@@ -116,6 +122,8 @@ function Mail() {
       setEdit({ id: "", name: "", description: "" });
       return;
     }
+    if (target === "auto" && process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" &&
+      !confirm("Share the sender, subject and an excerpt of this email with OpenRouter Free to choose a folder?")) return;
     const previous = state.filed.find((f) => messageKey(f.message) === messageKey(m))?.folder || "inbox";
     void run({ kind: "file", message: ref(m), folder: target }, target === "auto" ? "Sorting…" : "Moving…", () => {
       open(undefined);

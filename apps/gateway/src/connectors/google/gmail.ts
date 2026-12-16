@@ -28,7 +28,7 @@ interface GmailPart {
   body?: { data?: string; size?: number; attachmentId?: string };
   parts?: GmailPart[];
 }
-interface GmailMessage {
+export interface GmailMessage {
   id: string;
   threadId?: string;
   labelIds?: string[];
@@ -63,7 +63,7 @@ function bodyOf(part: GmailPart | undefined): { text: string; attachments: strin
   return { text: plain || htmlToText(html), attachments };
 }
 
-function summary(message: GmailMessage) {
+export function summary(message: GmailMessage) {
   return {
     id: message.id,
     threadId: message.threadId,
@@ -77,7 +77,7 @@ function summary(message: GmailMessage) {
   };
 }
 
-function full(message: GmailMessage) {
+export function full(message: GmailMessage) {
   const body = bodyOf(message.payload);
   return {
     ...summary(message),

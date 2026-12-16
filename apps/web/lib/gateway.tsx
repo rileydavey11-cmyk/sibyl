@@ -375,9 +375,14 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
         emit({ type: "open", restored });
       });
 
-      socket.addEventListener("close", () => {
+      socket.addEventListener("close", (event) => {
         if (disposed || socketRef.current !== socket) return;
         socketRef.current = null;
+        if (personalWorker && event.code === 4001) {
+          // Discard private React state in other tabs on sign-out or access changes.
+          window.setTimeout(() => { if (!disposed) window.location.reload(); }, 350);
+          return;
+        }
         setConnected(false);
         setSessionId(null);
         setStatus("disconnected");

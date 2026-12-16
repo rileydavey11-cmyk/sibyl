@@ -440,6 +440,7 @@ function ModelMenu(props: {
             <p className="providerNote" role="status">
               {noneAvailable && props.capabilities?.openRouterCheck ? openRouterStatus(props.capabilities)
                 : noneAvailable ? "No AI provider connected. Connect an account to use chat." : "Choose a connected provider to use chat."}
+              {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" && <a href="/settings"> Manage accounts</a>}
             </p>
           ) : (
             <>

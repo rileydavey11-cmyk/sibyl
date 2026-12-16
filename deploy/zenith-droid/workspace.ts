@@ -4,6 +4,9 @@ import { isAgentsClientMessage, type AgentsClientMessage, type AgentView, type A
   parseClientMessage, type ConversationMessageView, type ConversationSummary, type PersonalAction,
   type DailyTask, type AgendaEvent, type ProjectAction, type OpenRouterCheck, type ServerMessage } from "../../packages/protocol/src/index";
 import { updateProjects, ProjectError } from "../../apps/gateway/src/projects";
+import { PersonalError, runMailbox } from "../../apps/gateway/src/personal/mailbox";
+import { Accounts } from "./accounts";
+import { googleAccount } from "./google";
 import type { SiteEnv } from "./site";
 
 interface Socket extends WebSocket {
@@ -14,22 +17,35 @@ declare const WebSocketPair: new () => { 0: WebSocket; 1: Socket };
 interface State {
   storage: {sql: {exec(sql: string, ...args: (string | number)[]): {toArray(): Record<string,unknown>[]}}};
   acceptWebSocket(ws: Socket): void;
+  getWebSockets?(): Socket[];
 }
-type Session = { id: string; chat: string; expires: number; droid: boolean; agentId?: string; check?: OpenRouterCheck };
+type Session = { scope?:string; browser?:string; id: string; chat: string; expires: number; droid: boolean; agentId?: string; check?: OpenRouterCheck };
 type Chat = ConversationSummary & { messages: ConversationMessageView[] };
 const FREE = "openrouter/free";
 const api = "https://openrouter.ai/api/v1";
 const uuid = () => crypto.randomUUID();
 const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 class Notice extends Error {}
-const errorText = (e: unknown) => e instanceof Notice || e instanceof ProjectError ? e.message : "Zenith couldn't complete that request. Please try again.";
+const errorText = (e: unknown) => e instanceof PersonalError || e instanceof Notice || e instanceof ProjectError ? e.message : "Zenith couldn't complete that request. Please try again.";
 
 export class Workspace {
   private sql: State["storage"]["sql"];
+  private accounts:Accounts;
   private latestCheck = new WeakMap<Socket, symbol>();
   private runs = new Map<Socket, AbortController>();
   constructor(private ctx: State, private env: SiteEnv) {
     this.sql = ctx.storage.sql;
+    this.accounts=new Accounts(env,{
+      get:<T>(key:string)=>this.get<T>(key),put:(key,value)=>this.put(key,value),
+      drop:key=>this.sql.exec("DELETE FROM items WHERE key=?",key),
+      close:session=>{
+        for(const ws of this.ctx.getWebSockets?.()??[]){
+          if(session && ws.deserializeAttachment().browser!==session)continue;
+          this.stop(ws);
+          ws.close(4001,"Workspace changed");
+        }
+      }
+    });
     this.sql.exec("CREATE TABLE IF NOT EXISTS items (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, updatedAt INTEGER NOT NULL, messages TEXT NOT NULL)");
   }
@@ -50,10 +66,14 @@ export class Workspace {
   }
 
   async fetch(request: Request) {
-    const expires = Number(request.headers.get("cookie")?.match(/(?:^|;\s*)__Host-zenith=(\d+)\./)?.[1]);
-    if (!Number.isSafeInteger(expires) || expires <= Date.now()) return new Response(null,{status:401});
+    const url=new URL(request.url);
+    if(url.origin==="https://internal" && request.method==="POST")return this.accounts.internal(request);
+    const expires=Number(request.headers.get("X-Zenith-Expires"));
+    const scope=request.headers.get("X-Zenith-Id"), browser=request.headers.get("X-Zenith-Session");
+    if (!scope|| !browser || !this.accounts.valid(browser)|| !Number.isSafeInteger(expires) || expires <= Date.now()) return new Response(null,{status:401});
+    if(url.pathname!=="/gateway/")return this.accounts.handle(request,scope,browser);
     const {0:client,1:ws} = new WebSocketPair();
-    const s: Session = {id:uuid(),chat:uuid(),expires,droid:false,check:"checking"};
+    const s: Session = {scope,browser,id:uuid(),chat:uuid(),expires,droid:false,check:"checking"};
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment(s);
     send(ws,{type:"session.start",sessionId:s.id,status:"ready"});
@@ -71,7 +91,7 @@ export class Workspace {
     // A newer reply or key rejection supersedes any slow quota response.
     const checkId = Symbol();
     this.latestCheck.set(ws,checkId);
-    const key = this.env.OPENROUTER_API_KEY?.trim();
+    const key = await this.accounts.key(ws.deserializeAttachment().scope??"owner");
     let check: OpenRouterCheck = key ? "format" : "missing";
     let freeRequests = null;
     if (key && /^sk-or-[!-~]{15,290}$/.test(key)) {
@@ -105,15 +125,15 @@ export class Workspace {
     send(ws,{type:"usage.update",usage:{freeRequests,sessionUsd:0,todayUsd:0,monthUsd:0,byFeature:{},economyMode:false}});
   }
 
-  private async answer(ws: Socket, messages: {role:string;content:string}[], signal: AbortSignal) {
+  private async answer(ws: Socket, messages: {role:string;content:string}[], signal: AbortSignal, mail=false) {
     const s = ws.deserializeAttachment();
-    const key = this.env.OPENROUTER_API_KEY?.trim();
+    const key = await this.accounts.key(ws.deserializeAttachment().scope??"owner");
     if (!key || s.check !== "ready" || s.droid) throw new Notice("Choose a connected provider first.");
     if (messages.reduce((n,m)=>n+m.content.length,0) > 60000) throw new Notice("Please shorten the message.");
     const res = await fetch(api + "/chat/completions",{
       method:"POST",redirect:"manual", signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"X-Title":"Zenith"},
-      body:JSON.stringify({model:FREE,messages,max_tokens:4096})
+      body:JSON.stringify({model:FREE,messages,max_tokens:4096,...(mail?{provider:{data_collection:"deny",zdr:true}}:{})})
     });
     if (res.status === 401 || res.status === 403) {
       const next = ws.deserializeAttachment();
@@ -244,10 +264,29 @@ export class Workspace {
     await this.usage(ws);
   }
 
-  private personal(a: PersonalAction) {
+  private async personal(ws:Socket,s:Session,a: PersonalAction) {
+    const revision=this.get("googleRevision");
+    const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
+    const source=async()=>{
+      const token=await this.accounts.google(s.scope??"owner");
+      if(!current())throw new Notice("Account changed. Reopen Mail.");
+      return token?googleAccount(token,current):undefined;
+    };
     if (a.kind==="agenda" || a.kind==="event" || a.kind==="removeEvent") {
       const items = this.get<AgendaEvent[]>("agenda") ?? [];
-      if (a.kind==="agenda") return {events:items.filter(e=>e.start<a.end && e.end>a.start).sort((x,y)=>x.start-y.start)};
+      if(a.kind==="agenda"){
+        const events=items.filter(e=>e.start<a.end && e.end>a.start);
+        let notice="";
+        try{
+          const google=await source();
+          if(google){
+            const remote=await google.events(a.start,a.end);
+            if(current())events.push(...remote.events);
+            notice=remote.notice;
+          }
+        }catch{notice="Google Calendar unavailable. Check your connection in Settings."}
+        return {events:events.sort((x,y)=>x.start-y.start),...(notice?{notice}:{})};
+      }
       const kept = items.filter(e=>e.id!==a.id);
       if (a.id && kept.length===items.length) throw new Notice("This event no longer exists.");
       if (a.kind==="event") kept.push({id:a.id ?? uuid(),title:a.title.trim(),note:a.note.trim(),start:a.start,end:a.end});
@@ -269,8 +308,20 @@ export class Workspace {
       this.put("tasks",tasks);
       return {tasks};
     }
-    if (a.kind==="mail") return {accounts:[], mail:[],state:{folders:[],filed:[]},notice:"No mail account connected."};
-    throw new Notice("This service is not connected on Cloudflare.");
+    if(a.kind==="schedule")throw new Notice("Scheduling is unavailable.");
+    const google=await source().catch(()=>{throw new Notice("Reconnect Google in Settings.")});
+    const data=await runMailbox({
+      current,
+      load:async()=>this.get("mail"),
+      save:async(prior,next)=>{
+        if(!current()||JSON.stringify(this.get("mail"))!==JSON.stringify(prior))return false;
+        this.put("mail",next);
+        return true;
+      },
+      classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],new AbortController().signal,true)
+    },a,google?[google]:[],true);
+    if(!current())throw new Notice("Account changed. Reopen Mail.");
+    return data;
   }
 
   private async projects(ws: Socket, action: ProjectAction) {
@@ -312,7 +363,7 @@ export class Workspace {
 
   async webSocketMessage(ws: Socket, raw: string | ArrayBuffer) {
     const s = ws.deserializeAttachment();
-    if (s.expires <= Date.now()) { this.stop(ws); ws.close(4001,"Sign in again"); return; }
+    if (s.expires <= Date.now() || !this.accounts.valid(s.browser)) { this.stop(ws); ws.close(4001,"Sign in again"); return; }
     if (typeof raw !== "string" || raw.length>128000) return;
     let input: unknown;
     try { input = JSON.parse(raw); } catch { return; }
@@ -352,7 +403,7 @@ export class Workspace {
         case "user.text":
           if (m.media || m.attachments?.length) throw new Notice("Cloud chat currently supports text only.");
           return await this.chat(ws,s,m.text.trim(),m.requestId ?? uuid(),m.agentId);
-        case "personal.request": return send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data:this.personal(m.action)});
+        case "personal.request": return send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data:await this.personal(ws,s,m.action)});
         case "projects.request": return send(ws,{type:"projects.result",workspaceId:m.workspaceId,kind:m.action.kind,...await this.projects(ws,m.action)});
       }
     } catch(e) {

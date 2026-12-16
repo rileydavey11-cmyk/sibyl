@@ -1,0 +1,262 @@
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, test, expect, vi } from "vitest";
+import worker, { Workspace } from "./worker";
+import { callback, hash, unseal } from "./connections";
+import type { SiteEnv } from "./site";
+
+const origin = "https://zenith.example";
+const password = "fake-test-workspace-password";
+const router = "sk-or-" + "a".repeat(32);
+const oauth = "sk-or-" + "b".repeat(32);
+const email = "example@gmail.com";
+const api = vi.fn();
+afterEach(() => {
+  vi.unstubAllGlobals();
+  api.mockReset();
+});
+function setup() {
+  vi.stubGlobal("fetch", api);
+  const spaces = new Map<string, { db: DatabaseSync; space: Workspace }>();
+  const env: SiteEnv = {
+    ZENITH_PASSWORD: password,
+    OPENROUTER_API_KEY: router,
+    GOOGLE_CLIENT_ID: "test-id",
+    GOOGLE_CLIENT_SECRET: "test-secret",
+    PERSONAL: {
+      idFromName: (name) => name,
+      get(id) {
+        const name = String(id);
+        if (!spaces.has(name)) {
+          const db = new DatabaseSync(":memory:");
+          const space = new Workspace(
+            {
+              acceptWebSocket: () => {},
+              storage: {
+                sql: {
+                  exec(query, ...params) {
+                    const rows = db.prepare(query).all(...params);
+                    return { toArray: () => rows };
+                  }
+                }
+              }
+            },
+            env
+          );
+          spaces.set(name, { db, space });
+        }
+        return spaces.get(name)!.space;
+      }
+    }
+  };
+  function call(path: string, cookie = "", form?: Record<string, string>, source = origin) {
+    const body = form ? new URLSearchParams(form).toString() : undefined;
+    return worker.fetch(
+      new Request(origin + path, {
+        method: form ? "POST" : "GET",
+        body,
+        headers: {
+          cookie,
+          Origin: source,
+          "X-Zenith-Id": "owner",
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Length": String(body?.length ?? 0)
+        }
+      }),
+      env
+    );
+  }
+  async function personal(id: string, action: object) {
+    const replies: any[] = [];
+    const ws = {
+      deserializeAttachment: () => ({ scope: id, browser: "mock", expires: Date.now() + 20000 }),
+      send: (message: string) => replies.push(JSON.parse(message))
+    };
+    await spaces
+      .get(id)!
+      .space.webSocketMessage(
+        ws as any,
+        JSON.stringify({ type: "personal.request", workspaceId: "default", requestId: "r", action })
+      );
+    return replies.at(-1);
+  }
+  const owner = async () => cookie(await call("/unlock", "", { password }));
+  async function login(subject = "123") {
+    const form = await call(callback + "signin", "", {});
+    const auth = new URL(location(form));
+    expect(auth.searchParams.get("scope")).toBe("openid email");
+    const state = auth.searchParams.get("state");
+    api
+      .mockResolvedValueOnce(Response.json({ access_token: "login", expires_in: 3600 }))
+      .mockResolvedValueOnce(Response.json({ email, email_verified: true, sub: subject }));
+    return call(callback + "signin?state=" + state + "&code=ok", cookie(form));
+  }
+  return { env, spaces, call, owner, login, personal };
+}
+const cookie = (res: Response) => res.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+const location = (res: Response) => res.headers.get("Location")!;
+const settings = "/gateway/api/connections";
+test("only verified invitees enter, get a separate durable object and never inherit the owner's AI key", async () => {
+  const { call, owner, login, personal, spaces } = setup();
+  const admin = await owner();
+  expect(location(await login())).toContain("invite");
+  expect((await call(callback + "invite", admin, { email }, "https://outside.test")).status).toBe(403);
+  await call(callback + "invite", admin, { email });
+  const member = cookie(await login());
+  expect(member).toMatch(/^__Host-zenith=/);
+  expect(location(await login("reassigned"))).toContain("invite");
+  const id = await hash("google:123");
+  const profile = await (await call(settings, member)).json();
+  expect(profile).toMatchObject({ owner: false, router: null, canRestore: false });
+  expect(profile).not.toHaveProperty("invites");
+  expect((await call(callback + "invite", member, { email })).status).toBe(401);
+  expect((await call(callback + "openrouter/default", member, {})).status).toBe(401);
+  expect(await (await call(settings, admin)).json()).toMatchObject({ owner: true, router: "server" });
+  expect(spaces.size).toBe(2);
+  await personal("owner", { kind: "task", title: "Private", note: "", due: null });
+  expect((await personal(id, { kind: "tasks" })).data.tasks).toEqual([]);
+  await call(callback + "remove", admin, { email });
+  expect((await call(settings, member)).headers.get("location")).toBe("/");
+  await call(callback + "invite", admin, { email });
+  const fresh = cookie(await login());
+  expect((await call(settings, fresh)).status).toBe(200);
+  expect((await call(settings, member)).headers.get("location")).toBe("/");
+  expect((await call(settings, member.replace(id, "owner"))).status).toBe(401);
+});
+test("OpenRouter uses S256, session-bound one-time consent and encrypted storage", async () => {
+  const { call, owner, spaces, env } = setup();
+  const session = await owner();
+  const auth = new URL(location(await call(callback + "openrouter/start", session, {})));
+  const path = new URL(auth.searchParams.get("callback_url")!).pathname + "?code=abc";
+  expect(auth.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(location(await call(path, await owner()))).toContain("expired");
+  expect(api).not.toHaveBeenCalled();
+  api
+    .mockResolvedValueOnce(Response.json({ key: oauth }))
+    .mockResolvedValueOnce(Response.json({ data: { label: "ok" } }));
+  expect(location(await call(path, session))).toContain("connection=openrouter");
+  const verifier = JSON.parse(api.mock.calls[0]![1].body).code_verifier;
+  expect(await hash(verifier)).toBe(auth.searchParams.get("code_challenge"));
+  expect(location(await call(path, session))).toContain("expired");
+  expect(api).toHaveBeenCalledTimes(2);
+  const saved = spaces.get("owner")!.db.prepare("SELECT value FROM items WHERE key='openrouter'").get()!;
+  expect(String(saved.value)).not.toContain(oauth);
+  expect(await unseal(env, "owner", "openrouter", JSON.parse(String(saved.value)))).toBe(oauth);
+  await expect(unseal(env, "other", "openrouter", JSON.parse(String(saved.value)))).rejects.toThrow();
+  expect(await (await call(settings, session)).text()).not.toContain(oauth);
+  await call(callback + "openrouter/disconnect", session, {});
+  expect(await (await call(settings, session)).json()).toMatchObject({ router: null });
+  await call("/logout", session, {});
+  expect((await call(settings, session)).status).toBe(401);
+});
+test("Google refresh stays server-side, mail reads, drafts, send and calendar work only while connected", async () => {
+  const { owner, call, personal, spaces } = setup();
+  const session = await owner();
+  const auth = new URL(location(await call(callback + "google/start", session, {})));
+  const scope = auth.searchParams.get("scope")!;
+  expect(scope).not.toMatch(/drive|docs|sheets|gmail.modify/);
+  expect(auth.searchParams.get("redirect_uri")).toBe(origin + callback + "google");
+  const path = callback + "google?state=" + auth.searchParams.get("state") + "&code=ok";
+  api
+    .mockResolvedValueOnce(
+      Response.json({ access_token: "first-access", refresh_token: "private-refresh", expires_in: 1, scope })
+    )
+    .mockResolvedValueOnce(Response.json({ emailAddress: email }));
+  expect(location(await call(path, session))).toContain("connection=google");
+  expect(await (await call(settings, session)).text()).not.toMatch(/private-refresh|first-access|test-secret/);
+  expect(JSON.stringify(spaces.get("owner")!.db.prepare("SELECT * FROM items").all())).not.toContain(
+    "private-refresh"
+  );
+  api
+    .mockResolvedValueOnce(Response.json({ access_token: "new-access", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ messages: [{ id: "ab" }] }))
+    .mockResolvedValueOnce(
+      Response.json({ id: "ab", payload: { headers: [{ name: "Subject", value: "Test mail" }] } })
+    );
+  const m = await personal("owner", { kind: "mail", box: "inbox" });
+  expect(m.data.mail[0].subject).toBe("Test mail");
+  expect(api.mock.calls[3]![1].headers.Authorization).toBe("Bearer new-access");
+  const compose = {
+    kind: "compose",
+    account: m.data.accounts[0].id,
+    to: ["recipient@example.org"],
+    cc: [],
+    bcc: [],
+    subject: "test",
+    body: "hello"
+  };
+  for (const operation of ["draft", "send"]) {
+    api.mockResolvedValueOnce(Response.json({ id: "receipt" }));
+    expect((await personal("owner", { ...compose, operation })).data.notice).toMatch(/saved|sent/);
+    expect(api.mock.calls.at(-1)![0]).toContain(operation === "draft" ? "/drafts" : "/messages/send");
+  }
+  api.mockResolvedValueOnce(
+    Response.json({
+      items: [{ id: "meeting", summary: "Remote", start: { date: "2026-12-16" }, end: { date: "2026-12-17" } }]
+    })
+  );
+  const start = Date.parse("2026-12-16");
+  const calendar = await personal("owner", { kind: "agenda", start, end: start + 86400000 });
+  expect(calendar.data.events[0]).toMatchObject({ title: "Remote", source: "Google", allDay: true });
+  await call(callback + "google/disconnect", session, {});
+  expect((await personal("owner", { kind: "mail", box: "inbox" })).data.accounts).toEqual([]);
+  expect((await personal("owner", { ...compose, operation: "send" })).error).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(8);
+});
+test("disconnect wins over slow authorization and cannot reactivate a disabled provider", async () => {
+  const { call, owner } = setup();
+  const session = await owner();
+  const url = new URL(location(await call(callback + "openrouter/start", session, {})));
+  const path = new URL(url.searchParams.get("callback_url")!).pathname + "?code=test";
+  let finish!: (res: Response) => void;
+  api
+    .mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      })
+    )
+    .mockResolvedValueOnce(Response.json({ data: { ok: true } }));
+  const pending = call(path, session);
+  await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+  await call(callback + "openrouter/disconnect", session, {});
+  finish(Response.json({ key: oauth }));
+  expect(location(await pending)).toContain("expired");
+  expect(await (await call(settings, session)).json()).toMatchObject({ router: null });
+});
+
+test("partial Google consent and callback replays cannot replace a mailbox", async () => {
+  const { owner, call } = setup();
+  const session = await owner();
+  async function start() {
+    const url = new URL(location(await call(callback + "google/start", session, {})));
+    return {
+      path: callback + "google?code=test&state=" + url.searchParams.get("state"),
+      scope: url.searchParams.get("scope")
+    };
+  }
+  const first = await start();
+  const token = { access_token: "fake", refresh_token: "private", expires_in: 3600 };
+  api
+    .mockResolvedValueOnce(Response.json({ ...token, scope: first.scope }))
+    .mockResolvedValueOnce(Response.json({ emailAddress: email }));
+  expect(location(await call(first.path, session))).toContain("connection=google");
+  const second = await start();
+  api.mockResolvedValueOnce(Response.json({ ...token, scope: "https://www.googleapis.com/auth/gmail.readonly" }));
+  expect(location(await call(second.path, session))).toContain("failed");
+  await call(second.path, session);
+  expect(api).toHaveBeenCalledTimes(3);
+  expect(await (await call(settings, session)).json()).toMatchObject({ google: email });
+  for (const [, init] of api.mock.calls) expect(init.redirect).toBe("manual");
+});
+
+test("Google is optional and a cold install exposes no invited sign-in or client secrets", async () => {
+  const { env, call, owner } = setup();
+  delete env.GOOGLE_CLIENT_SECRET;
+  expect(await (await call("/")).text()).not.toContain("Sign in with Google");
+  expect(location(await call(callback + "signin", "", {}))).toContain("unavailable");
+  const session = await owner();
+  expect(location(await call(callback + "google/start", session, {}))).toContain("setup");
+  expect(location(await call(callback + "openrouter/start", session, {}))).toMatch(
+    /^https:\/\/openrouter\.ai\/auth/
+  );
+  expect(api).not.toHaveBeenCalled();
+});
