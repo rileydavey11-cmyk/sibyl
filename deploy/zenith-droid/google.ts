@@ -72,8 +72,9 @@ export function googleAccount(token: Google, current: () => boolean) {
   return {
     id,
     label: token.email,
-    send: write,
-    draft: write,
+    hasMail: token.permissions?.mail !== false,
+    hasCalendar: token.permissions?.calendar !== false,
+    ...(token.permissions?.compose === false ? {} : { send: write, draft: write }),
     read,
     async list(box: Mailbox, cursor?: string) {
       const query = new URLSearchParams({

@@ -2,6 +2,7 @@ import {
   callback,
   consent,
   googleConnect,
+  GoogleIssue,
   googleReady,
   noStore,
   random,
@@ -134,14 +135,19 @@ export class Accounts {
     if (path === "/gateway/api/connections") {
       const saved = this.store.get<string>("google");
       const google = saved ? await unseal<Google>(this.env, id, "google", saved).catch(() => null) : null;
+      const attempt = this.store.get<{ browser: string; notice: string; until: number }>("googleAttempt");
       return result({
         owner,
         canRestore: owner && !!this.env.OPENROUTER_API_KEY,
         googleReady: googleReady(this.env),
-        google: google?.email ?? null,
+        google: google ? google.email || "Google Calendar" : null,
+        googlePermissions: google?.permissions,
+        googleNotice: attempt?.browser === browser && attempt.until > Date.now() ? attempt.notice : undefined,
         googleError: !!saved && !google,
         router: this.store.get("openrouter") ? "personal" : (await this.key(id)) ? "server" : null,
-        ...(owner ? { invites: this.invitations().map((i) => ({ email: i.email, active: !!i.subject })) } : {})
+        ...(owner
+          ? { invites: this.invitations().map((i) => ({ email: i.email, active: !!i.subject })) }
+          : {})
       });
     }
     const [provider, action, extra] = path.slice(callback.length).split("/");
@@ -155,6 +161,7 @@ export class Accounts {
       this.store.drop(provider);
       if (provider === "openrouter") this.store.put("routerOff", true);
       else {
+        this.store.drop("googleAttempt");
         this.store.drop("mail");
         this.store.put("googleRevision", random());
       }
@@ -169,11 +176,26 @@ export class Accounts {
       return back("restored");
     }
     if (provider === "google" && !googleReady(this.env)) return back("setup");
+    // Safari may restore the page which initiated consent without its return URL.
+    // Remember only a short-lived, non-sensitive outcome for that session.
+    const remember = (notice: string) => {
+      if (provider === "google")
+        this.store.put("googleAttempt", { browser, notice, until: Date.now() + 600000 });
+    };
+    let ticket: string | undefined;
+    const finish = (notice: string) => {
+      if (ticket && this.store.get(pending) === ticket) {
+        this.store.drop(pending);
+        remember(notice);
+      }
+      return back(notice);
+    };
     try {
       if (post && action === "start") {
         const flow = { state: random(), verifier: random(), expires: Date.now() + 600000, browser };
         const encrypted = await seal(this.env, id, pending, flow);
         this.store.put(pending, encrypted);
+        remember("pending");
         return redirect(await consent(this.env, url.origin, provider, flow));
       }
       if (post) return denied();
@@ -190,23 +212,45 @@ export class Accounts {
         return back("expired");
       // Consume once before any network call. Concurrent disconnect or a
       // new consent attempt always wins over a slow exchange.
-      const ticket = random();
+      ticket = random();
       this.store.put(pending, ticket);
       const code = url.searchParams.get("code");
-      if (!code || code.length > 4096 || url.searchParams.has("error")) return back("cancelled");
-      const value =
-        provider === "google"
-          ? await googleConnect(this.env, url.origin, code, flow.verifier)
-          : await routerKey(code, flow.verifier);
+      if (!code || code.length > 4096 || url.searchParams.has("error")) return finish("cancelled");
+      let value: Google | string;
+      if (provider === "google") {
+        value = await googleConnect(this.env, url.origin, code, flow.verifier);
+        // A partial consent must never silently reduce a working connection.
+        const saved = this.store.get<string>("google");
+        if (saved && value.permissions) {
+          const prior = await unseal<Google>(this.env, id, "google", saved).catch(() => null);
+          const next = value.permissions;
+          if (
+            prior &&
+            (["mail", "compose", "calendar"] as const).some(
+              (key) => prior.permissions?.[key] !== false && !next[key]
+            )
+          )
+            return finish("unchanged");
+        }
+      } else value = await routerKey(code, flow.verifier);
       const encrypted = await seal(this.env, id, provider, value);
       if (!this.valid(browser) || this.store.get(pending) !== ticket) return back("expired");
-      this.store.drop(pending);
       this.store.put(provider, encrypted);
-      if (provider === "google") this.store.put("googleRevision", random());
+      this.store.drop(pending);
+      let destination = back(provider);
+      if (typeof value !== "string") {
+        this.store.put("googleRevision", random());
+        this.store.drop("googleAttempt");
+        const permissions = value.permissions;
+        if (permissions && (!permissions.mail || !permissions.calendar || !permissions.compose)) {
+          remember("partial");
+          destination = back("partial");
+        } else destination = redirect("/mail?connection=google");
+      }
       this.store.close();
-      return back(provider);
-    } catch {
-      return back("failed");
+      return destination;
+    } catch (error) {
+      return finish(error instanceof GoogleIssue ? error.reason : "failed");
     }
   }
 }

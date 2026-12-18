@@ -1,7 +1,19 @@
 import type { SiteEnv } from "./site";
 
 export type Provider = "google" | "openrouter";
-export type Google = { email: string; refresh: string; access: string; expires: number };
+// Older grants were saved only when all three permissions were present.
+export type Google = {
+  email: string;
+  refresh: string;
+  access: string;
+  expires: number;
+  permissions?: { mail: boolean; compose: boolean; calendar: boolean };
+};
+export class GoogleIssue extends Error {
+  constructor(readonly reason: "client" | "exchange" | "permissions" | "offline" | "profile") {
+    super(reason);
+  }
+}
 export type Flow = { state: string; verifier: string; expires: number; browser: string };
 export const callback = "/gateway/api/connect/";
 export const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -10,7 +22,8 @@ export const redirect = (location: string, cookie?: string) =>
     status: 303,
     headers: { ...noStore, Location: location, ...(cookie ? { "Set-Cookie": cookie } : {}) }
   });
-export const googleReady = (env: SiteEnv) => !!(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim());
+export const googleReady = (env: SiteEnv) =>
+  !!(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim());
 const utf8 = new TextEncoder();
 export const random = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 export async function hash(text: string) {
@@ -91,6 +104,10 @@ export async function consent(env: SiteEnv, origin: string, provider: Provider |
 
 export async function remote<T>(url: string, init: RequestInit = {}) {
   const r = await fetch(url, { signal: AbortSignal.timeout(15000), ...init, redirect: "manual" });
+  if (!r.ok && url === "https://oauth2.googleapis.com/token") {
+    const failure = (await r.json().catch(() => null)) as { error?: string } | null;
+    throw new GoogleIssue(failure?.error === "invalid_client" ? "client" : "exchange");
+  }
   if (!r.ok) throw Error("Provider unavailable");
   return (await r.json()) as T;
 }
@@ -109,18 +126,20 @@ export async function routerKey(code: string, verifier: string) {
 }
 async function grant(env: SiteEnv, params: Record<string, string>) {
   if (!googleReady(env)) throw Error("Google unavailable");
-  const token = await remote<{ access_token: string; refresh_token?: string; expires_in: number; scope?: string }>(
-    "https://oauth2.googleapis.com/token",
-    {
-      method: "POST",
-      body: new URLSearchParams({
-        ...params,
-        client_id: env.GOOGLE_CLIENT_ID!.trim(),
-        client_secret: env.GOOGLE_CLIENT_SECRET!.trim()
-      })
-    }
-  );
-  if (!token.access_token || !(token.expires_in > 0)) throw Error("Invalid grant");
+  const token = await remote<{
+    access_token: string;
+    refresh_token?: string;
+    expires_in: number;
+    scope?: string;
+  }>("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    body: new URLSearchParams({
+      ...params,
+      client_id: env.GOOGLE_CLIENT_ID!.trim(),
+      client_secret: env.GOOGLE_CLIENT_SECRET!.trim()
+    })
+  });
+  if (!token.access_token || !(token.expires_in > 0)) throw new GoogleIssue("exchange");
   return token;
 }
 export async function googleLogin(env: SiteEnv, origin: string, code: string, verifier: string) {
@@ -135,7 +154,12 @@ export async function googleLogin(env: SiteEnv, origin: string, code: string, ve
     "https://openidconnect.googleapis.com/v1/userinfo",
     { headers: { Authorization: "Bearer " + token.access_token } }
   );
-  if (!user.sub || user.email_verified !== true || !user.email || (!user.hd && !user.email.endsWith("@gmail.com")))
+  if (
+    !user.sub ||
+    user.email_verified !== true ||
+    !user.email ||
+    (!user.hd && !user.email.endsWith("@gmail.com"))
+  )
     throw Error("Google-managed address required");
   return { email: user.email.toLowerCase(), subject: await hash("google:" + user.sub) };
 }
@@ -151,17 +175,22 @@ export async function googleConnect(
     code_verifier: verifier,
     redirect_uri: origin + callback + "google"
   });
-  if (!token.refresh_token || !googleScopes.every((scope) => token.scope?.split(" ").includes(scope)))
-    throw Error("Consent incomplete");
-  const { emailAddress } = await remote<{ emailAddress: string }>(
-    "https://gmail.googleapis.com/gmail/v1/users/me/profile",
-    {
-      headers: { Authorization: "Bearer " + token.access_token }
-    }
-  );
-  if (!emailAddress) throw Error("No Gmail account");
+  const granted = new Set(token.scope?.split(/\s+/));
+  const [mail, compose, calendar] = googleScopes.map((scope) => granted.has(scope));
+  if (!mail && !calendar) throw new GoogleIssue("permissions");
+  if (!token.refresh_token) throw new GoogleIssue("offline");
+  let email = "";
+  if (mail) {
+    const profile = await remote<{ emailAddress?: string }>(
+      "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+      { headers: { Authorization: "Bearer " + token.access_token } }
+    ).catch(() => null);
+    if (!profile?.emailAddress) throw new GoogleIssue("profile");
+    email = profile.emailAddress;
+  }
   return {
-    email: emailAddress,
+    email,
+    permissions: { mail: !!mail, compose: !!mail && !!compose, calendar: !!calendar },
     access: token.access_token,
     refresh: token.refresh_token,
     expires: Date.now() + 1000 * token.expires_in

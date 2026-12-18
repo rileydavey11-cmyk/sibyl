@@ -161,8 +161,10 @@ test("Google refresh stays server-side, mail reads, drafts, send and calendar wo
       Response.json({ access_token: "first-access", refresh_token: "private-refresh", expires_in: 1, scope })
     )
     .mockResolvedValueOnce(Response.json({ emailAddress: email }));
-  expect(location(await call(path, session))).toContain("connection=google");
-  expect(await (await call(settings, session)).text()).not.toMatch(/private-refresh|first-access|test-secret/);
+  expect(location(await call(path, session))).toBe("/mail?connection=google");
+  expect(await (await call(settings, session)).text()).not.toMatch(
+    /private-refresh|first-access|test-secret/
+  );
   expect(JSON.stringify(spaces.get("owner")!.db.prepare("SELECT * FROM items").all())).not.toContain(
     "private-refresh"
   );
@@ -191,7 +193,9 @@ test("Google refresh stays server-side, mail reads, drafts, send and calendar wo
   }
   api.mockResolvedValueOnce(
     Response.json({
-      items: [{ id: "meeting", summary: "Remote", start: { date: "2026-12-16" }, end: { date: "2026-12-17" } }]
+      items: [
+        { id: "meeting", summary: "Remote", start: { date: "2026-12-16" }, end: { date: "2026-12-17" } }
+      ]
     })
   );
   const start = Date.parse("2026-12-16");
@@ -240,10 +244,14 @@ test("partial Google consent and callback replays cannot replace a mailbox", asy
     .mockResolvedValueOnce(Response.json({ emailAddress: email }));
   expect(location(await call(first.path, session))).toContain("connection=google");
   const second = await start();
-  api.mockResolvedValueOnce(Response.json({ ...token, scope: "https://www.googleapis.com/auth/gmail.readonly" }));
-  expect(location(await call(second.path, session))).toContain("failed");
-  await call(second.path, session);
-  expect(api).toHaveBeenCalledTimes(3);
+  api
+    .mockResolvedValueOnce(
+      Response.json({ ...token, scope: "https://www.googleapis.com/auth/gmail.readonly" })
+    )
+    .mockResolvedValueOnce(Response.json({ emailAddress: "other@gmail.com" }));
+  expect(location(await call(second.path, session))).toContain("unchanged");
+  expect(location(await call(second.path, session))).toContain("expired");
+  expect(api).toHaveBeenCalledTimes(4);
   expect(await (await call(settings, session)).json()).toMatchObject({ google: email });
   for (const [, init] of api.mock.calls) expect(init.redirect).toBe("manual");
 });
@@ -259,4 +267,102 @@ test("Google is optional and a cold install exposes no invited sign-in or client
     /^https:\/\/openrouter\.ai\/auth/
   );
   expect(api).not.toHaveBeenCalled();
+});
+
+test("a read-only grant opens Gmail without sending or accessing Calendar", async () => {
+  const { owner, call, personal } = setup();
+  const session = await owner();
+  const auth = new URL(location(await call(callback + "google/start", session, {})));
+  const path = callback + "google?state=" + auth.searchParams.get("state") + "&code=ok";
+  api
+    .mockResolvedValueOnce(
+      Response.json({
+        access_token: "a",
+        refresh_token: "r",
+        expires_in: 3600,
+        scope: "https://www.googleapis.com/auth/gmail.readonly"
+      })
+    )
+    .mockResolvedValueOnce(Response.json({ emailAddress: email }))
+    .mockResolvedValueOnce(Response.json({ messages: [] }));
+  expect(location(await call(path, session))).toBe("/settings?connection=partial");
+  expect(await (await call(settings, session)).json()).toMatchObject({
+    google: email,
+    googleNotice: "partial",
+    googlePermissions: { mail: true, compose: false, calendar: false }
+  });
+  const inbox = await personal("owner", { kind: "mail", box: "inbox" });
+  expect(inbox.data.accounts[0]).toMatchObject({ canSend: false, canDraft: false });
+  const compose = {
+    kind: "compose",
+    operation: "send",
+    account: inbox.data.accounts[0].id,
+    to: ["test@example.org"],
+    cc: [],
+    bcc: [],
+    subject: "Hi",
+    body: "Hello"
+  };
+  expect((await personal("owner", compose)).error).toBeTruthy();
+  await personal("owner", { kind: "agenda", start: 1, end: 86400001 });
+  expect(api).toHaveBeenCalledTimes(3);
+});
+test("a Calendar-only grant never reads a mailbox or profile", async () => {
+  const { owner, call, personal } = setup();
+  const session = await owner();
+  const auth = new URL(location(await call(callback + "google/start", session, {})));
+  api
+    .mockResolvedValueOnce(
+      Response.json({
+        access_token: "a",
+        refresh_token: "r",
+        expires_in: 3600,
+        scope: "https://www.googleapis.com/auth/calendar.events.readonly"
+      })
+    )
+    .mockResolvedValueOnce(Response.json({ items: [] }));
+  expect(
+    location(await call(callback + "google?code=ok&state=" + auth.searchParams.get("state"), session))
+  ).toContain("partial");
+  expect((await personal("owner", { kind: "mail", box: "inbox" })).data.accounts).toEqual([]);
+  await personal("owner", { kind: "agenda", start: 1, end: 86400001 });
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(api.mock.calls[1]![0]).toContain("calendar/v3/");
+});
+test.each([
+  ["invalid_client", "client"],
+  ["invalid_grant", "exchange"],
+  ["no-read", "permissions"],
+  ["no-refresh", "offline"],
+  ["no-mailbox", "profile"]
+])("Google %s leaves a safe result visible to the original session only", async (error, notice) => {
+  const { owner, call } = setup();
+  const session = await owner(),
+    other = await owner();
+  const auth = new URL(location(await call(callback + "google/start", session, {})));
+  const path = callback + "google?code=private_code&state=" + auth.searchParams.get("state");
+  expect(location(await call(path, other))).toContain("expired");
+  expect(api).not.toHaveBeenCalled();
+  expect(await (await call(settings, session)).json()).toMatchObject({ googleNotice: "pending" });
+  if (error.startsWith("invalid"))
+    api.mockResolvedValueOnce(Response.json({ error, error_description: "sensitive" }, { status: 400 }));
+  else
+    api
+      .mockResolvedValueOnce(
+        Response.json({
+          access_token: "sensitive",
+          expires_in: 3600,
+          scope: error === "no-read" ? "" : auth.searchParams.get("scope"),
+          refresh_token: error === "no-refresh" ? undefined : "refresh"
+        })
+      )
+      .mockResolvedValueOnce(Response.json({ error: "sensitive" }, { status: 403 }));
+  expect(location(await call(path, session))).toBe("/settings?connection=" + notice);
+  const data = await (await call(settings, session)).json();
+  expect(data).toMatchObject({ googleNotice: notice, google: null });
+  expect(JSON.stringify(data)).not.toMatch(/private_code|sensitive|test-secret/);
+  expect(await (await call(settings, other)).json()).not.toHaveProperty("googleNotice");
+  expect(location(await call(path, session))).toContain("expired");
+  await call(callback + "google/disconnect", session, {});
+  expect(await (await call(settings, session)).json()).not.toHaveProperty("googleNotice");
 });

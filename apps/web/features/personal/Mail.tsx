@@ -14,9 +14,18 @@ import { usePersonal } from "./client";
 import { clock, day } from "./dates";
 import s from "./personal.module.css";
 
-function ConnectGoogle() {
+function ConnectGoogle({ readOnly = false }: { readOnly?: boolean }) {
   if (process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1") return <LocalGoogle />;
-  return <ButtonLink variant="primary" href="/settings">Connect email in Settings</ButtonLink>;
+  return (
+    <form method="post" action="/gateway/api/connect/google/start">
+      <p>
+        {readOnly
+          ? "Gmail is read-only. Allow composing to send mail and save drafts."
+          : "Choose your Google account to connect Gmail and Calendar."}
+      </p>
+      <Button type="submit" variant="primary">{readOnly ? "Reconnect Google" : "Connect Google"}</Button>
+    </form>
+  );
 }
 
 const names = { inbox: "Inbox", sent: "Sent", drafts: "Drafts" };
@@ -62,6 +71,13 @@ function Mail() {
   const title = folder?.name || names[box];
   const account = (m: MailItem) => sources?.find((c) => c.id === m.account)?.label;
   const locked = !!busy || !connected;
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1" || !sources) return;
+    if (new URLSearchParams(location.search).get("connection") === "google") {
+      history.replaceState(null, "", location.pathname);
+      if (sender) setReceipt("Google connected · " + sender.label);
+    }
+  }, [sources, sender]);
 
   useEffect(() => {
     if (!connected) return;
@@ -253,7 +269,7 @@ function Mail() {
               </Button>
             </div>
           )}
-          {sources?.length && !sender ? <ConnectGoogle /> : null}
+          {sources?.length && !sender ? <ConnectGoogle readOnly /> : null}
           {notice && (
             <div className={s.line} role="status">
               <small>{notice}</small>

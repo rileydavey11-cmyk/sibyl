@@ -279,7 +279,7 @@ export class Workspace {
         let notice="";
         try{
           const google=await source();
-          if(google){
+          if(google?.hasCalendar){
             const remote=await google.events(a.start,a.end);
             if(current())events.push(...remote.events);
             notice=remote.notice;
@@ -319,7 +319,7 @@ export class Workspace {
         return true;
       },
       classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],new AbortController().signal,true)
-    },a,google?[google]:[],true);
+    },a,google?.hasMail?[google]:[],true);
     if(!current())throw new Notice("Account changed. Reopen Mail.");
     return data;
   }
