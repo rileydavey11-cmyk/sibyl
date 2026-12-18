@@ -27,6 +27,19 @@ Use the existing password to open your original workspace. Keep it private. **Si
 
 While Google is in External Testing, Gmail and Calendar refresh tokens expire after seven days. See [Google token expiration](https://developers.google.com/identity/protocols/oauth2#expiration) and [restricted Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) before expanding beyond personal testing. Public distribution requires a separate privacy and verification review.
 
+## Additional mail accounts
+
+In the workspace you already use, open **More → Settings → Mail & calendars**. Choose **Add another Gmail account** and approve the next address. Each account uses the same Google client. If the app is in Testing, list the extra address under **Google Auth Platform → Audience → Test users**. Use **Who can sign in** only for people who need their own separate workspace.
+
+### Microsoft 365 work or school accounts
+
+The app owner sets up one Microsoft client. Confirm your workplace allows Zenith to process work data. If registration or consent is restricted, ask IT for approval.
+
+1. In [Microsoft Entra](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade), choose **App registrations → New registration**. Name it Zenith and select accounts in any organizational directory. For **Web**, register the exact callback for this deployment, `https://zenith-droid.rileydavey11.workers.dev/gateway/api/connect/microsoft`. For another installation use the URL shown in its Settings.
+2. Under **API permissions → Add a permission → Microsoft Graph → Delegated permissions** select `User.Read` for mailbox identity, `Mail.ReadWrite` for reading mail and saving drafts, `Mail.Send` for sending, `Calendars.ReadBasic` for calendar events and `offline_access` for refresh. Zenith uses the signed-in user's mailbox. Shared mailboxes and personal Outlook.com sign-ins are outside this flow.
+3. In **Certificates & secrets**, create a client secret. Save the Application (client) ID as `MICROSOFT_CLIENT_ID` and the new secret **Value** as `MICROSOFT_CLIENT_SECRET` in the production Worker's runtime secrets. Deploy the changes. Keep the secret out of source control and chat. Replace it before expiry.
+4. In Zenith Settings choose **Connect Microsoft 365**, sign in and approve. Repeat using **Add another Outlook account** for each additional work login. Linking a mailbox grants no workspace sign-in rights.
+
 ## Scope and data
 
 This deployment supports text chat through `openrouter/free`, history, manual and AI project organisation, private text agents, weekly calendar events, Daily tasks, appearance and sign-out. The server always requests the free router. An unavailable or unverified key locks chat. Droid is locked on this deployment. The optional relay below is for the Node gateway.
@@ -35,9 +48,9 @@ On iPhone, use **More → Agents** to create or edit a private text agent. Choos
 
 Cloud storage starts empty and separate. Nothing imports, syncs or deletes the Mac database. Keep the same Worker, binding, Durable Object class and owner identifier when updating. Back up important data before changing storage. Chat context is limited to recent turns, and an individual saved chat is capped at 1.5 MB. Chat and project organisation send text to OpenRouter. Do not enable if that is unsuitable.
 
-One Gmail account per workspace can read Inbox, Sent and Drafts, reply, compose and save drafts. Google Calendar shows the primary calendar read-only alongside editable Zenith events. Folders and message previews filed in them are stored in Zenith. Sorting an email with AI asks before sharing sender, subject and up to 2,400 characters with OpenRouter Free. Zenith requests providers with data collection disabled and zero data retention. Manual filing works without AI. Disconnect Google removes local mail folders and the stored grant. Disconnecting any provider only unlinks it from Zenith. Revoke authorizations or keys on the provider’s site as needed. Credentials are encrypted in the Worker. Workspace separation is enforced by the service and is not end-to-end encryption against the operator.
+A workspace can link up to ten Google and Microsoft 365 accounts in total. Existing Google connections are retained. Inbox, Sent and Drafts combine mail from connected accounts. Filter by address or use All accounts. Select From when composing. Replies use the receiving account. Outlook replies are sent as new messages with a reply subject. Each connected primary calendar is read-only alongside editable Zenith events. Folders and message previews filed in them are stored in Zenith. Sorting an email with AI asks before sharing sender, subject and up to 2,400 characters with OpenRouter Free. Zenith requests providers with data collection disabled and zero data retention. Manual filing works without AI. Disconnect removes only that account’s stored grant and filed previews. Folders and other accounts remain. Disconnecting any provider only unlinks it from Zenith. Revoke authorizations or keys on the provider’s site as needed. Credentials are encrypted in the Worker. Workspace separation is enforced by the service and is not end-to-end encryption against the operator.
 
-The Worker does not yet run Outlook, scheduled hobbies, meeting rooms, background agents, file generation, uploads or voice. The full Node installation remains available separately. Free tier resource limits still apply.
+The Worker does not yet run scheduled hobbies, meeting rooms, background agents, file generation, uploads or voice. The full Node installation remains available separately. Free tier resource limits still apply.
 
 ## Optional remote Droid for the Node gateway
 
@@ -54,7 +67,7 @@ Use a dedicated Factory Environment with an active build, or a dedicated cloud c
 3. Under **Advanced settings**, set **Path** to `/deploy/zenith-droid` and the build variable `SKIP_DEPENDENCY_INSTALL` to `1`. This Worker has no package dependencies.
 4. Choose `feature/personal-projects` as the production branch. If you cannot choose a branch during creation, click **Deploy** and then open **Settings → Builds → Production branch** to select it. Leave **Disable builds** off.
 5. In **Deployments**, look for a new build labelled `feature/personal-projects`. An initial build from `main` can fail with “root directory not found” because that branch lacks the Worker folder. If changing the branch did not start a build, push a change to the selected branch. Retrying the old commit will still use a tree without the Worker.
-6. Open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev/health` and check for Zenith version 7. Factory access is checked separately.
+6. Open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev/health` and check for Zenith version 8. Factory access is checked separately.
 
 ## Connect your Mac
 

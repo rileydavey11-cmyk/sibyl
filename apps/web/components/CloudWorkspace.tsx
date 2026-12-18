@@ -40,9 +40,13 @@ type Connections = {
   owner: boolean;
   canRestore: boolean;
   googleReady: boolean;
-  google: string | null;
-  googleError: boolean;
-  googlePermissions?: { mail: boolean; compose: boolean; calendar: boolean };
+  microsoftReady: boolean;
+  mailAccounts: {
+    slot: string;
+    provider: "google" | "microsoft";
+    email: string | null;
+    permissions?: { mail: boolean; compose: boolean; calendar: boolean };
+  }[];
   googleNotice?: string;
   router: "personal" | "server" | null;
   invites?: { email: string; active: boolean }[];
@@ -54,7 +58,14 @@ const notices: Record<string, string> = {
   restored: "Using the original OpenRouter connection.",
   google: "Google connected.",
   partial: "Google connected with limited access. You can reconnect to add permissions.",
-  unchanged: "Your previous connection is unchanged. Approve the same permissions to replace it.",
+  unchanged:
+    "Your connection is unchanged. Reconnect with the same address and permissions, or add another account.",
+  limit: "You can connect up to ten accounts. Disconnect one to add another.",
+  msSetup: "The Zenith owner needs to enable Microsoft 365 first.",
+  msPending: "Waiting for Microsoft to finish connecting.",
+  msDenied: "Microsoft access was declined or cancelled. Your organisation may require admin approval.",
+  msFailed:
+    "Couldn’t connect Outlook. Check that you chose a work account and approved access. Your organisation may require admin approval.",
   permissions: "Google didn’t grant access to read Gmail or view Calendar. Choose at least one to connect.",
   offline: "Google didn’t allow ongoing access. Reconnect and approve access to keep your account connected.",
   exchange: "Google couldn’t complete the exchange. Start again and use the latest Google window.",
@@ -70,7 +81,17 @@ const notices: Record<string, string> = {
   setup: "Google sign-in needs one-time setup by the app owner."
 };
 const endpoint = "/gateway/api/connect/";
-function Connect({ action, label, confirmText }: { action: string; label: string; confirmText?: string }) {
+function Connect({
+  action,
+  label,
+  confirmText,
+  account
+}: {
+  action: string;
+  label: string;
+  confirmText?: string;
+  account?: string;
+}) {
   return (
     <form
       method="post"
@@ -79,7 +100,12 @@ function Connect({ action, label, confirmText }: { action: string; label: string
         if (confirmText && !confirm(confirmText)) e.preventDefault();
       }}
     >
-      <Button type="submit" variant={confirmText ? "secondary" : "primary"}>
+      {account && <input type="hidden" name="account" value={account} />}
+      <Button
+        type="submit"
+        size={account ? "sm" : "md"}
+        variant={account || confirmText ? "secondary" : "primary"}
+      >
         {label}
       </Button>
     </form>
@@ -131,14 +157,8 @@ function CloudSettings() {
       window.removeEventListener("pageshow", restore);
     };
   }, []);
-  const access = accounts?.googlePermissions;
-  const missing = access
-    ? [
-        !access.mail && "reading mail",
-        !access.compose && "sending and drafts",
-        !access.calendar && "calendar events"
-      ].filter(Boolean)
-    : [];
+  const linked = accounts?.mailAccounts ?? [];
+  const google = linked.some((row) => row.provider === "google");
   const ready = gateway.connected && gateway.capabilities && !providerLocked(gateway.capabilities);
   return (
     <ScreenFrame title="Settings">
@@ -146,38 +166,102 @@ function CloudSettings() {
         {notice && <div role="status">{notice}</div>}
         <Card>
           <Stack gap={12}>
-            <strong>Gmail &amp; Google Calendar</strong>
+            <strong>Mail &amp; calendars</strong>
             {accounts && (
               <>
-                {accounts.google ? (
-                  <div style={{ overflowWrap: "anywhere" }}>Connected · {accounts.google}</div>
-                ) : (
-                  <Muted>
-                    Choose your Google account and allow access to read mail, send messages, save drafts and
-                    view calendar events.
-                  </Muted>
-                )}
-                {!!missing.length && <Muted>Access missing for {missing.join(", ")}.</Muted>}
-                {accounts.googleError && <Muted>Reconnect to restore your Google account.</Muted>}
+                {linked.map(({ provider, slot, email, permissions }) => {
+                  const name = provider === "google" ? "Google" : "Microsoft 365";
+                  const missing = permissions
+                    ? [
+                        !permissions.mail && "reading mail",
+                        !permissions.compose && "sending and drafts",
+                        !permissions.calendar && "calendar events"
+                      ].filter(Boolean)
+                    : [];
+                  return (
+                    <div key={slot} style={{ overflowWrap: "anywhere" }}>
+                      <Stack gap={8}>
+                        <div>{email || (email === null ? "Connection unavailable" : "Google Calendar")}</div>
+                        <Muted>
+                          {name}
+                          {missing.length ? " · No access to " + missing.join(", ") : ""}
+                        </Muted>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          {email !== null &&
+                            (provider === "google" ? accounts.googleReady : accounts.microsoftReady) && (
+                              <Connect action={provider + "/start"} account={slot} label="Reconnect" />
+                            )}
+                          <Connect
+                            action={provider + "/disconnect"}
+                            account={slot}
+                            label="Disconnect"
+                            confirmText={
+                              "Disconnect " +
+                              (email || name) +
+                              " from Zenith? Its filed previews will be removed. Your messages, calendars and other accounts will stay intact."
+                            }
+                          />
+                        </div>
+                      </Stack>
+                    </div>
+                  );
+                })}
                 {accounts.googleReady ? (
                   <Connect
-                    action="google/start"
-                    label={accounts.google || accounts.googleError ? "Reconnect Google" : "Connect Google"}
+                    action="google/add"
+                    label={google ? "Add another Gmail account" : "Connect Google"}
                   />
                 ) : (
-                  <Muted>Google sign-in needs one-time setup by the app owner.</Muted>
+                  <Muted>Google requires setup by the Zenith owner.</Muted>
                 )}
-                {accounts.google && access?.mail !== false && <ButtonLink href="/mail">Open Mail</ButtonLink>}
-                {accounts.google && access?.calendar !== false && (
-                  <ButtonLink href="/calendar">Open Calendar</ButtonLink>
-                )}
-                {(accounts.google || accounts.googleError) && (
+                {accounts.microsoftReady ? (
                   <Connect
-                    action="google/disconnect"
-                    label="Disconnect Google"
-                    confirmText="Remove this Google connection and Zenith mail folders? Your Gmail messages and Google events will stay in Google."
+                    action="microsoft/add"
+                    label={
+                      linked.some((row) => row.provider === "microsoft")
+                        ? "Add another Outlook account"
+                        : "Connect Microsoft 365"
+                    }
                   />
+                ) : accounts.owner ? (
+                  <details style={{ overflowWrap: "anywhere" }}>
+                    <summary>Set up Microsoft 365 / Outlook</summary>
+                    <p>
+                      Register Zenith once in{" "}
+                      <a
+                        href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Microsoft Entra
+                      </a>
+                      . Choose accounts in any organisational directory. Use this Web redirect URI.
+                    </p>
+                    <p style={{ userSelect: "all" }}>
+                      {origin}
+                      {endpoint}microsoft
+                    </p>
+                    <p>
+                      Use delegated Microsoft Graph permissions User.Read, Mail.ReadWrite, Mail.Send and
+                      Calendars.ReadBasic. Request offline_access for reconnecting.
+                    </p>
+                    <p>
+                      Save the application ID as MICROSOFT_CLIENT_ID and the client secret value as
+                      MICROSOFT_CLIENT_SECRET in Cloudflare’s production Worker secrets. Your employer may
+                      require approval.
+                    </p>
+                  </details>
+                ) : (
+                  <Muted>Microsoft 365 requires setup by the Zenith owner.</Muted>
                 )}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {linked.some((row) => row.email && row.permissions?.mail !== false) && (
+                    <ButtonLink href="/mail">Open Mail</ButtonLink>
+                  )}
+                  {linked.some((row) => row.email !== null && row.permissions?.calendar !== false) && (
+                    <ButtonLink href="/calendar">Open Calendar</ButtonLink>
+                  )}
+                </div>
                 {accounts.owner && !accounts.googleReady && (
                   <details style={{ overflowWrap: "anywhere" }}>
                     <summary>Set up Google for Zenith</summary>

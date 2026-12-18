@@ -6,7 +6,6 @@ import { isAgentsClientMessage, type AgentsClientMessage, type AgentView, type A
 import { updateProjects, ProjectError } from "../../apps/gateway/src/projects";
 import { PersonalError, runMailbox } from "../../apps/gateway/src/personal/mailbox";
 import { Accounts } from "./accounts";
-import { googleAccount } from "./google";
 import type { SiteEnv } from "./site";
 
 interface Socket extends WebSocket {
@@ -267,24 +266,30 @@ export class Workspace {
   private async personal(ws:Socket,s:Session,a: PersonalAction) {
     const revision=this.get("googleRevision");
     const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
-    const source=async()=>{
-      const token=await this.accounts.google(s.scope??"owner");
+    const sources=async(calendar:boolean,only?:string)=>{
+      const data=await this.accounts.mail.sources(s.scope??"owner",current,calendar,only);
       if(!current())throw new Notice("Account changed. Reopen Mail.");
-      return token?googleAccount(token,current):undefined;
+      return data;
     };
     if (a.kind==="agenda" || a.kind==="event" || a.kind==="removeEvent") {
       const items = this.get<AgendaEvent[]>("agenda") ?? [];
       if(a.kind==="agenda"){
         const events=items.filter(e=>e.start<a.end && e.end>a.start);
-        let notice="";
-        try{
-          const google=await source();
-          if(google?.hasCalendar){
-            const remote=await google.events(a.start,a.end);
-            if(current())events.push(...remote.events);
-            notice=remote.notice;
-          }
-        }catch{notice="Google Calendar unavailable. Check your connection in Settings."}
+        const {sources:calendars,failed}=await sources(true);
+        const notices:string[]=[];
+        await Promise.all(calendars.map(async calendar=>{
+          try{
+            const remote=await calendar.events(a.start,a.end);
+            for(const event of remote.events){
+              if(calendars.length>1 && calendar.label)event.source=calendar.label;
+              events.push(event);
+            }
+            if(remote.notice)notices.push(remote.notice);
+          }catch{failed.push(calendar.label || "Google Calendar");}
+        }));
+        if(!current())throw new Notice("Accounts changed. Reopen Calendar.");
+        if(failed.length)notices.push("Calendar unavailable for "+failed.join(", ")+". Check Settings.");
+        const notice=notices.join(" ");
         return {events:events.sort((x,y)=>x.start-y.start),...(notice?{notice}:{})};
       }
       const kept = items.filter(e=>e.id!==a.id);
@@ -309,7 +314,9 @@ export class Workspace {
       return {tasks};
     }
     if(a.kind==="schedule")throw new Notice("Scheduling is unavailable.");
-    const google=await source().catch(()=>{throw new Notice("Reconnect Google in Settings.")});
+    const only=a.kind==="compose"?a.account:a.kind==="read"?a.message.account:undefined;
+    const {sources:mail,failed}=await sources(false,only);
+    if(only && !mail.length)throw new Notice("Reconnect that account in Settings.");
     const data=await runMailbox({
       current,
       load:async()=>this.get("mail"),
@@ -319,7 +326,10 @@ export class Workspace {
         return true;
       },
       classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],new AbortController().signal,true)
-    },a,google?.hasMail?[google]:[],true);
+    },a,mail,true);
+    if(a.kind==="compose" && a.operation==="send" && mail[0]?.provider==="microsoft")
+      data.notice="Submitted to Outlook. Check Sent for confirmation.";
+    if(failed.length && a.kind==="mail") data.notice=[data.notice,"Check the connection for "+failed.join(", ")+" in Settings."].filter(Boolean).join(" ");
     if(!current())throw new Notice("Account changed. Reopen Mail.");
     return data;
   }

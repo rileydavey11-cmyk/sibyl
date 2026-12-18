@@ -118,7 +118,7 @@ async function run(key: string, body: object, signal: AbortSignal) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === "/health" && request.method === "GET") return json({ service: "Zenith", version: 7 });
+    if (path === "/health" && request.method === "GET") return json({ service: "Zenith", version: 8 });
     if (!["/chat", "/check", "/models"].includes(path)) return site(request, env);
     if (!await authorized(request, env.ZENITH_DROID_TOKEN)) return json({ error: "unauthorized" }, 401);
     const key = env.FACTORY_API_KEY?.trim();

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { personalAction, type ComposeMail, type MailItem, type PersonalData } from "@open-gpt-live/protocol";
-import { Button, Dialog, Field, Input, Textarea } from "../../components/ui";
+import { Button, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { usePersonal } from "./client";
 import s from "./personal.module.css";
@@ -15,17 +15,20 @@ const addresses = (value: string) =>
     .filter(Boolean);
 
 export function Compose({
-  sender,
+  sender: initialSender,
+  senders,
   original,
   close,
   done
 }: {
   sender: Sender;
+  senders: Sender[];
   original?: MailItem | undefined;
   close: () => void;
   done: (message: string) => void;
 }) {
   const { connected, request } = usePersonal();
+  const [sender, setSender] = useState(initialSender);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -119,7 +122,16 @@ export function Compose({
     >
       <div className={s.message}>
         <div className={s.line}>
-          <small>From {sender.label}</small>
+          {!original && senders.length > 1 ? (
+            <Field label="From">
+              <Select disabled={busy} value={sender.id} onChange={(e) => {
+                const next = senders.find(s => s.id === e.target.value);
+                if (next) setSender(next);
+              }}>
+                {senders.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </Select>
+            </Field>
+          ) : <small style={{overflowWrap:"anywhere"}}>From {sender.label}</small>}
           {!copies && (
             <Button size="sm" variant="ghost" onClick={() => setCopies(true)}>
               Cc / Bcc
@@ -152,10 +164,10 @@ export function Compose({
         </Field>
         {copy && (
           <small>
-            Text copy only. Attachments and copied recipients are excluded. The original draft stays in Gmail.
+            Text copy only. Attachments and copied recipients are excluded. The original draft stays in its mailbox.
           </small>
         )}
-        {busy && <small role="status">Waiting for Gmail…</small>}
+        {busy && <small role="status">Waiting for confirmation…</small>}
         {error && <small role="alert">{error}</small>}
       </div>
     </Dialog>

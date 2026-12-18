@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, test, expect, vi } from "vitest";
 import worker, { Workspace } from "./worker";
-import { callback, hash, unseal } from "./connections";
+import { callback, hash, seal, unseal } from "./connections";
 import type { SiteEnv } from "./site";
 
 const origin = "https://zenith.example";
@@ -365,4 +365,196 @@ test.each([
   expect(location(await call(path, session))).toContain("expired");
   await call(callback + "google/disconnect", session, {});
   expect(await (await call(settings, session)).json()).not.toHaveProperty("googleNotice");
+});
+
+test("adding Gmail and Outlook preserves the original mailbox, scoped send and workspace boundaries", async () => {
+  const { call, owner, login, spaces, personal, env } = setup();
+  const session = await owner();
+  const profile = async () =>
+    (await call(settings, session)).json() as Promise<{
+      mailAccounts: { slot: string; email: string }[];
+      microsoftReady: boolean;
+    }>;
+  expect((await profile()).microsoftReady).toBe(false);
+  expect(location(await call(callback + "microsoft/add", session, {}))).toContain("msSetup");
+  env.MICROSOFT_CLIENT_ID = "test-work-id";
+  env.MICROSOFT_CLIENT_SECRET = "test-work-secret";
+  const db = spaces.get("owner")!.db;
+  const legacy = await seal(env, "owner", "google", {
+    email,
+    access: "first",
+    refresh: "private-first",
+    expires: Date.now() + 3600000
+  });
+  db.prepare("INSERT INTO items VALUES (?,?)").run("google", JSON.stringify(legacy));
+  const connect = async (provider: string, address: string, access: string, target?: string) => {
+    const url = new URL(
+      location(
+        await call(
+          callback + provider + (target ? "/start" : "/add"),
+          session,
+          target ? { account: target } : {}
+        )
+      )
+    );
+    expect(url.searchParams.get("redirect_uri")).toBe(origin + callback + provider);
+    const scope = url.searchParams.get("scope");
+    const path = callback + provider + "?code=ok&state=" + url.searchParams.get("state");
+    if (provider === "microsoft") {
+      expect(url.hostname).toBe("login.microsoftonline.com");
+      expect(scope).toContain("Mail.Send");
+      expect(scope).not.toMatch(/Shared|\.All|Files/);
+      expect(location(await call(path, await owner()))).toContain("expired");
+    }
+    api
+      .mockResolvedValueOnce(
+        Response.json({
+          access_token: access,
+          refresh_token: "private-" + access,
+          scope,
+          expires_in: 3600
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json(provider === "google" ? { emailAddress: address } : { id: access, mail: address })
+      );
+    const result = location(await call(path, session));
+    if (provider === "microsoft") {
+      const verifier = api.mock.calls.at(-2)![1].body.get("code_verifier");
+      expect(await hash(verifier)).toBe(url.searchParams.get("code_challenge"));
+      expect(location(await call(path, session))).toContain("expired");
+    }
+    return result;
+  };
+  const second = "second@gmail.com",
+    work = "work@example.org";
+  expect(await connect("google", second, "second")).toBe("/mail?connection=google");
+  expect(await connect("google", second, "second")).toBe("/mail?connection=google");
+  expect(await connect("google", second, "second", "google")).toContain("unchanged");
+  expect(await connect("microsoft", work, "work")).toBe("/mail?connection=microsoft");
+  const { mailAccounts } = await profile();
+  expect(mailAccounts.map((r) => r.email)).toEqual([email, second, work]);
+  expect(JSON.stringify(db.prepare("SELECT * FROM items").all())).not.toContain("private-");
+  expect(JSON.stringify(await profile())).not.toContain("private-");
+  await call(callback + "invite", session, { email });
+  const member = cookie(await login());
+  expect(await (await call(settings, member)).json()).toMatchObject({
+    mailAccounts: []
+  });
+  api.mockImplementation(async (url: string, init: RequestInit) => {
+    const auth = new Headers(init.headers).get("Authorization")!;
+    if (url.includes("mailFolders/inbox"))
+      return Response.json({
+        value: [{ id: "ab", subject: "Work", inferenceClassification: "focused" }],
+        "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$skip=15"
+      });
+    if (url.includes("/messages?")) return Response.json({ messages: [{ id: "ab" }] });
+    if (url.includes("/messages/ab"))
+      return Response.json({
+        id: "ab",
+        payload: { headers: [{ name: "Subject", value: auth }] }
+      });
+    if (url.includes("/calendarView?"))
+      return Response.json({
+        value: [
+          {
+            id: "1",
+            subject: "Work meeting",
+            start: { dateTime: "2026-12-16T10:00:00.0000000" },
+            end: { dateTime: "2026-12-16T11:00:00.0000000" }
+          }
+        ]
+      });
+    if (url.includes("/events?")) return Response.json({ items: [] });
+    throw Error("Unexpected request");
+  });
+  const inbox = async () => (await personal("owner", { kind: "mail", box: "inbox" })).data;
+  const data = await inbox();
+  expect(data.mail).toHaveLength(3);
+  expect(new Set(data.mail.map((m: { account: string }) => m.account)).size).toBe(3);
+  const account = data.accounts.find((a: { label: string }) => a.label === work).id;
+  expect(data.cursors[account]).toBe("?$skip=15");
+  expect(data.mail).toContainEqual(expect.objectContaining({ account, subject: "Work", focused: true }));
+  const start = Date.parse("2026-12-16");
+  const agenda = await personal("owner", {
+    kind: "agenda",
+    start,
+    end: start + 86400000
+  });
+  expect(agenda.data.events).toContainEqual(
+    expect.objectContaining({
+      title: "Work meeting",
+      source: work,
+      start: start + 36000000
+    })
+  );
+  api.mockClear();
+  const compose = {
+    kind: "compose",
+    account,
+    to: ["recipient@example.com"],
+    cc: [],
+    bcc: [],
+    subject: "Test",
+    body: "Example"
+  };
+  for (const operation of ["draft", "send"]) {
+    api.mockResolvedValueOnce(new Response(null, { status: operation === "draft" ? 201 : 202 }));
+    expect((await personal("owner", { ...compose, operation })).data.notice).toMatch(/saved|sent|submitted/i);
+    const [url, init] = api.mock.calls.at(-1)!;
+    expect(url).toBe(
+      "https://graph.microsoft.com/v1.0/me/" + (operation === "draft" ? "messages" : "sendMail")
+    );
+    expect(init.headers.Authorization).toBe("Bearer work");
+  }
+  expect(api).toHaveBeenCalledTimes(2);
+  const otherWork = "second@example.org";
+  expect(await connect("microsoft", otherWork, "office")).toBe("/mail?connection=microsoft");
+  const four = (await profile()).mailAccounts;
+  expect(four.map((r) => r.email)).toEqual([email, second, work, otherWork]);
+  await call(callback + "microsoft/disconnect", session, { account: four[3]!.slot });
+  api.mockClear();
+  expect(location(await call(callback + "google/disconnect", session, {}))).toContain("expired");
+  await call(callback + "microsoft/disconnect", session, {
+    account: mailAccounts[2]!.slot
+  });
+  expect((await personal("owner", { ...compose, operation: "send" })).error).toBeTruthy();
+  expect(api).not.toHaveBeenCalled();
+  expect((await inbox()).mail).toHaveLength(2);
+  await call(callback + "google/disconnect", session, {
+    account: mailAccounts[1]!.slot
+  });
+  expect((await profile()).mailAccounts.map((r) => r.email)).toEqual([email]);
+  expect((await inbox()).mail[0].subject).toBe("Bearer first");
+});
+
+test("an expired Microsoft grant leaves the working Gmail inbox available", async () => {
+  const { env, owner, call, personal, spaces } = setup();
+  const session = await owner();
+  env.MICROSOFT_CLIENT_ID = "client";
+  env.MICROSOFT_CLIENT_SECRET = "secret";
+  await call(settings, session);
+  const db = spaces.get("owner")!.db;
+  const accounts = await Promise.all(
+    ["google", "microsoft"].map(async (provider) => ({
+      provider,
+      slot: provider,
+      encrypted: await seal(env, "owner", provider, {
+        email: provider === "google" ? email : "work@example.org",
+        subject: "work",
+        access: provider,
+        refresh: "private",
+        expires: provider === "google" ? Date.now() + 3600000 : 0
+      })
+    }))
+  );
+  db.prepare("INSERT INTO items VALUES (?,?)").run("mailAccounts", JSON.stringify(accounts));
+  api.mockImplementation(async (url: string) =>
+    url.endsWith("/token") ? new Response(null, { status: 401 }) : Response.json({ messages: [] })
+  );
+  const inbox = (await personal("owner", { kind: "mail", box: "inbox" })).data;
+  expect(inbox.accounts).toHaveLength(1);
+  expect(inbox.accounts[0].label).toBe(email);
+  expect(inbox.notice).toContain("work@example.org");
+  expect(await (await call(settings, session)).json()).toMatchObject({mailAccounts: [expect.anything(), expect.anything()]});
 });

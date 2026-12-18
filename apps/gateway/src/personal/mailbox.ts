@@ -16,18 +16,18 @@ export async function runMailbox(ctx: MailContext, a: MailAction, sources: Accou
     const source = sources.find((s) => s.id === a.account);
     const write = a.operation === "send" ? source?.send : source?.draft;
     if (!mayWrite || !write || !ctx.current())
-      throw new PersonalError("Reconnect your personal Gmail account with mail access.");
+      throw new PersonalError("Reconnect the selected account with mail access.");
     try {
       await write(a);
     } catch {
-      // An interrupted response can arrive after Gmail accepted the message. Don't retry a send.
+      // An interrupted response can arrive after the provider accepted the message. Don't retry a send.
       throw new PersonalError(
         a.operation === "send"
           ? "Delivery unconfirmed. Check Sent before retrying."
           : "Save unconfirmed. Check Drafts before retrying."
       );
     }
-    return { notice: a.operation === "send" ? "Message sent." : "Draft saved in Gmail." };
+    return { notice: a.operation === "send" ? "Message sent." : "Draft saved." };
   }
   const saved = await ctx.load();
   const state: MailState = structuredClone(saved ?? { folders: [], filed: [] });
@@ -62,7 +62,7 @@ export async function runMailbox(ctx: MailContext, a: MailAction, sources: Accou
       state: visible(),
       mail,
       cursors,
-      notice: failed.length ? "Could not load " + failed.join(", ") + ". Check Integrations or refresh." : ""
+      notice: failed.length ? "Could not load " + failed.join(", ") + ". Check account settings or refresh." : ""
     };
   }
   let notice = "";

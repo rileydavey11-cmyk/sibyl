@@ -16,6 +16,8 @@ export interface SiteEnv {
   ZENITH_PASSWORD?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  MICROSOFT_CLIENT_ID?: string;
+  MICROSOFT_CLIENT_SECRET?: string;
   ZENITH_CONNECTIONS_KEY?: string;
   OPENROUTER_API_KEY?: string;
   ASSETS?: { fetch(request: Request): Promise<Response> };

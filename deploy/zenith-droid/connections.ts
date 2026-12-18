@@ -1,8 +1,10 @@
 import type { SiteEnv } from "./site";
 
-export type Provider = "google" | "openrouter";
+export type MailProvider = "google" | "microsoft";
+export type Provider = MailProvider | "openrouter";
 // Older grants were saved only when all three permissions were present.
-export type Google = {
+export type MailGrant = {
+  subject?: string;
   email: string;
   refresh: string;
   access: string;
@@ -14,7 +16,7 @@ export class GoogleIssue extends Error {
     super(reason);
   }
 }
-export type Flow = { state: string; verifier: string; expires: number; browser: string };
+export type Flow = { state: string; verifier: string; expires: number; browser: string; target?: string };
 export const callback = "/gateway/api/connect/";
 export const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 export const redirect = (location: string, cookie?: string) =>
@@ -24,6 +26,10 @@ export const redirect = (location: string, cookie?: string) =>
   });
 export const googleReady = (env: SiteEnv) =>
   !!(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim());
+export const microsoftReady = (env: SiteEnv) =>
+  !!(env.MICROSOFT_CLIENT_ID?.trim() && env.MICROSOFT_CLIENT_SECRET?.trim());
+const microsoftOAuth = "https://login.microsoftonline.com/organizations/oauth2/v2.0/";
+const microsoftScopes = "offline_access User.Read Mail.ReadWrite Mail.Send Calendars.ReadBasic";
 const utf8 = new TextEncoder();
 export const random = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 export async function hash(text: string) {
@@ -81,6 +87,23 @@ export async function consent(env: SiteEnv, origin: string, provider: Provider |
         ...pkce,
         key_label: "Zenith",
         callback_url: origin + callback + "openrouter/" + flow.state
+      })
+    );
+  }
+  if (provider === "microsoft") {
+    if (!microsoftReady(env)) throw Error("Microsoft unavailable");
+    return (
+      microsoftOAuth +
+      "authorize?" +
+      new URLSearchParams({
+        ...pkce,
+        client_id: env.MICROSOFT_CLIENT_ID!.trim(),
+        redirect_uri: origin + callback + provider,
+        response_type: "code",
+        response_mode: "query",
+        prompt: "select_account",
+        state: flow.state,
+        scope: microsoftScopes
       })
     );
   }
@@ -168,7 +191,7 @@ export async function googleConnect(
   origin: string,
   code: string,
   verifier: string
-): Promise<Google> {
+): Promise<MailGrant> {
   const token = await grant(env, {
     grant_type: "authorization_code",
     code,
@@ -196,7 +219,7 @@ export async function googleConnect(
     expires: Date.now() + 1000 * token.expires_in
   };
 }
-export async function refreshGoogle(env: SiteEnv, google: Google): Promise<Google> {
+export async function refreshGoogle(env: SiteEnv, google: MailGrant): Promise<MailGrant> {
   const token = await grant(env, { grant_type: "refresh_token", refresh_token: google.refresh });
   return {
     ...google,
@@ -204,4 +227,63 @@ export async function refreshGoogle(env: SiteEnv, google: Google): Promise<Googl
     refresh: token.refresh_token || google.refresh,
     expires: Date.now() + 1000 * token.expires_in
   };
+}
+
+async function microsoftGrant(env: SiteEnv, params: Record<string, string>) {
+  if (!microsoftReady(env)) throw Error("Microsoft unavailable");
+  const grant = await remote<{
+    access_token: string;
+    refresh_token?: string;
+    expires_in: number;
+    scope?: string;
+  }>(microsoftOAuth + "token", {
+    method: "POST",
+    body: new URLSearchParams({
+      ...params,
+      client_id: env.MICROSOFT_CLIENT_ID!.trim(),
+      client_secret: env.MICROSOFT_CLIENT_SECRET!.trim(),
+      scope: microsoftScopes
+    })
+  });
+  if (!grant.access_token || !(grant.expires_in > 0)) throw Error("Microsoft authorization failed");
+  const scopes = new Set(
+    grant.scope
+      ?.toLowerCase()
+      .split(/\s+/)
+      .map((s) => s.replace(/^https:\/\/graph\.microsoft\.com\//, ""))
+  );
+  if (!["user.read", "mail.readwrite", "mail.send", "calendars.readbasic"].every((s) => scopes.has(s)))
+    throw Error("Missing Microsoft permissions");
+  return {
+    access: grant.access_token,
+    refresh: grant.refresh_token,
+    expires: Date.now() + grant.expires_in * 1000
+  };
+}
+
+export async function microsoftConnect(
+  env: SiteEnv,
+  origin: string,
+  code: string,
+  verifier: string
+): Promise<MailGrant> {
+  const token = await microsoftGrant(env, {
+    grant_type: "authorization_code",
+    code,
+    code_verifier: verifier,
+    redirect_uri: origin + callback + "microsoft"
+  });
+  if (!token.refresh) throw Error("Missing offline access");
+  const profile = await remote<{ id: string; mail?: string; userPrincipalName?: string }>(
+    "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName",
+    { headers: { Authorization: "Bearer " + token.access } }
+  );
+  const email = profile.mail || profile.userPrincipalName;
+  if (!profile.id || !email) throw Error("Missing Microsoft identity");
+  return { ...token, refresh: token.refresh, email, subject: profile.id };
+}
+
+export async function refreshMicrosoft(env: SiteEnv, previous: MailGrant): Promise<MailGrant> {
+  const next = await microsoftGrant(env, { grant_type: "refresh_token", refresh_token: previous.refresh });
+  return { ...previous, ...next, refresh: next.refresh || previous.refresh };
 }

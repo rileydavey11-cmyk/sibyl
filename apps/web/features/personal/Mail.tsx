@@ -17,7 +17,7 @@ import s from "./personal.module.css";
 function ConnectGoogle({ readOnly = false }: { readOnly?: boolean }) {
   if (process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1") return <LocalGoogle />;
   return (
-    <form method="post" action="/gateway/api/connect/google/start">
+    <form method="post" action="/gateway/api/connect/google/add">
       <p>
         {readOnly
           ? "Gmail is read-only. Allow composing to send mail and save drafts."
@@ -53,12 +53,16 @@ function Mail() {
     sender: NonNullable<PersonalData["accounts"]>[number];
     original?: MailItem;
   }>();
-  const sender = sources?.find((account) => account.canSend);
+  const [selectedAccount, selectAccount] = useState("");
+  const senders = sources?.filter(a => a.canSend) ?? [];
+  const sender = senders.find(a => !selectedAccount || a.id === selectedAccount);
+  const inAccount = (m: MailItem) => !selectedAccount || m.account === selectedAccount;
   const [receipt, setReceipt] = useState("");
   const [other, setOther] = useState(false);
   const [showFolders, toggle] = useState(false);
   const [edit, setEdit] = useState<MailFolder>();
   const [opened, open] = useState<MailItem>();
+  const replySender = senders.find(a => a.id === opened?.account);
   const [undo, setUndo] = useState<{ mail: MailItem; folder: string }>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -73,11 +77,12 @@ function Mail() {
   const locked = !!busy || !connected;
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_ZENITH_WORKER !== "1" || !sources) return;
-    if (new URLSearchParams(location.search).get("connection") === "google") {
+    const provider = new URLSearchParams(location.search).get("connection");
+    if (provider === "google" || provider === "microsoft") {
       history.replaceState(null, "", location.pathname);
-      if (sender) setReceipt("Google connected · " + sender.label);
+      if (sources.length) setReceipt(provider === "google" ? "Google connected." : "Microsoft 365 connected.");
     }
-  }, [sources, sender]);
+  }, [sources]);
 
   useEffect(() => {
     if (!connected) return;
@@ -149,10 +154,10 @@ function Mail() {
     });
   }
   const filed = new Set(state.filed.map((f) => messageKey(f.message)));
-  const inbox = items.filter((m) => m.box === box && (box !== "inbox" || !filed.has(messageKey(m))));
+  const inbox = items.filter((m) => inAccount(m) && m.box === box && (box !== "inbox" || !filed.has(messageKey(m))));
   const shown = (
     folder
-      ? state.filed.filter((f) => f.folder === folder.id).map((f) => f.message)
+      ? state.filed.filter((f) => f.folder === folder.id && inAccount(f.message)).map((f) => f.message)
       : inbox.filter((m) => box !== "inbox" || m.focused !== other)
   )
     .filter((m) =>
@@ -237,6 +242,13 @@ function Mail() {
               Folders
             </Button>
           </div>
+          {sources && (sources.length > 1 || selectedAccount) && (
+            <Select aria-label="Filter by account" value={selectedAccount} onChange={e => selectAccount(e.target.value)}>
+              <option value="">All accounts</option>
+              {selectedAccount && !sources.some(a => a.id === selectedAccount) && <option value={selectedAccount}>Account unavailable</option>}
+              {sources.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </Select>
+          )}
           {!folder && box === "inbox" && (
             <div className={s.tabs}>
               {["Focused", "Other"].map((label, i) => (
@@ -269,7 +281,7 @@ function Mail() {
               </Button>
             </div>
           )}
-          {sources?.length && !sender ? <ConnectGoogle readOnly /> : null}
+          {sources?.length && !senders.length ? <ConnectGoogle readOnly /> : null}
           {notice && (
             <div className={s.line} role="status">
               <small>{notice}</small>
@@ -283,6 +295,7 @@ function Mail() {
           {sources && !sources.length && !busy ? (
             <div className={s.empty}>
               <ConnectGoogle />
+              {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" && <ButtonLink href="/settings">Microsoft 365 / Outlook</ButtonLink>}
             </div>
           ) : (
             <>
@@ -406,6 +419,7 @@ function Mail() {
       {writing && (
         <Compose
           sender={writing.sender}
+          senders={senders}
           original={writing.original}
           close={() => setWriting(undefined)}
           done={(message) => {
@@ -424,11 +438,11 @@ function Mail() {
           actions={
             <>
               <Button onClick={() => open(undefined)}>Close</Button>
-              {sender && sender.id === opened.account && opened.box !== "sent" && (
+              {replySender && opened.box !== "sent" && (
                 <Button
                   variant="primary"
                   onClick={() => {
-                    setWriting({ sender, original: opened });
+                    setWriting({ sender: replySender, original: opened });
                     open(undefined);
                   }}
                 >

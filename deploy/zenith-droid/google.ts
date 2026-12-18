@@ -2,7 +2,7 @@ import type { AgendaEvent, ComposeMail, Mailbox, MailItem } from "../../packages
 import { accountKey, focus } from "../../apps/gateway/src/personal/messages";
 import { rawEmail } from "../../apps/gateway/src/connectors/common";
 import { summary, full, type GmailMessage } from "../../apps/gateway/src/connectors/google/gmail";
-import { remote, type Google } from "./connections";
+import { remote, type MailGrant } from "./connections";
 
 const gmail = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const calendar = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -11,7 +11,7 @@ const segment = (id: string) => {
   return id;
 };
 
-export function googleAccount(token: Google, current: () => boolean) {
+export function googleAccount(token: MailGrant, current: () => boolean, pageSize = 15) {
   const id = accountKey("google", token.email);
   const api = <T>(url: string, body?: unknown) => {
     if (!current()) throw Error("Connection changed");
@@ -72,6 +72,7 @@ export function googleAccount(token: Google, current: () => boolean) {
   return {
     id,
     label: token.email,
+    provider: "google" as const,
     hasMail: token.permissions?.mail !== false,
     hasCalendar: token.permissions?.calendar !== false,
     ...(token.permissions?.compose === false ? {} : { send: write, draft: write }),
@@ -79,7 +80,7 @@ export function googleAccount(token: Google, current: () => boolean) {
     async list(box: Mailbox, cursor?: string) {
       const query = new URLSearchParams({
         labelIds: box === "drafts" ? "DRAFT" : box.toUpperCase(),
-        maxResults: "15"
+        maxResults: String(pageSize)
       });
       if (cursor) query.set("pageToken", cursor);
       const list = await api<{ messages?: { id: string }[]; nextPageToken?: string }>(gmail + "messages?" + query);
