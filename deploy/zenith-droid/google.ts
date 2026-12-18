@@ -2,7 +2,7 @@ import type { AgendaEvent, ComposeMail, Mailbox, MailItem } from "../../packages
 import { accountKey, focus } from "../../apps/gateway/src/personal/messages";
 import { rawEmail } from "../../apps/gateway/src/connectors/common";
 import { summary, full, type GmailMessage } from "../../apps/gateway/src/connectors/google/gmail";
-import { remote, type MailGrant } from "./connections";
+import { ProviderError, remote, type MailGrant } from "./connections";
 
 const gmail = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const calendar = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -11,7 +11,8 @@ const segment = (id: string) => {
   return id;
 };
 
-export function googleAccount(token: MailGrant, current: () => boolean, pageSize = 15) {
+export function googleAccount(token: MailGrant, current: () => boolean, pageSize = 15,
+  renew?: () => Promise<MailGrant>) {
   const id = accountKey("google", token.email);
   const api = <T>(url: string, body?: unknown) => {
     if (!current()) throw Error("Connection changed");
@@ -20,8 +21,8 @@ export function googleAccount(token: MailGrant, current: () => boolean, pageSize
       ...(body ? { method: "POST", body: JSON.stringify(body) } : {})
     });
   };
-  const read = async (box: Mailbox, message: string, detail = true): Promise<MailItem> => {
-    const data = await api<GmailMessage>(
+  const read = async (box: Mailbox, message: string, detail = true, get: <T>(url:string)=>Promise<T> = api): Promise<MailItem> => {
+    const data = await get<GmailMessage>(
       gmail +
         "messages/" +
         segment(message) +
@@ -78,12 +79,65 @@ export function googleAccount(token: MailGrant, current: () => boolean, pageSize
     ...(token.permissions?.compose === false ? {} : { send: write, draft: write }),
     read,
     async search(terms: string[], sender: boolean) {
-      const q = "{" + terms.map(term => (sender ? "from:" : "subject:") + '"' + term + '"').join(" ") + "}";
-      const params = new URLSearchParams({
-        labelIds:"INBOX", q, maxResults:String(Math.min(6,pageSize)), fields:"messages(id)"
-      });
-      const page = await api<{messages?: {id:string}[]}>(gmail+"messages?"+params);
-      return Promise.all((page.messages??[]).map(m=>read("inbox",m.id,false)));
+      // This instance belongs to one account and one request. Limit retries
+      // and share a single refresh if two header reads report an expired token.
+      let refresh: Promise<MailGrant> | undefined;
+      let retries = Math.min(3, Math.max(0, pageSize - 2));
+      async function get<T>(url: string, alternate?: string): Promise<T> {
+        const original = token;
+        try {
+          return await api<T>(url);
+        } catch (error) {
+          if (!current() || retries <= 0) throw error;
+          const failure = error instanceof ProviderError ? error : undefined;
+          if (failure?.status === 401 && renew) {
+            if (original !== initial) throw error;
+            retries--;
+            token = await (refresh ??= renew());
+          } else if (alternate && (failure?.status === 400 || error instanceof SyntaxError)) {
+            retries--;
+            url = alternate;
+          } else if (failure?.limited || (failure && failure.status >= 500) ||
+                     error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")) {
+            retries--;
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          } else throw error;
+          return api<T>(url);
+        }
+      }
+      const initial = token;
+      const clauses = terms.map(term => (sender ? "from:" : "subject:") + '"' + term + '"');
+      // Use the ordinary Gmail list response, including the empty mailbox
+      // result. An alternate query keeps the same scope and match conditions.
+      const maxResults = String(Math.min(6, Math.max(1, pageSize - retries)));
+      const url = (params: Record<string,string>) => gmail + "messages?" + new URLSearchParams({...params,maxResults});
+      const listMatches = () => get<{messages?: {id:string}[]}>(
+        url({labelIds:"INBOX", q:clauses.join(" OR ")}),
+        url({q:"in:inbox {" + clauses.join(" ") + "}"})
+      );
+      const ids = (await listMatches()).messages ?? [];
+      const items: MailItem[] = [];
+      const missing = new Set<string>();
+      for (let i=0; i<ids.length; i+=2) {
+        const pair = await Promise.all(ids.slice(i,i+2).map(async m => {
+          try {
+            return await read("inbox",m.id,false,get);
+          } catch (error) {
+            if (!(error instanceof ProviderError && error.status === 404)) throw error;
+            missing.add(m.id);
+          }
+        }));
+        for (const item of pair) if (item) items.push(item);
+      }
+      // Only ignore a vanished message if a fresh search confirms the
+      // remaining results. Never substitute an older email on a read error.
+      if (missing.size) {
+        if (retries-- <= 0) throw new ProviderError(404);
+        const fresh = (await listMatches()).messages ?? [];
+        if (fresh.length !== items.length || fresh.some(m => !items.some(item => item.id === m.id)))
+          throw new ProviderError(404);
+      }
+      return items;
     },
     async list(box: Mailbox, cursor?: string, preview?: (items: MailItem[]) => void) {
       const query = new URLSearchParams({

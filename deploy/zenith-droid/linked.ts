@@ -133,14 +133,18 @@ export class LinkedAccounts {
   async sources(workspace: string, current: () => boolean, calendar: boolean, only?: string) {
     const rows = await this.list(workspace);
     const failed: string[] = [];
+    const failedAccounts: string[] = [];
     // Gmail fetches one metadata record per message. Budget all refreshes,
     // folder listings and detail calls together on Workers Free.
     const gmailCount = rows.filter((r) => r.provider === "google").length;
     const pageSize = Math.min(15, Math.floor((48 - 2 * rows.length) / Math.max(1, gmailCount)));
     const sources = await Promise.all(
-      rows.map(async (row) => {
+      rows.map(async (row, index) => {
         const { token, provider } = row;
+        const position = rows.slice(0, index + 1).filter(r => r.provider === provider).length;
+        const accountName = (provider === "google" ? "Gmail" : "Outlook") + " account " + position;
         if (!token) {
+          failedAccounts.push(accountName);
           failed.push(provider === "google" ? "Google" : "Outlook");
           return;
         }
@@ -148,14 +152,20 @@ export class LinkedAccounts {
         if (token.permissions?.[calendar ? "calendar" : "mail"] === false) return;
         try {
           const grant = await this.fresh(workspace, row, token);
-          return provider === "google"
-            ? googleAccount(grant, current, pageSize)
+          const renew = async () => {
+            if (!current() || grant !== token) throw new Error("Reconnect this account");
+            return this.fresh(workspace, row, { ...grant, expires: 0 });
+          };
+          const source = provider === "google"
+            ? googleAccount(grant, current, pageSize, renew)
             : outlookAccount(grant, current);
+          return { ...source, accountName };
         } catch {
+          failedAccounts.push(accountName);
           failed.push(token.email || "Google Calendar");
         }
       })
     );
-    return { sources: sources.filter((s) => s !== undefined), failed };
+    return { sources: sources.filter((s) => s !== undefined), failed, failedAccounts };
   }
 }

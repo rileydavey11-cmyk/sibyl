@@ -10,6 +10,7 @@ import type { Mailbox, MailItem, PersonalData, PersonalRequest } from "../../pac
 import { editIntent, editPrompt, propose, before, type Snapshot, type Proposal } from "./edits";
 import { accountKey } from "../../apps/gateway/src/personal/messages";
 import { Accounts } from "./accounts";
+import { GoogleIssue, ProviderError } from "./connections";
 import { resolveMove, findMove, undoMove, type MoveBack, type MoveResult } from "./mail-moves";
 import type { SiteEnv } from "./site";
 
@@ -277,14 +278,36 @@ export class Workspace {
     const revision=this.get("googleRevision");
     const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
     try{
-      const {sources,failed}=await this.accounts.mail.sources(s.scope??"owner",current,false);
-      if(failed.length || !sources.length)return {reply:"I couldn’t check every mailbox. Check your connections in Settings. No email moved."};
-      const items=await Promise.all(sources.map(a=>a.search(request.terms,request.sender)));
+      const {sources,failedAccounts}=await this.accounts.mail.sources(s.scope??"owner",current,false);
+      if(failedAccounts.length)return {reply:"Reconnect "+failedAccounts.join(", ")+" in Settings. No email moved."};
+      if(!sources.length)return {reply:"Connect a mailbox with permission to read mail in Settings. No email moved."};
+      const pages=await Promise.allSettled(sources.map(a=>a.search(request.terms,request.sender)));
       if(!current() || JSON.stringify(state)!==JSON.stringify(this.mailState()))
         return {reply:"Mail changed during the search. Please try again."};
-      return findMove(request,state,items.flat());
+      const items:MailItem[]=[];
+      const issues:string[]=[];
+      for(const [index,page] of pages.entries()){
+        if(page.status==="fulfilled"){items.push(...page.value);continue;}
+        const name=sources[index]!.accountName;
+        const error=page.reason;
+        const status=error instanceof ProviderError?error.status:undefined;
+        if(error instanceof ProviderError && error.limited)
+          issues.push(name+" is rate limited. Wait a minute and say “Try again”.");
+        else if(status===401 || error instanceof GoogleIssue)
+          issues.push("Reconnect "+name+" in Settings, then say “Try again”.");
+        else if(status===403)
+          issues.push(name+" denied mail access. Check its read permission in Settings.");
+        else if(status===404)
+          issues.push(name+" returned a missing message (404). Refresh Mail and say “Try again”.");
+        else if(status===400)
+          issues.push(name+" rejected the search (400). Try a shorter subject or sender.");
+        else
+          issues.push(name+" couldn’t finish the search"+(status?" ("+status+")":"")+". Say “Try again” in a moment.");
+      }
+      if(issues.length)return {reply:issues.join(" ")+" No email moved."};
+      return findMove(request,state,items);
     }catch{
-      return {reply:"I couldn’t search every inbox. No email moved. Check your connections and try again."};
+      return {reply:"Zenith couldn’t compare the mailbox results. No email moved. Please try again."};
     }
   }
 

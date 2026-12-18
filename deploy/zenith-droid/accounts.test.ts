@@ -627,7 +627,7 @@ test("AI focus is opt-in per mailbox, batched, cached and superseded by manual d
   expect(ai).toBe(1);
 });
 
-async function mailFixture(withWork = false) {
+async function mailFixture(withWork = false, secondGmail = false) {
   const {spaces,env,owner,call}=setup();
   await call(settings,await owner());
   const {space,db}=spaces.get("owner")!;
@@ -636,6 +636,9 @@ async function mailFixture(withWork = false) {
       email:provider+"@example.org",subject:provider,access:provider,refresh:"offline",expires:Date.now()+3600000
     })
   })));
+  if(secondGmail)rows.push({provider:"google",slot:"second",encrypted:await seal(env,"owner","second",{
+    email:"second@example.org",access:"second",refresh:"refresh-second",expires:Date.now()+3600000
+  })});
   db.prepare("INSERT INTO items VALUES (?,?)").run("mailAccounts",JSON.stringify(rows));
   const replies:any[]=[];
   const ws={deserializeAttachment:()=>({id:"client",chat:"chat",scope:"owner",browser:"mock",expires:Date.now()+20000,check:"ready"}),
@@ -740,4 +743,98 @@ test("Try again in an old Ask Me chat recovers a failed filing even after a seco
   await send({type:"user.text",requestId:"undo",text:"Undo"});
   expect(mail()).toEqual(state);
   expect(api.mock.calls.every(([url])=>!url.includes("openrouter"))).toBe(true);
+});
+
+const latestPayslip = "Move my latest payslip email to the receipts folder";
+async function twoGmail() {
+  const {db, send, replies} = await mailFixture(false, true);
+  const state = { folders: [{ id: "f", name: "Receipts", description: "" }], filed: [] };
+  db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run("mail", JSON.stringify(state));
+  let count = 0;
+  const ask = async (text = latestPayslip) => {
+    replies.length = 0;
+    await send({type:"user.text",requestId:"turn"+(++count),text});
+    return replies.find(r=>r.type==="llm.delta")?.delta;
+  };
+  const filed = () => JSON.parse(String(db.prepare("SELECT value FROM items WHERE key='mail'").get()!.value)).filed;
+  return {ask, filed};
+}
+function gmailResult(url: string, first: boolean) {
+  const id = first ? "older" : "latest";
+  if (url.includes("/messages?")) return Response.json({messages:[{id}]});
+  if (url.includes("/messages/"+id+"?format=metadata")) return Response.json({
+    id, internalDate:first?"1700000000000":"1800000000000",
+    payload:{headers:[{name:"Subject",value:first?"Payslip":"Pay Slip"}]}
+  });
+  throw Error("Unexpected URL");
+}
+
+test("two Gmail inboxes recover a rejected query and a transient metadata failure without a model",async()=>{
+  const {ask,filed} = await twoGmail();
+  let rejected = false, busy = false;
+  api.mockImplementation(async (url:string, init:RequestInit) => {
+    const first = new Headers(init.headers).get("authorization")==="Bearer google";
+    if (!first && url.includes("/messages?")) {
+      const query = new URL(url).searchParams;
+      if (!rejected) { rejected=true; return new Response(null,{status:400}); }
+      if (!query.get("q")?.startsWith("in:inbox {subject:")) throw Error("Lost inbox restriction");
+    }
+    if (!first && url.includes("/messages/latest?") && !busy) {
+      busy=true;
+      return Response.json({error:{errors:[{reason:"userRateLimitExceeded"}]}},{status:403});
+    }
+    return gmailResult(url,first);
+  });
+  expect(await ask()).toMatch(/Moved.*Receipts/);
+  expect(rejected && busy).toBe(true);
+  expect(filed()).toMatchObject([{folder:"f",message:{id:"latest"}}]);
+  expect(await ask("Undo")).toContain("Undone");
+  expect(filed()).toEqual([]);
+  expect(api.mock.calls.every(([url])=>url.startsWith("https://gmail.googleapis.com/"))).toBe(true);
+});
+test("only the Gmail account returning 401 is refreshed, and the new grant persists",async()=>{
+  const {ask,filed}=await twoGmail();
+  let renewals=0;
+  api.mockImplementation(async(url:string,init:RequestInit)=>{
+    if(url.endsWith("/token")){
+      if(String(init.body).includes("refresh-second"))renewals++;
+      return Response.json({access_token:"new-second",expires_in:3600});
+    }
+    const auth=new Headers(init.headers).get("authorization");
+    if(auth==="Bearer second")return new Response(null,{status:401});
+    return gmailResult(url,auth==="Bearer google");
+  });
+  expect(await ask()).toMatch(/Moved.*Receipts/);
+  expect(filed()).toMatchObject([{message:{id:"latest"}}]);
+  expect(await ask()).toMatch(/already in Receipts/);
+  expect(renewals).toBe(1);
+});
+test("a blocked second Gmail does not file the older email or leak account data, and retry searches both", async()=>{
+  const {ask,filed}=await twoGmail();
+  let blocked=true;
+  api.mockImplementation(async(url:string,init:RequestInit)=>{
+    const first=new Headers(init.headers).get("authorization")==="Bearer google";
+    if(!first && blocked)return Response.json({error:{message:"private"}},{status:403});
+    return gmailResult(url,first);
+  });
+  const result=await ask();
+  expect(result).toMatch(/Gmail account 2.*denied.*No email moved/);
+  expect(result).not.toMatch(/private|@/);
+  expect(filed()).toEqual([]);
+  blocked=false;
+  expect(await ask("Try again")).toMatch(/Moved.*Receipts/);
+  expect(filed()).toMatchObject([{message:{id:"latest"}}]);
+});
+test("a missing Gmail header cannot silently select an older payslip", async()=>{
+  const {ask,filed}=await twoGmail();
+  let checks=0;
+  api.mockImplementation(async(url:string,init:RequestInit)=>{
+    const first=new Headers(init.headers).get("authorization")==="Bearer google";
+    if(!first && url.includes("/messages/latest?"))return new Response(null,{status:404});
+    if(!first && url.includes("/messages?"))checks++;
+    return gmailResult(url,first);
+  });
+  expect(await ask()).toMatch(/Gmail account 2.*404.*No email moved/);
+  expect(checks).toBe(2);
+  expect(filed()).toEqual([]);
 });

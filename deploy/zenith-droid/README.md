@@ -58,6 +58,8 @@ In the regular Zenith chat, ask for one change at a time. Try “Add a dentist a
 
 A direct single-message instruction such as “Can you move my most recent payslip into my receipts folder” goes straight to Zenith Mail. It searches connected Gmail and Microsoft inboxes by subject or explicit sender, including matches beyond the first page, and checks already filed messages in Zenith. “Latest” uses the received date. Ambiguous matches, missing folders, tied dates and failed mailbox searches leave mail unchanged. Only the email is filed. Attachment contents are never searched. Reply **Undo** as the next message in that chat within ten minutes to restore the previous folder. The direct command uses no model request. As with any chat, later AI conversations in that thread can include previous turns.
 
+Gmail searches request at most two message headers at once per account. Zenith retries temporary failures and can renew a rejected token once. If a mailbox remains unavailable, the reply identifies it by provider and position in Settings without putting the address or raw error into chat. An incomplete search never files an older match from another account.
+
 After a failed move, say **Try again** in the same chat within 24 hours to search your mail again. Only consecutive retries can refer back to that instruction. A new topic, a completed move or a review decision ends that sequence.
 
 Mail can reuse a first page of previews from the same private workspace for up to 90 seconds in Worker memory. The current folder and priority decisions are applied separately. Each visit refreshes from the connected providers. Opening a message loads its body on demand.

@@ -125,13 +125,27 @@ export async function consent(env: SiteEnv, origin: string, provider: Provider |
   );
 }
 
+// Keep response bodies, URLs and credentials out of chat and diagnostics.
+export class ProviderError extends Error {
+  constructor(readonly status: number, readonly limited = status === 429) {
+    super("Provider unavailable");
+  }
+}
 export async function remote<T>(url: string, init: RequestInit = {}) {
   const r = await fetch(url, { signal: AbortSignal.timeout(15000), ...init, redirect: "manual" });
   if (!r.ok && url === "https://oauth2.googleapis.com/token") {
     const failure = (await r.json().catch(() => null)) as { error?: string } | null;
     throw new GoogleIssue(failure?.error === "invalid_client" ? "client" : "exchange");
   }
-  if (!r.ok) throw Error("Provider unavailable");
+  if (!r.ok) {
+    if (r.status === 403) {
+      const info = await r.json().catch(() => null) as { error?: { errors?: { reason?: string }[] } } | null;
+      const reason = info?.error?.errors?.[0]?.reason ?? "";
+      throw new ProviderError(403, /^(userRateLimitExceeded|rateLimitExceeded|quotaExceeded)$/.test(reason));
+    }
+    await r.body?.cancel().catch(() => {});
+    throw new ProviderError(r.status);
+  }
   return (await r.json()) as T;
 }
 export async function routerKey(code: string, verifier: string) {
