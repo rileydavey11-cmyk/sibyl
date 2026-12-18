@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { MailItem, MailState, PersonalAction, PersonalData, TaskAction } from "@open-gpt-live/protocol";
+import type { MailItem, MailState, PersonalAction, PersonalData, FocusAction, TaskAction } from "@open-gpt-live/protocol";
 import type { Account } from "./accounts.js";
 
 export class PersonalError extends Error {}
@@ -10,7 +10,7 @@ interface MailContext {
   classify(system: string, input: string): Promise<string>;
 }
 
-export type MailAction = Exclude<PersonalAction, TaskAction | { kind: "schedule" | "agenda" | "event" | "removeEvent" }>;
+export type MailAction = Exclude<PersonalAction, FocusAction | TaskAction | { kind: "schedule" | "agenda" | "event" | "removeEvent" }>;
 export async function runMailbox(ctx: MailContext, a: MailAction, sources: Account[], mayWrite: boolean): Promise<PersonalData> {
   if (a.kind === "compose") {
     const source = sources.find((s) => s.id === a.account);

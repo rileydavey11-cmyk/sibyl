@@ -214,3 +214,40 @@ test("a slow quota refresh neither locks the next turn nor overwrites newer usag
   expect(c.replies.at(-1).usage.freeRequests.remaining).toBe(48);
   expect((await c.send("conversation.open",{conversationId:"initial"})).messages).toHaveLength(4);
 });
+
+test("Ask Me uses the device zone and applies only the reviewed single change, once",async()=>{
+  vi.stubGlobal("fetch",mock);
+  const c=client(key);
+  const ready=()=>Response.json({data:{limit:0}});
+  mock.mockResolvedValueOnce(ready());
+  await c.send("usage.request");
+  let sequence=0;
+  async function ask(text:string,plan:object){
+    mock.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify(plan)}}]})).mockResolvedValueOnce(ready());
+    await c.send("user.text",{text,timezone:"Pacific/Auckland",requestId:"edit"+(++sequence)});
+    return c.replies.find(m=>m.type==="approval.request")?.approval;
+  }
+  const event={kind:"event",title:"Dentist",start:"2027-01-11T16:50",end:"2027-01-11T17:20"};
+  const proposal=await ask("Add dentist to my calendar on Jan 11 at 4:50pm",event);
+  expect(proposal.summary).toContain("16:50");
+  const agenda=async()=> (await c.send("personal.request",{action:{kind:"agenda",start:Date.parse("2027-01-10"),end:Date.parse("2027-01-13")}})).data.events;
+  expect(await agenda()).toEqual([]);
+  c.restart();
+  const decide=(id:string,decision="approve")=>c.send("approval.decision",{id,decision});
+  expect((await decide(proposal.id)).status).toBe("approved");
+  expect((await decide(proposal.id)).status).toBe("expired");
+  expect(await agenda()).toMatchObject([{title:"Dentist",start:Date.parse("2027-01-11T03:50Z")}]);
+  const move=await ask("Move my dentist appointment to 5pm",{kind:"event",match:"dentist",start:"2027-01-11T17:00"});
+  expect(move.summary).toContain("17:30");
+  await c.send("personal.request",{action:{kind:"event",...(await agenda())[0],title:"Changed"}});
+  await decide(move.id);
+  expect((await agenda())[0].title).toBe("Changed");
+  const folder=await ask("Create a mail folder for bills",{kind:"folder",name:"Bills"});
+  await decide(folder.id,"decline");
+  const mail=async()=> (await c.send("personal.request",{action:{kind:"mail",box:"inbox"}})).data.state;
+  expect((await mail()).folders).toEqual([]);
+  const retry=await ask("Add a mail folder called Bills",{kind:"folder",name:"Bills"});
+  await decide(retry.id);
+  expect((await mail()).folders[0].name).toBe("Bills");
+  expect(await ask("Change mail",{kind:"compose",operation:"send"})).toBeUndefined();
+});

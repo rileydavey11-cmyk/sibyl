@@ -66,7 +66,7 @@ export function ApprovalCard({ approval, status, submitting = false, onDecide }:
 
       {pending && onDecide ? (
         <div className="approvalFoot">
-          <label className="approvalRemember" htmlFor={rememberId}>
+          {approval.toolName !== "zenith.edit" && <label className="approvalRemember" htmlFor={rememberId}>
             <input
               id={rememberId}
               type="checkbox"
@@ -75,7 +75,7 @@ export function ApprovalCard({ approval, status, submitting = false, onDecide }:
               onChange={(event) => setRemember(event.target.checked)}
             />
             <span>Don&rsquo;t ask again in this chat</span>
-          </label>
+          </label>}
           <div className="approvalButtons">
             <button
               type="button"
@@ -109,7 +109,7 @@ export function ApprovalCard({ approval, status, submitting = false, onDecide }:
               size={14}
               className={`approvalStatusIcon ${status}`}
             />
-            {RESOLVED_LABEL[status]}
+            {approval.toolName === "zenith.edit" && status === "approved" ? "Applied in Zenith" : RESOLVED_LABEL[status]}
           </>
         )}
       </p>

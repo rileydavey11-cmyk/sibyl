@@ -70,6 +70,7 @@ export async function personal(ctx: Context, a: PersonalAction): Promise<Persona
       throw new PersonalError("Schedule changed. Refresh and retry.");
     return {};
   }
+  if (a.kind === "focus" || a.kind === "priority") throw new PersonalError("Smart inbox is available in Zenith on Cloudflare.");
   if (!canMail) throw new PersonalError("Mail access unavailable.");
   return mailbox(ctx, a, accounts(ctx), "mail:" + scope);
 }

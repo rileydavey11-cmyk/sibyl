@@ -558,3 +558,71 @@ test("an expired Microsoft grant leaves the working Gmail inbox available", asyn
   expect(inbox.notice).toContain("work@example.org");
   expect(await (await call(settings, session)).json()).toMatchObject({mailAccounts: [expect.anything(), expect.anything()]});
 });
+
+test("AI focus is opt-in per mailbox, batched, cached and superseded by manual decisions",async()=>{
+  const {spaces,env,owner,call}=setup();
+  await call(settings,await owner());
+  const {space,db}=spaces.get("owner")!;
+  const rows=await Promise.all(["a","b"].map(async slot=>({provider:"google",slot,encrypted:await seal(env,"owner",slot,{
+    email:slot+"@gmail.com",access:slot,refresh:"offline",expires:Date.now()+3600000
+  })})));
+  db.prepare("INSERT INTO items VALUES (?,?)").run("mailAccounts",JSON.stringify(rows));
+  let ai=0;
+  const inputs:string[]=[];
+  api.mockImplementation(async (url:string,init:RequestInit)=>{
+    const mailbox=new Headers(init.headers).get("Authorization")?.slice(-1);
+    if(url.includes("messages?"))return Response.json({messages:[{id:"abc"},{id:"def"}]});
+    if(url.includes("/messages/"))return Response.json({
+      id:url.split("/messages/")[1]!.split("?")[0],labelIds:["IMPORTANT"],snippet:"private snippet",
+      payload:{headers:[{name:"From",value:"Pat <private@example.net>"},{name:"Subject",value:"Mailbox "+mailbox+" "+url.split("/messages/")[1]!.split("?")[0]}]}
+    });
+    if(url.endsWith("/chat/completions")){
+      if(String(init.body).includes("Move the email"))
+        return Response.json({choices:[{message:{content:JSON.stringify({kind:"priority",match:"Mailbox b def",focused:false})}}]});
+      ai++;
+      inputs.push(String(init.body));
+      return Response.json({choices:[{message:{content:"[0,0]"}}]});
+    }
+    if(url.endsWith("/key"))return Response.json({data:{label:"active"}});
+    throw Error("unexpected call");
+  });
+  const request=async(action:object)=>{
+    const replies:any[]=[];
+    const ws={deserializeAttachment:()=>({scope:"owner",browser:"mock",expires:Date.now()+20000,check:"ready"}),
+      send:(s:string)=>replies.push(JSON.parse(s))};
+    await space.webSocketMessage(ws as any,JSON.stringify({type:"personal.request",workspaceId:"default",requestId:"test",action}));
+    return replies.filter(r=>r.type==="personal.result").map(r=>r.data);
+  };
+  const inbox={kind:"mail",box:"inbox"};
+  const [initial]=await request(inbox);
+  expect(ai).toBe(0);
+  const account=initial.accounts[0].id;
+  await request({kind:"focus",account,enabled:true});
+  const [immediate,update]=await request(inbox);
+  expect(immediate.mail).toHaveLength(4);
+  expect(update.focusUpdate).toHaveLength(2);
+  expect(update.focusUpdate.every((m:any)=>m.account===account && !m.focused)).toBe(true);
+  expect(inputs[0]).toContain("Mailbox a");
+  expect(inputs[0]).not.toMatch(/Mailbox b|private|@gmail/);
+  expect(JSON.parse(inputs[0]!).provider).toEqual({data_collection:"deny",zdr:true});
+  const message={account,id:"abc",box:"inbox"};
+  await request({kind:"read",message});
+  await request({kind:"priority",message,focused:true});
+  const [next]=await request(inbox);
+  expect(next.mail.find((m:any)=>m.account===account && m.id==="abc").focused).toBe(true);
+  expect(ai).toBe(1);
+  await request({kind:"focus",account,enabled:false,reset:true});
+  expect((await request(inbox))[0].aiAccounts).toEqual([]);
+  const replies:any[]=[];
+  const ws={deserializeAttachment:()=>({id:"client",chat:"chat",scope:"owner",browser:"mock",expires:Date.now()+20000,check:"ready"}),
+    serializeAttachment:()=>{},send:(s:string)=>replies.push(JSON.parse(s))};
+  const send=(m:object)=>space.webSocketMessage(ws as any, JSON.stringify(m));
+  await send({type:"user.text",requestId:"move",text:"Move the email about Mailbox b def to Other"});
+  const review=replies.find(r=>r.type==="approval.request")?.approval;
+  expect(review?.summary).toContain("Mailbox b def");
+  const focused=async()=> (await request(inbox))[0].mail.find((m:any)=>m.subject==="Mailbox b def").focused;
+  expect(await focused()).toBe(true);
+  await send({type:"approval.decision",id:review.id,decision:"approve"});
+  expect(await focused()).toBe(false);
+  expect(ai).toBe(1);
+});

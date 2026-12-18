@@ -383,6 +383,7 @@ export interface ServerSessionStartMessage {
 }
 
 export interface UserTextMessage {
+  timezone?: string;
   type: typeof WS_EVENTS.USER_TEXT;
   requestId?: string;
   text: string;
@@ -676,6 +677,7 @@ export function parseClientMessage(input: unknown): ClientMessageValidationResul
         return valid({
           type: WS_EVENTS.USER_TEXT,
           text: input.text,
+          ...(typeof input.timezone === "string" && input.timezone.length <= 80 ? { timezone: input.timezone } : {}),
           ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
           ...(attachments.data?.length ? { attachments: attachments.data } : {}),
           ...(isAgentId(input.agentId) ? { agentId: input.agentId } : {}),

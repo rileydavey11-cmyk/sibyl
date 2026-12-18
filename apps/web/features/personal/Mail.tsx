@@ -6,6 +6,7 @@ import type { MailItem, MailFolder, MailState, Mailbox, PersonalAction, Personal
 import { ScreenFrame } from "../../components/ScreenFrame";
 import { Button, ButtonLink, Dialog, Input, Textarea, Field, Select } from "../../components/ui";
 import { Icon } from "../../components/Icon";
+import { useGateway } from "../../lib/gateway";
 import { useAppSession } from "../../lib/app-session";
 import { Compose } from "./Compose";
 import { ConnectGoogle as LocalGoogle } from "../integrations";
@@ -47,6 +48,10 @@ function Mail() {
   const [items, setItems] = useState<MailItem[]>([]);
   const [state, setState] = useState<MailState>({ folders: [], filed: [] });
   const [sources, setSources] = useState<PersonalData["accounts"]>();
+  const { subscribe } = useGateway();
+  const [focusSettings, showFocus] = useState(false);
+  const [aiAccounts, setAIAccounts] = useState<string[]>([]);
+  const [focusNotice, setFocusNotice] = useState("");
   const [cursors, setCursors] = useState<Record<string, string>>({});
   const [view, setView] = useState("inbox");
   const [writing, setWriting] = useState<{
@@ -62,6 +67,7 @@ function Mail() {
   const [showFolders, toggle] = useState(false);
   const [edit, setEdit] = useState<MailFolder>();
   const [opened, open] = useState<MailItem>();
+  const currentPriority = opened && (items.find(m => messageKey(m) === messageKey(opened)) ?? opened).focused;
   const replySender = senders.find(a => a.id === opened?.account);
   const [undo, setUndo] = useState<{ mail: MailItem; folder: string }>();
   const [busy, setBusy] = useState("");
@@ -84,6 +90,16 @@ function Mail() {
     }
   }, [sources]);
 
+  useEffect(() => subscribe((m) => {
+    if (m.type !== "personal.result" || !m.requestId.startsWith("focus:") || !m.data?.focusUpdate) return;
+    const updates = new Map(m.data.focusUpdate.map(item => [item.account + ":" + item.id, item.focused]));
+    setItems(list => list.map(item => {
+      const focused = updates.get(messageKey(item));
+      return item.box === "inbox" && focused !== undefined ? { ...item, focused } : item;
+    }));
+    setFocusNotice(m.data.notice || "");
+  }), [subscribe]);
+
   useEffect(() => {
     if (!connected) return;
     let live = true;
@@ -96,6 +112,10 @@ function Mail() {
         if (!live) return;
         setItems(data.mail || []);
         setSources(data.accounts);
+        if (box === "inbox") {
+          setAIAccounts(data.aiAccounts ?? []);
+          setFocusNotice("");
+        }
         setCursors(data.cursors || {});
         if (data.state) setState(data.state);
         setNotice(data.notice || "");
@@ -151,6 +171,14 @@ function Mail() {
       if (!restoring) setUndo({ mail: m, folder: previous });
       if (target === "inbox")
         setItems((list) => (list.some((row) => messageKey(row) === messageKey(m)) ? list : [...list, m]));
+    });
+  }
+  function configure(account: string, enabled: boolean, reset = false) {
+    if (reset && !confirm("Clear the priority history for this mailbox and turn off AI focus?")) return;
+    void run({kind: "focus", account, enabled, reset}, "Updating priority…", () => {
+      setAIAccounts(list => enabled ? [...list, account] : list.filter(id => id !== account));
+      showFocus(false);
+      reload(n => n + 1);
     });
   }
   const filed = new Set(state.filed.map((f) => messageKey(f.message)));
@@ -237,6 +265,11 @@ function Mail() {
         <div className={s.column}>
           <div className={s.line}>
             <h2>{title}</h2>
+            {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" && !folder && box === "inbox" && !!sources?.length && (
+              <Button size="sm" variant="ghost" onClick={() => showFocus(true)}>
+                <Icon name="sparkle" size={16} /> AI focus{aiAccounts.length ? " · On" : ""}
+              </Button>
+            )}
             <Button className={s.phone} onClick={() => toggle(true)}>
               <Icon name="folder" />
               Folders
@@ -272,6 +305,7 @@ function Mail() {
               {connected ? busy : "Waiting for connection…"}
             </p>
           ) : null}
+          {focusNotice && box === "inbox" && !folder && <small role="status">{focusNotice}</small>}
           {error && !edit && !opened && <p role="alert">{error}</p>}
           {receipt && (
             <div className={s.line} role="status">
@@ -344,6 +378,28 @@ function Mail() {
           )}
         </div>
       </div>
+      {focusSettings && (
+        <Dialog title="AI focus" onClose={() => showFocus(false)}
+          actions={<Button onClick={() => showFocus(false)}>Done</Button>}>
+          <div className={s.message}>
+            <small>Zenith learns from what you open, file, send and move between Focused and Other. Your corrections take priority.</small>
+            <small>For accounts you enable, OpenRouter Free also reviews sender domains, short subjects and sender trends. Email bodies stay out of this check. Up to 6 batches per day count towards your free allowance.</small>
+            {sources?.map(a => (
+              <div key={a.id}>
+                <strong>{a.label}</strong>
+                <div className={s.actions} style={{marginTop:8}}>
+                  <Button disabled={locked} aria-pressed={aiAccounts.includes(a.id)} variant={aiAccounts.includes(a.id) ? "secondary" : "primary"}
+                    onClick={() => configure(a.id,!aiAccounts.includes(a.id))}>
+                    {aiAccounts.includes(a.id) ? "Turn off AI" : "Enable AI"}
+                  </Button>
+                  <Button variant="ghost" disabled={locked} onClick={() => configure(a.id,false,true)}>Reset learning</Button>
+                </div>
+              </div>
+            ))}
+            {error && <small role="alert">{error}</small>}
+          </div>
+        </Dialog>
+      )}
       {showFolders && !edit && (
         <Dialog
           title="Mail folders"
@@ -458,6 +514,15 @@ function Mail() {
             <small>
               {account(opened)} · {new Date(opened.time).toLocaleString()}
             </small>
+            {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" && opened.box === "inbox" && !folder && (
+              <Button disabled={locked} onClick={() => {
+                const focused = !currentPriority;
+                void run({kind:"priority",message:ref(opened),focused},"Moving…",()=>{
+                  setItems(list => list.map(m => messageKey(m)===messageKey(opened) ? {...m,focused} : m));
+                  open(undefined);
+                });
+              }}>Move to {currentPriority ? "Other" : "Focused"}</Button>
+            )}
             {opened.box === "inbox" && (
               <Select
                 aria-label="Move email"

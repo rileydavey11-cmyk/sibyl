@@ -1121,6 +1121,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
     if (!sendRaw(socket, {
       type: WS_EVENTS.USER_TEXT,
+      ...(process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
       requestId,
       text,
       ...(mediaSpec ? { media: mediaSpec } : files?.length ? { attachments: files } : {})

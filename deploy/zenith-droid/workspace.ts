@@ -5,6 +5,10 @@ import { isAgentsClientMessage, type AgentsClientMessage, type AgentView, type A
   type DailyTask, type AgendaEvent, type ProjectAction, type OpenRouterCheck, type ServerMessage } from "../../packages/protocol/src/index";
 import { updateProjects, ProjectError } from "../../apps/gateway/src/projects";
 import { PersonalError, runMailbox } from "../../apps/gateway/src/personal/mailbox";
+import { assess, focusInput, focusPrompt, decisions, initial, remember, type History } from "./focus";
+import type { MailItem, PersonalData, PersonalRequest } from "../../packages/protocol/src/personal";
+import { editIntent, editPrompt, propose, before, type Snapshot, type Proposal } from "./edits";
+import { accountKey } from "../../apps/gateway/src/personal/messages";
 import { Accounts } from "./accounts";
 import type { SiteEnv } from "./site";
 
@@ -218,7 +222,43 @@ export class Workspace {
     }
   }
 
-  private async chat(ws: Socket, s: Session, text: string, requestId: string, agentId = s.agentId) {
+  private snapshot():Snapshot {
+    return {events:this.get("agenda")??[],tasks:this.get("tasks")??[],mail:this.get("mail")??{folders:[],filed:[]}};
+  }
+  private reviewKey(snapshot:Snapshot, action:Proposal["action"]) {
+    const priority=action.kind==="priority"?this.get("priorityRevision"):undefined;
+    return accountKey(JSON.stringify([before(snapshot,action),priority]));
+  }
+  private async decide(ws:Socket,s:Session,id:string,approve:boolean) {
+    const key="edit:"+s.chat;
+    const ticket=this.get<Proposal & {before:string;id:string;session:string;expires:number;requestId:string;revision?:string}>(key);
+    const resolve=(status:"approved"|"declined"|"expired")=>send(ws,{type:"approval.resolved",id,status});
+    if(!ticket || ticket.id!==id || s.id!==ticket.session)return resolve("expired");
+    // Consume before yielding, including when a provider call times out.
+    this.sql.exec("DELETE FROM items WHERE key=?",key);
+    let status:"approved"|"declined"|"expired"="declined";
+    let error="";
+    if(approve) {
+      try {
+        if(ticket.expires<=Date.now() || !this.read(s.chat) ||
+          ticket.before!==this.reviewKey(this.snapshot(),ticket.action) ||
+          ((ticket.action.kind==="file" || ticket.action.kind==="priority") && ticket.revision!==this.get("googleRevision")))
+          throw new Notice("The proposal expired or the item changed. Ask again to review the latest version.");
+        await this.personal(ws,s,ticket.action);
+        status="approved";
+      }catch(e){status="expired";error=errorText(e);}
+    }
+    const chat=this.read(s.chat);
+    const reply=chat?.messages.find(m=>m.role==="assistant" && m.requestId===ticket.requestId);
+    if(chat && reply){
+      reply.content=(status==="approved"?"Applied in Zenith. ":status==="declined"?"Declined. ":"Not applied. ")+reply.content.replace(/^Proposed change · /,"");
+      this.sql.exec("UPDATE chats SET messages=?,updatedAt=? WHERE id=?",JSON.stringify(chat.messages),Date.now(),s.chat);
+    }
+    resolve(status);
+    if(error)send(ws,{type:"error",message:error});
+  }
+
+  private async chat(ws: Socket, s: Session, text: string, requestId: string, agentId = s.agentId, zone="Pacific/Auckland") {
     if (!text || text.length > 16000 || this.runs.has(ws)) throw new Notice("Send one message at a time, up to 16,000 characters.");
     const run = new AbortController();
     this.runs.set(ws,run);
@@ -241,7 +281,24 @@ export class Workspace {
         context.unshift({role:"system",content:instructions});
         send(ws,{type:"agent.turn",requestId,agentId:agent.id,name:agent.name,avatar:agent.avatar});
       }
-      const reply = await this.answer(ws,context,run.signal);
+      const last=chat.messages.at(-2);
+      const followup=last?.role==="user" && editIntent(last.content) && text.length<280 &&
+        (chat.messages.at(-1)?.content.trim().endsWith("?") || /^(actually|instead|make it|change it|at |on )/i.test(text));
+      const editing=!agent && (editIntent(text) || followup);
+      if(editing)context.unshift({role:"system",content:editPrompt(zone)});
+      const raw = await this.answer(ws,context,run.signal);
+      if(run.signal.aborted)return;
+      const revision=this.get<string>("googleRevision");
+      const snapshot=editing?this.snapshot():undefined;
+      const priorityRevision=this.get("priorityRevision");
+      const result=snapshot?await propose(raw,zone,snapshot,async()=>{
+        const inbox=await this.personal(ws,s,{kind:"mail",box:"inbox"});
+        if(inbox.notice)throw new Notice("I couldn’t check every mailbox. Reconnect or refresh Mail and try again.");
+        if(priorityRevision!==this.get("priorityRevision"))throw new Notice("Mail changed. Please try again.");
+        return inbox.mail??[];
+      }):raw;
+      const plan=typeof result==="string"?undefined:result;
+      const reply=typeof result==="string"?result:"Proposed change · "+(result.action.kind==="file" || result.action.kind==="priority"?"Organise one email in Zenith":result.summary);
       if (run.signal.aborted) return;
       // Never revive a deleted chat or overwrite an edit from another device.
       const current = this.sql.exec("SELECT updatedAt FROM chats WHERE id=?",chat.id).toArray()[0];
@@ -250,6 +307,17 @@ export class Workspace {
       const saved = JSON.stringify(chat.messages);
       if (new TextEncoder().encode(saved).length>1500000) throw new Notice("This chat is full. Start a new conversation.");
       this.sql.exec("INSERT OR REPLACE INTO chats VALUES (?,?,?,?)",chat.id,chat.title,Date.now(),saved);
+      const editKey="edit:"+chat.id;
+      const previous=this.get<{id:string}>(editKey);
+      if(previous){
+        this.sql.exec("DELETE FROM items WHERE key=?",editKey);
+        send(ws,{type:"approval.resolved",id:previous.id,status:"expired"});
+      }
+      if(plan){
+        const id=uuid(), createdAt=Date.now(), expires=createdAt+600000;
+        this.put(editKey,{...plan,summary:undefined,before:this.reviewKey(snapshot!,plan.action),session:s.id,id,expires,requestId,revision});
+        send(ws,{type:"approval.request",approval:{id,runId:requestId,toolName:"zenith.edit",title:"Review change",summary:plan.summary,createdAt,expiresAt:expires}});
+      }
       send(ws,{type:"llm.delta",requestId,delta:reply});
       send(ws,{type:"llm.done",requestId,reason:"stop"});
       send(ws,{type:"conversations.list",items:this.list()});
@@ -263,7 +331,74 @@ export class Workspace {
     await this.usage(ws);
   }
 
-  private async personal(ws:Socket,s:Session,a: PersonalAction) {
+  private history(account:string):History {
+    return this.get<History>("focus:"+account) ?? initial(account,this.get("mail"));
+  }
+
+  private async respondPersonal(ws:Socket,s:Session,m:PersonalRequest){
+    const data=await this.personal(ws,s,m.action);
+    const respond=(data:PersonalData)=>send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data});
+    if(m.action.kind!=="mail" || m.action.box!=="inbox" || !data.mail)return respond(data);
+    const histories=new Map((data.accounts??[]).map(a=>[a.id,this.history(a.id)]));
+    const candidates:MailItem[]=[];
+    const hidden=new Set(data.state?.filed.map(f=>f.message.account+":"+f.message.id));
+    data.aiAccounts=[...histories].filter(([,h])=>h.enabled).map(([account])=>account);
+    data.mail=data.mail.map(item=>{
+      const result=assess(histories.get(item.account)!,item);
+      if(result.needsAI && !hidden.has(item.account+":"+item.id))candidates.push(item);
+      return {...item,focused:result.focused};
+    });
+    // Always render immediately. Only the newest inbox page can spend free requests.
+    respond(data);
+    if(m.action.cursors || !candidates.length || this.sorting)return;
+    const revision=this.get("googleRevision");
+    const preferences=this.get("focusPreferences");
+    const current=()=>preferences===this.get("focusPreferences") && s.expires>Date.now() && this.accounts.valid(s.browser) && revision===this.get("googleRevision") && ws.readyState!==3;
+    const update=(patch:PersonalData)=>send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:"focus:"+m.requestId,data:patch});
+    const now=Date.now(), today=Math.floor(now/86400000);
+    const quota=this.get<{day:number;count:number;retry:number}>("focusQuota");
+    if(quota?.day===today && (quota.retry>now || quota.count>=6)){
+      update({focusUpdate:[],notice:"Using local priority until AI focus is available again."});
+      return;
+    }
+    this.sorting=true;
+    try{
+      if(s.check==="checking")await this.usage(ws);
+      const active=ws.deserializeAttachment();
+      if(!current())return;
+      if(active.droid || active.check!=="ready"){
+        update({focusUpdate:[],notice:"Using local priority. Check your AI connection in Settings."});
+        return;
+      }
+      const batch=candidates.sort((a,b)=>b.time-a.time).slice(0,45);
+      const input=batch.map(item=>focusInput(item,assess(histories.get(item.account)!,item).trend));
+      const budget={day:today,count:1+(quota?.day===today?quota.count:0),retry:0};
+      this.put("focusQuota",budget);
+      try{
+        const result=decisions(await this.answer(ws,[
+          {role:"system",content:focusPrompt},{role:"user",content:JSON.stringify(input)}
+        ],AbortSignal.timeout(30000),true),batch.length);
+        if(!current())return;
+        const latest=new Map([...histories.keys()].map(id=>[id,this.history(id)]));
+        const focusUpdate:NonNullable<PersonalData["focusUpdate"]>=[];
+        for(const [i,item] of batch.entries()){
+          const h=latest.get(item.account)!;
+          if(!h.enabled)continue;
+          remember(h,item.id,item.sender,{ai:result[i]===-1?item.focused:result[i]===1});
+          focusUpdate.push({account:item.account,id:item.id,focused:assess(h,item).focused});
+        }
+        for(const [account,h] of latest)if(h.enabled)this.put("focus:"+account,h);
+        update({focusUpdate});
+      }catch{
+        this.put("focusQuota",{...budget,retry:Date.now()+300000});
+        if(current())update({focusUpdate:[],notice:"AI focus is unavailable. Local priority is still active."});
+      }
+      if(current())await this.usage(ws);
+    }finally{this.sorting=false;}
+  }
+  private sorting=false;
+
+  private async personal(ws:Socket,s:Session,a: PersonalAction):Promise<PersonalData> {
     const revision=this.get("googleRevision");
     const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
     const sources=async(calendar:boolean,only?:string)=>{
@@ -314,6 +449,30 @@ export class Workspace {
       return {tasks};
     }
     if(a.kind==="schedule")throw new Notice("Scheduling is unavailable.");
+    if(a.kind==="focus" || a.kind==="priority"){
+      const account=a.kind==="focus"?a.account:a.message.account;
+      const previous=this.get("priorityRevision");
+      const {sources:connected}=await sources(false,account);
+      if(!connected.length)throw new Notice("Check this mailbox in Settings.");
+      let sender="";
+      if(a.kind==="priority" && !this.history(account).signals.some(x=>x.id===accountKey(a.message.id))){
+        // Ask Me can correct a message the user has never opened.
+        sender=(await connected[0]!.read("inbox",a.message.id)).sender;
+        if(!current())throw new Notice("Account changed. Reopen Mail.");
+      }
+      if(previous!==this.get("priorityRevision"))throw new Notice("Mail priority changed. Reopen Mail.");
+      const h:History=a.kind==="focus" && a.reset?{enabled:false,signals:[]}:this.history(account);
+      if(a.kind==="focus"){
+        this.put("focusPreferences",uuid());
+        h.enabled=a.enabled;
+        if(!h.enabled)for(const item of h.signals)delete item.ai;
+      }else{
+        remember(h,a.message.id,sender,{manual:a.focused});
+      }
+      this.put("priorityRevision",uuid());
+      this.put("focus:"+account,h);
+      return {notice:a.kind==="priority"?"Moved to "+(a.focused?"Focused":"Other")+".":a.reset?"Priority history cleared.":a.enabled?"AI focus enabled.":"AI focus off. Local priority stays active."};
+    }
     const only=a.kind==="compose"?a.account:a.kind==="read"?a.message.account:undefined;
     const {sources:mail,failed}=await sources(false,only);
     if(only && !mail.length)throw new Notice("Reconnect that account in Settings.");
@@ -331,6 +490,21 @@ export class Workspace {
       data.notice="Submitted to Outlook. Check Sent for confirmation.";
     if(failed.length && a.kind==="mail") data.notice=[data.notice,"Check the connection for "+failed.join(", ")+" in Settings."].filter(Boolean).join(" ");
     if(!current())throw new Notice("Account changed. Reopen Mail.");
+    if(a.kind==="read" && data.message?.box==="inbox"){
+      const item=data.message, h=this.history(item.account);
+      remember(h,item.id,item.sender,{opened:true});
+      this.put("focus:"+item.account,h);
+      item.focused=assess(h,item).focused;
+    }else if(a.kind==="file"){
+      const ref=a.message,h=this.history(ref.account);
+      const sender=data.state?.filed.find(f=>f.message.id===ref.id && f.message.account===ref.account)?.message.sender;
+      remember(h,ref.id,sender??"",{filed:a.folder!=="inbox"});
+      this.put("focus:"+ref.account,h);
+    }else if(a.kind==="compose" && a.operation==="send"){
+      const h=this.history(a.account);
+      for(const address of a.to)remember(h,"to:"+address.toLowerCase(),address,{contacted:true});
+      this.put("focus:"+a.account,h);
+    }
     return data;
   }
 
@@ -397,7 +571,9 @@ export class Workspace {
           return this.config(ws,s);
         case "session.start": return this.config(ws,s);
         case "conversations.request": return send(ws,{type:"conversations.list",items:this.list()});
+        case "approval.decision":return await this.decide(ws,s,m.id,m.decision==="approve");
         case "conversation.delete":
+          this.sql.exec("DELETE FROM items WHERE key=?","edit:"+m.conversationId);
           this.sql.exec("DELETE FROM chats WHERE id=?",m.conversationId);
           send(ws,{type:"conversations.list",items:this.list()});
           if (s.chat!==m.conversationId) return;
@@ -412,8 +588,8 @@ export class Workspace {
         case "interrupt": return this.stop(ws);
         case "user.text":
           if (m.media || m.attachments?.length) throw new Notice("Cloud chat currently supports text only.");
-          return await this.chat(ws,s,m.text.trim(),m.requestId ?? uuid(),m.agentId);
-        case "personal.request": return send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data:await this.personal(ws,s,m.action)});
+          return await this.chat(ws,s,m.text.trim(),m.requestId ?? uuid(),m.agentId,m.timezone);
+        case "personal.request": return await this.respondPersonal(ws,s,m);
         case "projects.request": return send(ws,{type:"projects.result",workspaceId:m.workspaceId,kind:m.action.kind,...await this.projects(ws,m.action)});
       }
     } catch(e) {

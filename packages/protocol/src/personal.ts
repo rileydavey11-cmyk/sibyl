@@ -62,7 +62,11 @@ export type TaskAction =
   | { kind: "task"; id?: string; title: string; note: string; due: number | null }
   | { kind: "completeTask"; id: string; done: boolean }
   | { kind: "removeTask"; id: string };
+export type FocusAction =
+  | { kind: "focus"; account: string; enabled: boolean; reset?: boolean }
+  | { kind: "priority"; message: MailRef; focused: boolean };
 export type PersonalAction =
+  | FocusAction
   | TaskAction
   | ComposeMail
   | { kind: "agenda"; start: number; end: number }
@@ -75,6 +79,8 @@ export type PersonalAction =
   | { kind: "removeFolder"; id: string }
   | { kind: "file"; message: MailRef; folder: string };
 export interface PersonalData {
+  aiAccounts?: string[];
+  focusUpdate?: { account: string; id: string; focused: boolean }[];
   tasks?: DailyTask[];
   events?: AgendaEvent[];
   accounts?: { id: string; label: string; canSend: boolean; canDraft: boolean }[];
@@ -111,6 +117,10 @@ export function personalAction(value: unknown): value is PersonalAction {
   if (!value || typeof value !== "object") return false;
   const a = value as PersonalAction;
   switch (a.kind) {
+    case "focus":
+      return text(a.account) && typeof a.enabled === "boolean" && (a.reset === undefined || typeof a.reset === "boolean");
+    case "priority":
+      return !!ref(a.message) && a.message.box === "inbox" && typeof a.focused === "boolean";
     case "tasks":
       return true;
     case "task":

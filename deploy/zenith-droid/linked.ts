@@ -96,6 +96,7 @@ export class LinkedAccounts {
     if (!entries.some((r) => r.slot === selected.slot && r.encrypted === selected.encrypted)) return false;
     this.save(entries.filter((r) => r.slot !== selected.slot));
     const state = this.store.get<MailState>("mail");
+    if (selected.token) this.store.drop("focus:" + identifier(provider, selected.token));
     if (state && selected.token) {
       const account = identifier(provider, selected.token);
       state.filed = state.filed.filter((f) => f.message.account !== account);
