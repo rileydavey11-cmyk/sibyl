@@ -626,3 +626,91 @@ test("AI focus is opt-in per mailbox, batched, cached and superseded by manual d
   expect(await focused()).toBe(false);
   expect(ai).toBe(1);
 });
+
+async function mailFixture(withWork = false) {
+  const {spaces,env,owner,call}=setup();
+  await call(settings,await owner());
+  const {space,db}=spaces.get("owner")!;
+  const rows=await Promise.all((withWork?["google","microsoft"]:["google"]).map(async provider=>({
+    provider,slot:provider,encrypted:await seal(env,"owner",provider,{
+      email:provider+"@example.org",subject:provider,access:provider,refresh:"offline",expires:Date.now()+3600000
+    })
+  })));
+  db.prepare("INSERT INTO items VALUES (?,?)").run("mailAccounts",JSON.stringify(rows));
+  const replies:any[]=[];
+  const ws={deserializeAttachment:()=>({id:"client",chat:"chat",scope:"owner",browser:"mock",expires:Date.now()+20000,check:"ready"}),
+    serializeAttachment:()=>{},send:(s:string)=>replies.push(JSON.parse(s))};
+  const send=(m:object)=>space.webSocketMessage(ws as any,JSON.stringify(m));
+  const inbox=()=>send({type:"personal.request",workspaceId:"default",requestId:"fetch",action:{kind:"mail",box:"inbox",previews:true}});
+  return {db,send,replies,inbox};
+}
+test("mail gives usable headers before the slowest Gmail fetch and refreshes warm views without leaking across disconnects",async()=>{
+  const {db,replies,inbox}=await mailFixture();
+  let release!:()=>void;
+  const delayed=new Promise<void>(ok=>{release=ok});
+  let version=1;
+  api.mockImplementation(async(url:string)=>{
+    if(url.includes("messages?"))return Response.json({messages:["a","b","c","d","e"].map(id=>({id}))});
+    const id=url.split("/messages/")[1]!.split("?")[0]!;
+    if(id==="e")await delayed;
+    return Response.json({id,payload:{headers:[{name:"Subject",value:"version "+version}]}});
+  });
+  const first=inbox();
+  await vi.waitFor(()=>expect(replies[0]?.data?.mail).toHaveLength(4));
+  expect(replies[0].data.previewOnly).toBe(true);
+  release();await first;
+  expect(replies[1].data.mail).toHaveLength(5);
+  replies.length=0;version=2;
+  const next=inbox();
+  expect(replies[0].data.mail[0].subject).toBe("version 1");
+  await next;
+  expect(replies[1].data.mail[0].subject).toBe("version 2");
+  db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run("googleRevision",JSON.stringify("changed"));
+  db.prepare("UPDATE items SET value='[]' WHERE key='mailAccounts'").run();
+  replies.length=0;
+  await inbox();
+  expect(replies).toHaveLength(1);
+  expect(replies[0].data.mail).toEqual([]);
+});
+
+test("the payslip command searches both providers, files the latest match once without AI and supports undo",async()=>{
+  const {db,send,replies}=await mailFixture(true);
+  const state={folders:[{id:"f",name:"Receipts",description:""}],filed:[]};
+  db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run("mail",JSON.stringify(state));
+  const mail=()=>JSON.parse(String(db.prepare("SELECT value FROM items WHERE key='mail'").get()!.value));
+  let fail=false,tied=false;
+  api.mockImplementation(async(url:string)=>{
+    if(url.includes("graph.microsoft.com")){
+      if(fail)throw Error("offline");
+      return Response.json({value:[{id:"work",subject:"Your Pay Slip",receivedDateTime:"2026-12-15T02:00:00Z"}]});
+    }
+    if(url.includes("/messages?"))return Response.json({messages:[{id:"google"}]});
+    if(url.includes("/messages/google?format=metadata"))return Response.json({
+      id:"google",internalDate:String(Date.parse(tied?"2026-12-15T02:00:00Z":"2026-11-11T02:00:00Z")),
+      payload:{headers:[{name:"Subject",value:"Payslip November"}]}
+    });
+    throw Error("Unexpected request");
+  });
+  const prompt="Can you move my most recent payslip into my receipts folder";
+  const ask=(requestId:string,text=prompt)=>send({type:"user.text",requestId,text});
+  await ask("one");
+  expect(mail().filed).toMatchObject([{folder:"f",message:{id:"work"}}]);
+  expect(replies.find(r=>r.type==="llm.delta").delta).toMatch(/Moved.*Receipts.*Undo/);
+  expect(replies.some(r=>r.type==="approval.request")).toBe(false);
+  expect(api.mock.calls.some(([url])=>new URL(url).searchParams.get("q")?.includes("payslip"))).toBe(true);
+  expect(api.mock.calls.some(([url])=>new URL(url).searchParams.get("$search")?.includes("payslip"))).toBe(true);
+  await ask("one");
+  expect(api).toHaveBeenCalledTimes(3);
+  await ask("two","Undo");
+  expect(mail()).toEqual(state);
+  tied=true;
+  await ask("three");
+  expect(mail()).toEqual(state);
+  tied=false;fail=true;
+  await ask("four");
+  expect(mail()).toEqual(state);
+  fail=false;
+  await ask("five","Move my payslip into my Receipts folder");
+  expect(mail()).toEqual(state);
+  expect(api.mock.calls.every(([url,init])=>!url.includes("openrouter") && !init.method)).toBe(true);
+});

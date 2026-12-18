@@ -77,14 +77,28 @@ export function googleAccount(token: MailGrant, current: () => boolean, pageSize
     hasCalendar: token.permissions?.calendar !== false,
     ...(token.permissions?.compose === false ? {} : { send: write, draft: write }),
     read,
-    async list(box: Mailbox, cursor?: string) {
+    async search(terms: string[], sender: boolean) {
+      const q = "{" + terms.map(term => (sender ? "from:" : "subject:") + '"' + term + '"').join(" ") + "}";
+      const params = new URLSearchParams({
+        labelIds:"INBOX", q, maxResults:String(Math.min(6,pageSize)), fields:"messages(id)"
+      });
+      const page = await api<{messages?: {id:string}[]}>(gmail+"messages?"+params);
+      return Promise.all((page.messages??[]).map(m=>read("inbox",m.id,false)));
+    },
+    async list(box: Mailbox, cursor?: string, preview?: (items: MailItem[]) => void) {
       const query = new URLSearchParams({
         labelIds: box === "drafts" ? "DRAFT" : box.toUpperCase(),
-        maxResults: String(pageSize)
+        maxResults: String(pageSize),
+        fields: "messages(id),nextPageToken"
       });
       if (cursor) query.set("pageToken", cursor);
       const list = await api<{ messages?: { id: string }[]; nextPageToken?: string }>(gmail + "messages?" + query);
-      const items = await Promise.all((list.messages ?? []).map((m) => read(box, m.id, false)));
+      const ready: MailItem[] = [];
+      const items = await Promise.all((list.messages ?? []).map(async m => {
+        const item = await read(box, m.id, false);
+        if (preview && (list.messages?.length ?? 0) > 4 && ready.push(item) === 4) preview(ready.slice());
+        return item;
+      }));
       return { items, ...(list.nextPageToken ? { next: list.nextPageToken } : {}) };
     },
     async events(start: number, end: number) {

@@ -73,12 +73,13 @@ export type PersonalAction =
   | { kind: "event"; id?: string; title: string; note: string; start: number; end: number }
   | { kind: "removeEvent"; id: string }
   | { kind: "schedule"; id?: string; name: string; instruction: string; cron: string; timezone: string }
-  | { kind: "mail"; box: Mailbox; cursors?: Record<string, string> }
+  | { kind: "mail"; box: Mailbox; previews?: boolean; cursors?: Record<string, string> }
   | { kind: "read"; message: MailRef }
   | { kind: "folder"; name: string; description: string; id?: string }
   | { kind: "removeFolder"; id: string }
   | { kind: "file"; message: MailRef; folder: string };
 export interface PersonalData {
+  previewOnly?: boolean;
   aiAccounts?: string[];
   focusUpdate?: { account: string; id: string; focused: boolean }[];
   tasks?: DailyTask[];
@@ -180,6 +181,7 @@ export function personalAction(value: unknown): value is PersonalAction {
     case "mail":
       return (
         box(a.box) &&
+        (a.previews === undefined || typeof a.previews === "boolean") &&
         (a.cursors === undefined ||
           (!!a.cursors &&
             typeof a.cursors === "object" &&

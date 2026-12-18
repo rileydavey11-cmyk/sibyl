@@ -100,6 +100,15 @@ export function outlookAccount(token: MailGrant, current: () => boolean) {
     hasCalendar: true,
     send: write,
     draft: write,
+    async search(terms: string[], sender: boolean) {
+      const key = sender ? "from:" : "subject:";
+      const clauses = terms.map(term => term.includes(" ")
+        ? "(" + term.split(" ").map(word => key + word).join(" AND ") + ")"
+        : key + term);
+      const params = new URLSearchParams({$select: fields, $top:"25", $search:'"'+clauses.join(" OR ")+'"'});
+      const page = await get<Page<Message>>(me+"/mailFolders/inbox/messages?"+params);
+      return page.value.map(m=>normalise(m,"inbox"));
+    },
     async list(box: Mailbox, cursor?: string) {
       // Never follow a browser-supplied URL with a bearer token. Carry only the
       // Graph query from the next page, with a fixed account and folder.

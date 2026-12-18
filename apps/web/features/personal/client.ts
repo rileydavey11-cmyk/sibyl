@@ -20,7 +20,7 @@ export function usePersonal() {
     };
   }, [subscribe, connected, workspaceId]);
   const request = useCallback(
-    (action: PersonalAction) =>
+    (action: PersonalAction, preview?: (data: PersonalData) => void) =>
       new Promise<PersonalData>((resolve, reject) => {
         const requestId = "personal-" + ++sequence;
         const timeout = setTimeout(
@@ -28,6 +28,7 @@ export function usePersonal() {
           95000
         );
         function finish(data?: PersonalData, error?: string) {
+          if (data?.previewOnly) return preview?.(data);
           clearTimeout(timeout);
           pending.current.delete(requestId);
           if (data) resolve(data);

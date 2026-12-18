@@ -54,9 +54,13 @@ The Worker does not yet run scheduled hobbies, meeting rooms, background agents,
 
 ## Ask Me changes
 
-In the regular Zenith chat, ask for one change at a time. Try “Add a dentist appointment tomorrow at 4 pm for 30 minutes”, “Set a deadline for the report next Friday at noon”, “Create a mail folder called Travel”, “Move the email about my flight confirmation to Travel” or “Move the email about my booking to Focused”. Zenith can also edit a named event, task or folder, complete a task and return a filed message to Inbox. Use a unique name, sender or subject. Mail matching covers the latest inbox page and previously filed messages. Priority corrections apply to the latest inbox page.
+In the regular Zenith chat, ask for one change at a time. Try “Add a dentist appointment tomorrow at 4 pm for 30 minutes”, “Set a deadline for the report next Friday at noon”, “Create a mail folder called Travel”, “Move the email about my flight confirmation to Travel” or “Move the email about my booking to Focused”. Zenith can also edit a named event, task or folder, complete a task and return a filed message to Inbox. Use a unique name, sender or subject. Priority corrections apply to the latest inbox page.
 
-Check the proposal and tap **Approve** or **Decline**. Proposals expire after ten minutes and are replaced by the next successful chat turn. Times use the device time zone, with Pacific/Auckland as the fallback. Review the actual date, duration and time zone before approval. These changes stay inside Zenith. Ask Me cannot send or delete mail, update remote folders or write to external calendars. Matching happens on the Worker. The chat provider sees the request and chat context, so avoid typing sensitive details.
+A direct single-message instruction such as “Can you move my most recent payslip into my receipts folder” goes straight to Zenith Mail. It searches connected Gmail and Microsoft inboxes by subject or explicit sender, including matches beyond the first page, and checks already filed messages in Zenith. “Latest” uses the received date. Ambiguous matches, missing folders, tied dates and failed mailbox searches leave mail unchanged. Only the email is filed. Attachment contents are never searched. Reply **Undo** as the next message in that chat within ten minutes to restore the previous folder. The direct command uses no model request. As with any chat, later AI conversations in that thread can include previous turns.
+
+Mail can reuse a first page of previews from the same private workspace for up to 90 seconds in Worker memory. The current folder and priority decisions are applied separately. Each visit refreshes from the connected providers. Opening a message loads its body on demand.
+
+For other edits, check the proposal and tap **Approve** or **Decline**. Proposals expire after ten minutes and are replaced by the next successful chat turn. Times use the device time zone, with Pacific/Auckland as the fallback. Review the actual date, duration and time zone before approval. These changes stay inside Zenith. Ask Me cannot send or delete mail, update remote folders or write to external calendars. Matching happens on the Worker. The chat provider sees the request and chat context, so avoid typing sensitive details.
 
 ## Focused and Other
 
@@ -79,7 +83,7 @@ Use a dedicated Factory Environment with an active build, or a dedicated cloud c
 3. Under **Advanced settings**, set **Path** to `/deploy/zenith-droid` and the build variable `SKIP_DEPENDENCY_INSTALL` to `1`. This Worker has no package dependencies.
 4. Choose `feature/personal-projects` as the production branch. If you cannot choose a branch during creation, click **Deploy** and then open **Settings → Builds → Production branch** to select it. Leave **Disable builds** off.
 5. In **Deployments**, look for a new build labelled `feature/personal-projects`. An initial build from `main` can fail with “root directory not found” because that branch lacks the Worker folder. If changing the branch did not start a build, push a change to the selected branch. Retrying the old commit will still use a tree without the Worker.
-6. Open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev/health` and check for Zenith version 10. Factory access is checked separately.
+6. Open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev/health` and check for Zenith version 11. Factory access is checked separately.
 
 ## Connect your Mac
 

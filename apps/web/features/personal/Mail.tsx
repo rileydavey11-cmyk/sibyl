@@ -70,6 +70,7 @@ function Mail() {
   const currentPriority = opened && (items.find(m => messageKey(m) === messageKey(opened)) ?? opened).focused;
   const replySender = senders.find(a => a.id === opened?.account);
   const [undo, setUndo] = useState<{ mail: MailItem; folder: string }>();
+  const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -103,28 +104,33 @@ function Mail() {
   useEffect(() => {
     if (!connected) return;
     let live = true;
-    setBusy("Loading mail…");
+    setSyncing(true);
     setError("");
+    setCursors({});
+    // Previews are usable while the provider refresh finishes. A later
+    // navigation invalidates both responses, without blocking other actions.
+    const show = (data: PersonalData) => {
+      if (!live) return;
+      setItems(data.mail || []);
+      setSources(data.accounts);
+      if (box === "inbox") {
+        setAIAccounts(data.aiAccounts ?? []);
+        setFocusNotice("");
+      }
+      setCursors(data.cursors || {});
+      if (data.state) setState(data.state);
+      setNotice(data.notice || "");
+    };
     void Promise.resolve()
       .then(async () => {
         if (!live) return;
-        const data = await request({ kind: "mail", box });
-        if (!live) return;
-        setItems(data.mail || []);
-        setSources(data.accounts);
-        if (box === "inbox") {
-          setAIAccounts(data.aiAccounts ?? []);
-          setFocusNotice("");
-        }
-        setCursors(data.cursors || {});
-        if (data.state) setState(data.state);
-        setNotice(data.notice || "");
+        show(await request({ kind: "mail", box, previews: true }, show));
       })
       .catch((e) => {
         if (live) setError(e.message);
       })
       .finally(() => {
-        if (live) setBusy("");
+        if (live) setSyncing(false);
       });
     return () => {
       live = false;
@@ -240,7 +246,7 @@ function Mail() {
           <Button
             iconOnly
             aria-label="Refresh mail"
-            disabled={locked}
+            disabled={locked || syncing}
             onClick={() => {
               setUndo(undefined);
               reload((n) => n + 1);
@@ -300,9 +306,9 @@ function Mail() {
               onChange={(e) => setFilter(e.target.value)}
             />
           )}
-          {busy || !connected ? (
+          {busy || !connected || (syncing && !shown.length && !folder) ? (
             <p className={s.hint} role="status">
-              {connected ? busy : "Waiting for connection…"}
+              {connected ? busy || "Loading mail…" : "Waiting for connection…"}
             </p>
           ) : null}
           {focusNotice && box === "inbox" && !folder && <small role="status">{focusNotice}</small>}
@@ -326,14 +332,14 @@ function Mail() {
               )}
             </div>
           )}
-          {sources && !sources.length && !busy ? (
+          {sources && !sources.length && !busy && !syncing ? (
             <div className={s.empty}>
               <ConnectGoogle />
               {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" && <ButtonLink href="/settings">Microsoft 365 / Outlook</ButtonLink>}
             </div>
           ) : (
             <>
-              {!busy && !shown.length && !!sources?.length && (
+              {!busy && !syncing && !shown.length && !!sources?.length && (
                 <p className={s.quiet}>{filter ? "No matches" : "No messages here"}</p>
               )}
               {!folder && box === "inbox" && !!sources?.length && (
@@ -359,7 +365,7 @@ function Mail() {
                   />
                 ))}
               </div>
-              {!folder && Object.keys(cursors).length > 0 && (
+              {!folder && !syncing && Object.keys(cursors).length > 0 && (
                 <Button
                   disabled={locked}
                   onClick={() =>

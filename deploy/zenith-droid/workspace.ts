@@ -6,10 +6,11 @@ import { isAgentsClientMessage, type AgentsClientMessage, type AgentView, type A
 import { updateProjects, ProjectError } from "../../apps/gateway/src/projects";
 import { PersonalError, runMailbox } from "../../apps/gateway/src/personal/mailbox";
 import { assess, focusInput, focusPrompt, decisions, initial, remember, type History } from "./focus";
-import type { MailItem, PersonalData, PersonalRequest } from "../../packages/protocol/src/personal";
+import type { Mailbox, MailItem, PersonalData, PersonalRequest } from "../../packages/protocol/src/personal";
 import { editIntent, editPrompt, propose, before, type Snapshot, type Proposal } from "./edits";
 import { accountKey } from "../../apps/gateway/src/personal/messages";
 import { Accounts } from "./accounts";
+import { moveRequest, findMove, undoMove, type MoveBack, type MoveResult } from "./mail-moves";
 import type { SiteEnv } from "./site";
 
 interface Socket extends WebSocket {
@@ -222,8 +223,11 @@ export class Workspace {
     }
   }
 
+  private mailState():Snapshot["mail"] {
+    return this.get("mail")??{folders:[],filed:[]};
+  }
   private snapshot():Snapshot {
-    return {events:this.get("agenda")??[],tasks:this.get("tasks")??[],mail:this.get("mail")??{folders:[],filed:[]}};
+    return {events:this.get("agenda")??[],tasks:this.get("tasks")??[],mail:this.mailState()};
   }
   private reviewKey(snapshot:Snapshot, action:Proposal["action"]) {
     const priority=action.kind==="priority"?this.get("priorityRevision"):undefined;
@@ -258,10 +262,37 @@ export class Workspace {
     if(error)send(ws,{type:"error",message:error});
   }
 
+  private async directMail(text:string,s:Session,lastId?:string):Promise<MoveResult|undefined>{
+    if(/^(?:please )?undo(?: (?:that|the move|last move))?[.!]?$/i.test(text)){
+      const saved=this.get<{back:MoveBack;expires:number;requestId:string;revision?:string}>("undo:"+s.chat);
+      if(!saved || saved.expires<=Date.now() || saved.requestId!==lastId || saved.revision!==this.get("googleRevision"))
+        return {reply:"There’s no recent email move to undo in this chat."};
+      return undoMove(this.mailState(),saved.back);
+    }
+    const request=moveRequest(text);
+    if(!request)return;
+    const state=this.mailState();
+    if(!state.folders.some(f=>f.name.toLowerCase()===request.folder.toLowerCase()))
+      return {reply:"I couldn’t find “"+request.folder+"” in Zenith Mail. Create that folder first or give me an existing folder name."};
+    const revision=this.get("googleRevision");
+    const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
+    try{
+      const {sources,failed}=await this.accounts.mail.sources(s.scope??"owner",current,false);
+      if(failed.length || !sources.length)return {reply:"I couldn’t check every mailbox. Check your connections in Settings. No email moved."};
+      const items=await Promise.all(sources.map(a=>a.search(request.terms,request.sender)));
+      if(!current() || JSON.stringify(state)!==JSON.stringify(this.mailState()))
+        return {reply:"Mail changed during the search. Please try again."};
+      return findMove(request,state,items.flat());
+    }catch{
+      return {reply:"I couldn’t search every inbox. No email moved. Check your connections and try again."};
+    }
+  }
+
   private async chat(ws: Socket, s: Session, text: string, requestId: string, agentId = s.agentId, zone="Pacific/Auckland") {
     if (!text || text.length > 16000 || this.runs.has(ws)) throw new Notice("Send one message at a time, up to 16,000 characters.");
     const run = new AbortController();
     this.runs.set(ws,run);
+    let local=false;
     try {
       const chat = this.read(s.chat) ?? {id:s.chat,title:text.replace(/\s+/g," ").slice(0,72),updatedAt:0,messages:[]};
       if (chat.messages.some(m=>m.requestId===requestId)) throw new Notice("This message has already been saved.");
@@ -284,11 +315,14 @@ export class Workspace {
       const last=chat.messages.at(-2);
       const followup=last?.role==="user" && editIntent(last.content) && text.length<280 &&
         (chat.messages.at(-1)?.content.trim().endsWith("?") || /^(actually|instead|make it|change it|at |on )/i.test(text));
-      const editing=!agent && (editIntent(text) || followup);
-      if(editing)context.unshift({role:"system",content:editPrompt(zone)});
-      const raw = await this.answer(ws,context,run.signal);
-      if(run.signal.aborted)return;
       const revision=this.get<string>("googleRevision");
+      const direct=agent?undefined:await this.directMail(text,s,chat.messages.at(-1)?.requestId);
+      local=!!direct;
+      if(run.signal.aborted)return;
+      const editing=!agent && !direct && (editIntent(text) || followup);
+      if(editing)context.unshift({role:"system",content:editPrompt(zone)});
+      const raw = direct?.reply ?? await this.answer(ws,context,run.signal);
+      if(run.signal.aborted)return;
       const snapshot=editing?this.snapshot():undefined;
       const priorityRevision=this.get("priorityRevision");
       const result=snapshot?await propose(raw,zone,snapshot,async()=>{
@@ -306,6 +340,20 @@ export class Workspace {
       chat.messages.push(user,{role:"assistant",content:reply,id:uuid(),requestId,model:FREE,createdAt:Date.now()});
       const saved = JSON.stringify(chat.messages);
       if (new TextEncoder().encode(saved).length>1500000) throw new Notice("This chat is full. Start a new conversation.");
+      // Commit only after replay, cancellation, chat size and account checks.
+      // There are no asynchronous operations between these workspace writes.
+      const undoKey="undo:"+chat.id;
+      if(direct?.change){
+        if(revision!==this.get("googleRevision") || s.expires<=Date.now() || !this.accounts.valid(s.browser))
+          throw new Notice("Account changed. Reopen Mail.");
+        const {mail,message,back}=direct.change;
+        this.put("mail",mail);
+        const h=this.history(message.account);
+        remember(h,message.id,message.sender,{filed:mail.filed.some(f=>f.message.account===message.account && f.message.id===message.id)});
+        this.put("focus:"+message.account,h);
+        if(back)this.put(undoKey,{back,requestId,revision,expires:Date.now()+600000});
+      }
+      if(!direct?.change?.back && this.get(undoKey))this.sql.exec("DELETE FROM items WHERE key=?",undoKey);
       this.sql.exec("INSERT OR REPLACE INTO chats VALUES (?,?,?,?)",chat.id,chat.title,Date.now(),saved);
       const editKey="edit:"+chat.id;
       const previous=this.get<{id:string}>(editKey);
@@ -328,26 +376,65 @@ export class Workspace {
       if (this.runs.get(ws)===run) this.runs.delete(ws);
     }
     // The reply is saved. A quota lookup must never block the next turn.
-    await this.usage(ws);
+    if(!local)await this.usage(ws);
   }
 
   private history(account:string):History {
     return this.get<History>("focus:"+account) ?? initial(account,this.get("mail"));
   }
 
-  private async respondPersonal(ws:Socket,s:Session,m:PersonalRequest){
-    const data=await this.personal(ws,s,m.action);
-    const respond=(data:PersonalData)=>send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data});
-    if(m.action.kind!=="mail" || m.action.box!=="inbox" || !data.mail)return respond(data);
+  // A short-lived first page in this workspace only. Never cache opened bodies,
+  // folder assignments, AI decisions, credentials or pagination cursors here.
+  private pages=new Map<string,{scope?:string;revision:unknown;until:number;accounts:PersonalData["accounts"];items:MailItem[]}>();
+
+  private prioritise(data:PersonalData) {
     const histories=new Map((data.accounts??[]).map(a=>[a.id,this.history(a.id)]));
     const candidates:MailItem[]=[];
     const hidden=new Set(data.state?.filed.map(f=>f.message.account+":"+f.message.id));
     data.aiAccounts=[...histories].filter(([,h])=>h.enabled).map(([account])=>account);
-    data.mail=data.mail.map(item=>{
+    data.mail=(data.mail??[]).map(item=>{
       const result=assess(histories.get(item.account)!,item);
       if(result.needsAI && !hidden.has(item.account+":"+item.id))candidates.push(item);
       return {...item,focused:result.focused};
     });
+    return {histories,candidates};
+  }
+
+  private async respondPersonal(ws:Socket,s:Session,m:PersonalRequest){
+    const respond=(data:PersonalData)=>send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data});
+    const action=m.action;
+    const box=action.kind==="mail" && !action.cursors && action.previews ? action.box : undefined;
+    const generation=this.get("googleRevision");
+    const stateFor=(accounts:PersonalData["accounts"])=>{
+      const state=this.mailState();
+      return {...state,filed:state.filed.filter(f=>accounts?.some(a=>a.id===f.message.account))};
+    };
+    let shown=false;
+    const preview=(accounts:PersonalData["accounts"],items:MailItem[])=>{
+      if(shown || !items.length || ws.readyState===3 || s.expires<=Date.now() || !this.accounts.valid(s.browser) ||
+        generation!==this.get("googleRevision"))return;
+      shown=true;
+      const data:PersonalData={accounts,mail:items,state:stateFor(accounts),previewOnly:true};
+      if(box==="inbox")this.prioritise(data);
+      respond(data);
+    };
+    if(box){
+      const cached=this.pages.get(box);
+      if(cached && cached.scope===s.scope && cached.revision===generation && cached.until>Date.now())
+        preview(cached.accounts,cached.items);
+      else this.pages.delete(box);
+    }
+    const data=await this.personal(ws,s,action,box && !shown ? preview : undefined);
+    if(box && data.mail){
+      if(generation!==this.get("googleRevision"))throw new Notice("Account changed. Reopen Mail.");
+      // Filing can finish while a slower account is loading.
+      data.state=stateFor(data.accounts);
+      if(!data.notice)
+        this.pages.set(box,{scope:s.scope,revision:generation,until:Date.now()+90000,accounts:data.accounts,items:data.mail});
+      else this.pages.delete(box);
+    }
+    if(m.action.kind!=="mail" || m.action.box!=="inbox" || !data.mail)return respond(data);
+    const {histories,candidates}=this.prioritise(data);
     // Always render immediately. Only the newest inbox page can spend free requests.
     respond(data);
     if(m.action.cursors || !candidates.length || this.sorting)return;
@@ -398,7 +485,7 @@ export class Workspace {
   }
   private sorting=false;
 
-  private async personal(ws:Socket,s:Session,a: PersonalAction):Promise<PersonalData> {
+  private async personal(ws:Socket,s:Session,a: PersonalAction,preview?:(accounts:PersonalData["accounts"],items:MailItem[])=>void):Promise<PersonalData> {
     const revision=this.get("googleRevision");
     const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
     const sources=async(calendar:boolean,only?:string)=>{
@@ -476,6 +563,20 @@ export class Workspace {
     const only=a.kind==="compose"?a.account:a.kind==="read"?a.message.account:undefined;
     const {sources:mail,failed}=await sources(false,only);
     if(only && !mail.length)throw new Notice("Reconnect that account in Settings.");
+    if(preview && a.kind==="mail"){
+      const accounts=mail.map(({id,label,send,draft})=>({id,label,canSend:!!send,canDraft:!!draft}));
+      const partial=(items:MailItem[])=>preview(accounts,items);
+      // Sources are created per request. Show a fast account or the first
+      // Gmail headers without waiting for the slowest provider.
+      for(const source of mail){
+        const list=source.list;
+        source.list=async(box:Mailbox,cursor?:string)=>{
+          const page=await list(box,cursor,partial);
+          if(mail.length>1)partial(page.items);
+          return page;
+        };
+      }
+    }
     const data=await runMailbox({
       current,
       load:async()=>this.get("mail"),
@@ -486,6 +587,7 @@ export class Workspace {
       },
       classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],new AbortController().signal,true)
     },a,mail,true);
+    if(a.kind==="compose")this.pages.delete(a.operation==="send"?"sent":"drafts");
     if(a.kind==="compose" && a.operation==="send" && mail[0]?.provider==="microsoft")
       data.notice="Submitted to Outlook. Check Sent for confirmation.";
     if(failed.length && a.kind==="mail") data.notice=[data.notice,"Check the connection for "+failed.join(", ")+" in Settings."].filter(Boolean).join(" ");
@@ -574,6 +676,7 @@ export class Workspace {
         case "approval.decision":return await this.decide(ws,s,m.id,m.decision==="approve");
         case "conversation.delete":
           this.sql.exec("DELETE FROM items WHERE key=?","edit:"+m.conversationId);
+          this.sql.exec("DELETE FROM items WHERE key=?","undo:"+m.conversationId);
           this.sql.exec("DELETE FROM chats WHERE id=?",m.conversationId);
           send(ws,{type:"conversations.list",items:this.list()});
           if (s.chat!==m.conversationId) return;
