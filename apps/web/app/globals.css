@@ -657,21 +657,20 @@ img[src="/brand/zenith.png"] {
   display: grid;
   /* A wide table or chart scrolls inside its card, never widens the chat. */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
   overflow: hidden;
   position: relative;
 }
 
-/* Keep the composer centred unless the 520px model menu needs more headroom. */
-@media (max-height: 1200px) {
-  /* Keep the thread the same height so opening the menu preserves its scroll position. */
-  .canvas:has(.modelMenu .popover) {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
+/* Reserve space below the composer only on the greeting screen. */
+.canvas.empty {
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+}
 
-  .canvas:has(.modelMenu .popover) > .dock {
-    grid-row: 3;
+@media (max-height: 1200px) {
+  .canvas.empty:has(.modelMenu .popover) {
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 }
 

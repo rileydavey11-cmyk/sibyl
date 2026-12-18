@@ -2110,6 +2110,19 @@ export function ChatScreen({ active }: { active: boolean }) {
     return () => window.clearTimeout(timer);
   }, [locked, connected, activeRequestId, recording, queue]);
 
+  // Keep the last line visible when the keyboard or a growing draft shrinks the thread.
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!active || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current && el.clientHeight > 0) {
+        el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [active]);
+
   // Follow new content unless the user scrolled up to read.
   useEffect(() => {
     if (atBottomRef.current) {

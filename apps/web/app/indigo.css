@@ -181,6 +181,15 @@
   .chatScreen[data-keyboard] .composerInput {
     max-height: min(120px, var(--chat-height) * 0.25);
   }
+  .canvas:not(.empty) .composerCard {
+    padding-block: 8px;
+  }
+  .canvas:not(.empty) .composerBar {
+    margin-top: 4px;
+  }
+  .chatScreen[data-keyboard] .disclaimer {
+    display: none;
+  }
   .chatScreen[data-keyboard] .canvas.empty .hero,
   .chatScreen[data-keyboard] ~ .mobileNav {
     display: none;
