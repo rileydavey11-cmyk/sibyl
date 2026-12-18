@@ -10,7 +10,7 @@ import type { Mailbox, MailItem, PersonalData, PersonalRequest } from "../../pac
 import { editIntent, editPrompt, propose, before, type Snapshot, type Proposal } from "./edits";
 import { accountKey } from "../../apps/gateway/src/personal/messages";
 import { Accounts } from "./accounts";
-import { moveRequest, findMove, undoMove, type MoveBack, type MoveResult } from "./mail-moves";
+import { resolveMove, findMove, undoMove, type MoveBack, type MoveResult } from "./mail-moves";
 import type { SiteEnv } from "./site";
 
 interface Socket extends WebSocket {
@@ -262,15 +262,15 @@ export class Workspace {
     if(error)send(ws,{type:"error",message:error});
   }
 
-  private async directMail(text:string,s:Session,lastId?:string):Promise<MoveResult|undefined>{
+  private async directMail(text:string,s:Session,history:ConversationMessageView[]):Promise<MoveResult|undefined>{
     if(/^(?:please )?undo(?: (?:that|the move|last move))?[.!]?$/i.test(text)){
       const saved=this.get<{back:MoveBack;expires:number;requestId:string;revision?:string}>("undo:"+s.chat);
-      if(!saved || saved.expires<=Date.now() || saved.requestId!==lastId || saved.revision!==this.get("googleRevision"))
+      if(!saved || saved.expires<=Date.now() || saved.requestId!==history.at(-1)?.requestId || saved.revision!==this.get("googleRevision"))
         return {reply:"There’s no recent email move to undo in this chat."};
       return undoMove(this.mailState(),saved.back);
     }
-    const request=moveRequest(text);
-    if(!request)return;
+    const request=resolveMove(text,history);
+    if(!request || "reply" in request)return request;
     const state=this.mailState();
     if(!state.folders.some(f=>f.name.toLowerCase()===request.folder.toLowerCase()))
       return {reply:"I couldn’t find “"+request.folder+"” in Zenith Mail. Create that folder first or give me an existing folder name."};
@@ -316,7 +316,7 @@ export class Workspace {
       const followup=last?.role==="user" && editIntent(last.content) && text.length<280 &&
         (chat.messages.at(-1)?.content.trim().endsWith("?") || /^(actually|instead|make it|change it|at |on )/i.test(text));
       const revision=this.get<string>("googleRevision");
-      const direct=agent?undefined:await this.directMail(text,s,chat.messages.at(-1)?.requestId);
+      const direct=agent?undefined:await this.directMail(text,s,chat.messages);
       local=!!direct;
       if(run.signal.aborted)return;
       const editing=!agent && !direct && (editIntent(text) || followup);

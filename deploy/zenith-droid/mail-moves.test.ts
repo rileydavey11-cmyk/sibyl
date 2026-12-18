@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { moveRequest, findMove, undoMove } from "./mail-moves";
+import { moveRequest, resolveMove, findMove, undoMove } from "./mail-moves";
 
 test("direct filing requires an explicit single email instruction", () => {
   for (const text of [
@@ -48,4 +48,32 @@ test("local matching filters unrelated mail and moves an already filed email bac
   undoMove(mail, result.change!.back!);
   expect(mail.filed.map((f) => f.folder)).toEqual(["a"]);
   expect(undoMove(mail, result.change!.back!).change).toBeUndefined();
+});
+
+const instruction = "Move my latest payslip to Receipts";
+function turn(prompt: string, reply: string, createdAt = Date.now()) {
+  return [
+    { id: "u", requestId: "one", role: "user" as const, content: prompt, createdAt },
+    { id: "a", requestId: "one", role: "assistant" as const, content: reply, createdAt }
+  ];
+}
+test("explicit retries re-run only a consecutive user instruction in this chat", () => {
+  const history = turn(instruction, "I couldn’t search every inbox.");
+  for (const text of ["Try again", "Please retry", "Can you try that again please?", "Try again now."])
+    expect(resolveMove(text, history)).toEqual(moveRequest(instruction));
+  for (const text of ["yes", "don't try again", "try again and delete it", "explain try again", "Undo"])
+    expect(resolveMove(text, history)).toBeUndefined();
+  expect(resolveMove("Retry", [])).toBeUndefined();
+  expect(resolveMove("Retry", [...history, ...turn("What's the weather?", instruction)])).toBeUndefined();
+  expect(resolveMove("Try again", turn("Do you have access to my files?", instruction))).toBeUndefined();
+  expect(resolveMove("Try again", [...history, ...turn("Undo", "Undone.")])).toBeUndefined();
+});
+
+test("retry cannot repeat completed or reviewed moves or silently revive old instructions", () => {
+  for (const answer of ["Moved the email to Receipts", "That email is already in Receipts.", "Proposed change · Organise one email", "Declined. Organise one email", "Applied in Zenith. Organise one email"]) {
+    const history = turn(instruction, answer);
+    expect(resolveMove("Try again", history)).toHaveProperty("reply");
+    expect(resolveMove("Try again", [...history, ...turn("try again", "No.")])).toHaveProperty("reply");
+  }
+  expect(resolveMove("Retry", turn(instruction, "Offline", Date.now() - 86401000))).toHaveProperty("reply");
 });

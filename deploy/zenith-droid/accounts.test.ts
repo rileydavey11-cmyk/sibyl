@@ -714,3 +714,30 @@ test("the payslip command searches both providers, files the latest match once w
   expect(mail()).toEqual(state);
   expect(api.mock.calls.every(([url,init])=>!url.includes("openrouter") && !init.method)).toBe(true);
 });
+
+test("Try again in an old Ask Me chat recovers a failed filing even after a second generic response", async () => {
+  const {db,send,replies}=await mailFixture();
+  const state={folders:[{id:"f",name:"Receipts",description:""},{id:"x",name:"Other folder",description:""}],filed:[]};
+  db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run("mail",JSON.stringify(state));
+  const mail=()=>JSON.parse(String(db.prepare("SELECT value FROM items WHERE key='mail'").get()!.value));
+  const messages=[
+    "Can you move my most recent payslip into my receipts folder",
+    "What’s the exact filename?",
+    "Try again",
+    "I still don't have access to your files. Move my latest payslip to Other folder instead."
+  ].map((content,i)=>({id:String(i),role:i%2?"assistant":"user",requestId:"previous"+Math.floor(i/2),content,createdAt:Date.now()-4*3600000}));
+  db.prepare("INSERT INTO chats VALUES (?,?,?,?)").run("chat","Old conversation",Date.now(),JSON.stringify(messages));
+  api.mockImplementation(async(url:string)=>{
+    if(url.includes("/messages?"))return Response.json({messages:[{id:"pay"}]});
+    if(url.includes("/messages/pay?format=metadata"))return Response.json({
+      id:"pay",internalDate:"1797296400000",payload:{headers:[{name:"Subject",value:"My Pay Slip"}]}
+    });
+    throw Error("Unexpected request");
+  });
+  await send({type:"user.text",requestId:"retry",text:"Can you try again now?"});
+  expect(mail().filed).toMatchObject([{folder:"f",message:{id:"pay"}}]);
+  expect(replies.find(r=>r.type==="llm.delta").delta).toMatch(/Moved.*Receipts.*Undo/);
+  await send({type:"user.text",requestId:"undo",text:"Undo"});
+  expect(mail()).toEqual(state);
+  expect(api.mock.calls.every(([url])=>!url.includes("openrouter"))).toBe(true);
+});

@@ -1,4 +1,5 @@
 import type { MailItem, MailState } from "../../packages/protocol/src/personal";
+import type { ConversationMessageView } from "../../packages/protocol/src/index";
 
 export type MoveRequest = { terms: string[]; sender: boolean; folder: string; latest: boolean };
 export type MoveBack = { account: string; id: string; from: string; to: string };
@@ -61,6 +62,28 @@ export function moveRequest(text: string): MoveRequest | undefined {
     folder,
     latest
   };
+}
+
+const retry = /^(?:(?:can|could|would|will) you )?(?:please )?(?:try (?:it |that |moving it |filing it )?again|retry(?: it| that| the move)?|give it another go)(?: now)?(?:,? please)?[.!?]*$/i;
+const isRetry = (text: string) => text.length <= 100 && retry.test(clean(text));
+
+// Recover requests from older chats too. Only consecutive, explicit retries may
+// link back to a user command. Assistant text can veto a replay, never supply it.
+export function resolveMove(text: string, history: ConversationMessageView[]): MoveRequest | { reply: string } | undefined {
+  if (!isRetry(text)) return moveRequest(text);
+  let stopped = false;
+  for (let i = history.length - 2; i >= 0; i -= 2) {
+    const user = history[i], answer = history[i + 1];
+    if (user?.role !== "user" || answer?.role !== "assistant" || user.requestId !== answer.requestId) return;
+    if (/^(?:Moved |That email is already in |Applied in Zenith\.|Proposed change · |Declined\.|Not applied\.)/i.test(answer.content))
+      stopped = true;
+    if (isRetry(user.content)) continue;
+    const request = moveRequest(user.content);
+    if (!request) return;
+    if (stopped || !(user.createdAt >= Date.now() - 24 * 60 * 60 * 1000))
+      return { reply: "I haven’t repeated that move. Please repeat the full mail instruction if you want a new search." };
+    return request;
+  }
 }
 
 export function findMove(request: MoveRequest, mail: MailState, results: MailItem[]): MoveResult {
