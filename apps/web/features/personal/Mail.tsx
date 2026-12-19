@@ -12,6 +12,7 @@ import { Compose } from "./Compose";
 import { ConnectGoogle as LocalGoogle } from "../integrations";
 
 import { cachedMail, mergePage, messageKey, restoreMail, saveMail, type Pages } from "./mail-cache";
+import { joinStartup } from "./InboxStartup";
 import { usePersonal } from "./client";
 import { clock, day } from "./dates";
 import s from "./personal.module.css";
@@ -146,9 +147,11 @@ function Mail({ cacheKey }: { cacheKey: string }) {
       if (data.state) setState(data.state);
       setNotice(data.notice || "");
     };
+    const startup = box === "inbox" && cacheKey ? joinStartup(cacheKey, show) : undefined;
     // Give a cold restore a head start, without depending on IndexedDB availability.
     void Promise.race([restoreMail(cacheKey), new Promise(resolve => setTimeout(resolve, 100))])
       .then(async () => {
+        if (startup && await startup.done) return;
         if (!live) return;
         show(await request({ kind: "mail", box, previews: true }, show));
       })
@@ -160,6 +163,7 @@ function Mail({ cacheKey }: { cacheKey: string }) {
       });
     return () => {
       live = false;
+      startup?.leave();
     };
   }, [cacheKey, connected, request, box, refresh]);
 

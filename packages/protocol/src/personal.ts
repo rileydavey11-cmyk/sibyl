@@ -75,7 +75,7 @@ export type PersonalAction =
   | { kind: "removeEvent"; id: string }
   | { kind: "schedule"; id?: string; name: string; instruction: string; cron: string; timezone: string }
   | { kind: "sortAll"; account?: string; continuation?: string }
-  | { kind: "mail"; box: Mailbox; previews?: boolean; cursors?: Record<string, string> }
+  | { kind: "mail"; box: Mailbox; startup?: boolean; previews?: boolean; cursors?: Record<string, string> }
   | { kind: "read"; message: MailRef }
   | { kind: "folder"; name: string; description: string; id?: string }
   | { kind: "removeFolder"; id: string }
@@ -186,6 +186,7 @@ export function personalAction(value: unknown): value is PersonalAction {
     case "mail":
       return (
         box(a.box) &&
+        (a.startup === undefined || (a.startup === true && a.box === "inbox")) &&
         (a.previews === undefined || typeof a.previews === "boolean") &&
         (a.cursors === undefined ||
           (!!a.cursors &&

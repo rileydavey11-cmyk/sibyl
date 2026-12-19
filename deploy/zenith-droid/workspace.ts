@@ -493,7 +493,7 @@ export class Workspace {
     const {histories,candidates}=this.prioritise(data);
     // Always render immediately. Only the newest inbox page can spend free requests.
     respond(data);
-    if(m.action.cursors || !candidates.length || this.sorting)return;
+    if(m.action.startup || m.action.cursors || !candidates.length || this.sorting)return;
     const revision=this.get("googleRevision");
     const preferences=this.get("focusPreferences");
     const current=()=>preferences===this.get("focusPreferences") && s.expires>Date.now() && this.accounts.valid(s.browser) && revision===this.get("googleRevision") && ws.readyState!==3;
@@ -546,7 +546,7 @@ export class Workspace {
     const revision=this.get("googleRevision");
     const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
     const sources=async(calendar:boolean,only?:string)=>{
-      const data=await this.accounts.mail.sources(s.scope??"owner",current,calendar,only);
+      const data=await this.accounts.mail.sources(s.scope??"owner",current,calendar,only,a.kind==="mail" && a.startup);
       if(!current())throw new Notice("Account changed. Reopen Mail.");
       return data;
     };
@@ -659,15 +659,16 @@ export class Workspace {
         return data;
       } finally { this.bulkActive = false; }
     }
-    if(preview && a.kind==="mail"){
+    if(a.kind==="mail" && (preview || a.startup)){
+      const filed = a.startup ? new Set(this.mailState().filed.map(f=>f.message.account+":"+f.message.id)) : undefined;
       const accounts=mail.map(({id,label,send,draft})=>({id,label,canSend:!!send,canDraft:!!draft}));
-      const partial=(items:MailItem[])=>preview(accounts,items);
+      const partial=(items:MailItem[])=>preview?.(accounts,items);
       // Sources are created per request. Show a fast account or the first
       // Gmail headers without waiting for the slowest provider.
       for(const source of mail){
         const list=source.list;
         source.list=async(box:Mailbox,cursor?:string)=>{
-          const page=await list(box,cursor,partial);
+          const page=await list(box,cursor,preview ? partial : undefined,filed);
           if(mail.length>1)partial(page.items);
           return page;
         };

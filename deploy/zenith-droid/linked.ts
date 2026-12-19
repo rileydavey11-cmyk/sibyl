@@ -131,14 +131,14 @@ export class LinkedAccounts {
     }
   }
 
-  async sources(workspace: string, current: () => boolean, calendar: boolean, only?: string) {
+  async sources(workspace: string, current: () => boolean, calendar: boolean, only?: string, startup = false) {
     const rows = await this.list(workspace);
     const failed: string[] = [];
     const failedAccounts: string[] = [];
     // Gmail fetches one metadata record per message. Budget all refreshes,
     // folder listings and detail calls together on Workers Free.
     const gmailCount = rows.filter((r) => r.provider === "google").length;
-    const pageSize = Math.min(15, Math.floor((48 - 2 * rows.length) / Math.max(1, gmailCount)));
+    const pageSize = Math.min(startup ? 20 : 15, Math.floor((48 - 2 * rows.length) / Math.max(1, gmailCount)));
     const sources = await Promise.all(
       rows.map(async (row, index) => {
         const { token, provider } = row;

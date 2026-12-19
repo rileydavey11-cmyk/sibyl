@@ -66,6 +66,10 @@ For other edits, check the proposal and tap **Approve** or **Decline**. Proposal
 
 ## Mail previews and sorting
 
+After sign-in the app preloads 100 unfiled inbox previews across Focused and Other, even if you open Ask Me first. Each connected mailbox contributes its newest 20 messages or as many as it has. Zenith fills the remaining places with the most recent messages across accounts. If more than five mailboxes need over 100 places to meet their minimums, Zenith keeps those minimums. Saved older pages can also remain visible.
+
+Startup reads small provider pages and uses local priority without spending an AI request. Opening Mail still applies opt-in AI focus. **Load older mail** continues beyond the initial window. These limits do not affect Sort all, Sent or Drafts.
+
 Previously loaded pages appear on return to Mail while the inbox refreshes. Zenith also saves an encrypted preview snapshot in IndexedDB for reopening the app after the same sign-in is authenticated. A new login or a change to the linked mailboxes changes the key. Opened bodies, credentials and pagination tokens stay out of that snapshot. The Worker can provide first-page previews for 90 seconds and refreshes from the provider on each visit.
 
 **Mail → Inbox → Sort all** scans Focused and Other, including older pages. Select an account to limit the run. The search filter only affects what is displayed. Leave Mail open or tap Stop to finish the current batch. Filing is private to Zenith. You can return a filed message to Inbox from its folder.

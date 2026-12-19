@@ -598,6 +598,10 @@ test("AI focus is opt-in per mailbox, batched, cached and superseded by manual d
   expect(ai).toBe(0);
   const account=initial.accounts[0].id;
   await request({kind:"focus",account,enabled:true});
+  const preload=await request({...inbox,startup:true});
+  expect(preload).toHaveLength(1);
+  expect(preload[0].mail).toHaveLength(4);
+  expect(ai).toBe(0);
   const [immediate,update]=await request(inbox);
   expect(immediate.mail).toHaveLength(4);
   expect(update.focusUpdate).toHaveLength(2);
@@ -888,4 +892,36 @@ test("Sort all follows Gmail pagination, scopes equal IDs and rejects stale cont
   expect((await call({kind:"sortAll",account:first.accounts[0].id})).data.sort.moved).toBe(0);
   expect(batches).toBe(2);
   expect((await call({kind:"folder",name:"Music",description:"Concerts"})).data.state.suggestions).toBeUndefined();
+});
+
+test("startup uses twenty Gmail IDs per account, skips filed headers and preserves normal page sizes",async()=>{
+  const {db,send,replies}=await mailFixture(false,true);
+  const limits:number[]=[];
+  let reads=0;
+  api.mockImplementation(async(url:string)=>{
+    if(url.includes("messages?")){
+      limits.push(Number(new URL(url).searchParams.get("maxResults")));
+      return Response.json({messages:[{id:"a"},{id:"b"}],nextPageToken:"next"});
+    }
+    reads++;
+    const id=url.split("/messages/")[1]!.split("?")[0]!;
+    return Response.json({id,payload:{headers:[{name:"Subject",value:"item "+id}]}});
+  });
+  const load=async(startup?:boolean)=>{
+    await send({type:"personal.request",workspaceId:"default",requestId:"mail",action:{kind:"mail",box:"inbox",startup}});
+    return replies.at(-1).data;
+  };
+  const initial=await load();
+  expect(limits).toEqual([15,15]);
+  const message=initial.mail[0];
+  db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run("mail",JSON.stringify({
+    folders:[{id:"travel",name:"Travel",description:""}],filed:[{folder:"travel",message}]
+  }));
+  reads=0;
+  const startup=await load(true);
+  expect(limits).toEqual([15,15,20,20]);
+  expect(reads).toBe(3);
+  expect(startup.mail).toHaveLength(3);
+  expect(startup.mail.filter((m:any)=>m.id===message.id)).toHaveLength(1);
+  expect(Object.keys(startup.cursors)).toHaveLength(2);
 });

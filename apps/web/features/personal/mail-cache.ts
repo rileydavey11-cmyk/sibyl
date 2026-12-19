@@ -38,7 +38,17 @@ export function mergePage(pages: Pages, box: Mailbox, data: PersonalData, mode: 
     Object.assign(cursors, data.cursors);
     for (const id of Object.keys(cursors)) {
       if (refresh && exhausted.has(id) && overlap.has(id)) delete cursors[id];
-      else exhausted.delete(id);
+      else {
+        exhausted.delete(id);
+        // A foreground first-page refresh must not rewind the deeper startup
+        // cursor if its last row is already in the contiguous loaded window.
+        const boundary = fresh.find(m => m.account === id && m.time === oldest.get(id));
+        if (refresh && prior?.cursors[id] && boundary &&
+            prior.items.some(m => messageKey(m) === messageKey(boundary)) &&
+            kept.some(m => m.account === id && m.time <= boundary.time)) {
+          cursors[id] = prior.cursors[id];
+        }
+      }
     }
   }
   if (mode === "sort" && data.sort && !data.sort.continuation && !data.sort.failures.length) {

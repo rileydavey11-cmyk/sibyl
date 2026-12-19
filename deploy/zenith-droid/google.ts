@@ -139,7 +139,7 @@ export function googleAccount(token: MailGrant, current: () => boolean, pageSize
       }
       return items;
     },
-    async list(box: Mailbox, cursor?: string, preview?: (items: MailItem[]) => void) {
+    async list(box: Mailbox, cursor?: string, preview?: (items: MailItem[]) => void, filed?: Set<string>) {
       const query = new URLSearchParams({
         labelIds: box === "drafts" ? "DRAFT" : box.toUpperCase(),
         maxResults: String(pageSize),
@@ -148,9 +148,11 @@ export function googleAccount(token: MailGrant, current: () => boolean, pageSize
       if (cursor) query.set("pageToken", cursor);
       const list = await api<{ messages?: { id: string }[]; nextPageToken?: string }>(gmail + "messages?" + query);
       const ready: MailItem[] = [];
-      const items = await Promise.all((list.messages ?? []).map(async m => {
+      // Already filed IDs need no metadata fetch during startup.
+      const rows = (list.messages ?? []).filter(m => !filed?.has(id + ":" + m.id));
+      const items = await Promise.all(rows.map(async m => {
         const item = await read(box, m.id, false);
-        if (preview && (list.messages?.length ?? 0) > 4 && ready.push(item) === 4) preview(ready.slice());
+        if (preview && rows.length > 4 && ready.push(item) === 4) preview(ready.slice());
         return item;
       }));
       return { items, ...(list.nextPageToken ? { next: list.nextPageToken } : {}) };

@@ -20,6 +20,7 @@ import {
   type ReactNode
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { InboxStartup } from "../features/personal/InboxStartup";
 import { CloudWorkspace } from "./CloudWorkspace";
 import { NAV_GROUPS } from "../lib/nav";
 import { MobileNav } from "./MobileNav";
@@ -171,6 +172,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <a className="skipLink" href="#main">
           Skip to content
         </a>
+        {process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" && (
+          <InboxStartup cacheKey={gateway.capabilities?.mailCacheKey ?? ""} />
+        )}
         <AppRail place={place} />
         <ChatScreen active={place === "chat"} />
         {place !== "chat" ? <div className="screenSlot">
