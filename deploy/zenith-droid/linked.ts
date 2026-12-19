@@ -99,6 +99,7 @@ export class LinkedAccounts {
     if (selected.token) this.store.drop("focus:" + identifier(provider, selected.token));
     if (state && selected.token) {
       const account = identifier(provider, selected.token);
+      if (state.suggestions) state.suggestions = state.suggestions.filter(m => m.account !== account);
       state.filed = state.filed.filter((f) => f.message.account !== account);
       this.store.put("mail", state);
     }

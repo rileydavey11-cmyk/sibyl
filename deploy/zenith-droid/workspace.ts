@@ -9,6 +9,7 @@ import { assess, focusInput, focusPrompt, decisions, initial, remember, type His
 import type { Mailbox, MailItem, PersonalData, PersonalRequest } from "../../packages/protocol/src/personal";
 import { editIntent, editPrompt, propose, before, type Snapshot, type Proposal } from "./edits";
 import { accountKey } from "../../apps/gateway/src/personal/messages";
+import { sortPage, type PendingPage } from "./sort-mail";
 import { Accounts } from "./accounts";
 import { GoogleIssue, ProviderError } from "./connections";
 import { resolveMove, findMove, undoMove, type MoveBack, type MoveResult } from "./mail-moves";
@@ -20,7 +21,7 @@ interface Socket extends WebSocket {
 }
 declare const WebSocketPair: new () => { 0: WebSocket; 1: Socket };
 interface State {
-  storage: {sql: {exec(sql: string, ...args: (string | number)[]): {toArray(): Record<string,unknown>[]}}};
+  storage: {transactionSync?(callback: () => void): void; sql: {exec(sql: string, ...args: (string | number)[]): {toArray(): Record<string,unknown>[]}}};
   acceptWebSocket(ws: Socket): void;
   getWebSockets?(): Socket[];
 }
@@ -57,10 +58,38 @@ export class Workspace {
 
   private get<T>(key: string): T | undefined {
     const row = this.sql.exec("SELECT value FROM items WHERE key=?", key).toArray()[0];
-    return row ? JSON.parse(String(row.value)) : undefined;
+    if (!row) return;
+    const value = JSON.parse(String(row.value));
+    if (key !== "mail" || !value.parts) return value;
+    const parts = this.sql.exec("SELECT value FROM items WHERE key GLOB 'mail-part:*' ORDER BY key").toArray();
+    if (parts.length !== value.parts) throw new Notice("Mail storage incomplete. No changes made.");
+    return JSON.parse(parts.map(part => part.value).join(""));
   }
   private put(key: string, value: unknown) {
-    this.sql.exec("INSERT OR REPLACE INTO items VALUES (?,?)",key,JSON.stringify(value));
+    const insert = (k: string, text: string) => this.sql.exec("INSERT OR REPLACE INTO items VALUES (?,?)", k, text);
+    const text = JSON.stringify(value);
+    if (key !== "mail") {
+      insert(key, text);
+      return;
+    }
+    // Keep the original small-record format. Split large inboxes below the SQLite row limit.
+    const replace = () => {
+      this.sql.exec("DELETE FROM items WHERE key GLOB 'mail-part:*'");
+      if (text.length <= 500000) {
+        insert(key, text);
+        return;
+      }
+      let parts = 0;
+      for (let start = 0; start < text.length;) {
+        let end = Math.min(start + 500000, text.length);
+        if (/[\uD800-\uDBFF]/.test(text[end - 1]!)) end--;
+        insert("mail-part:" + String(parts++).padStart(6, "0"), text.slice(start, end));
+        start = end;
+      }
+      insert(key, JSON.stringify({parts}));
+    };
+    if (this.ctx.storage.transactionSync) this.ctx.storage.transactionSync(replace);
+    else replace();
   }
   private list(): ConversationSummary[] {
     return this.sql.exec("SELECT id,title,updatedAt FROM chats ORDER BY updatedAt DESC").toArray() as unknown as ConversationSummary[];
@@ -89,7 +118,9 @@ export class Workspace {
   private config(ws: Socket, s: Session) {
     send(ws,{type:"session.config", settings:{chatProvider:s.droid ? "droid" : "openrouter", llmModel:FREE,sttModel:"none",speak:false,genUi:false},
       catalog:{llm:[{id:FREE,label:"Free",usageRatio:0}],tts:[],stt:[],presets:[{id:"free",label:"Free",settings:{llmModel:FREE},costPer100Messages:0}]},
-      capabilities:{provider:"openrouter",openRouterCheck:s.check ?? "checking",chatProviders:{openrouter:s.check==="ready",droid:false},genUi:false,tts:false,realtimeStt:false}});
+      capabilities:{
+        ...(s.browser ? {mailCacheKey:accountKey("mail-cache-v1",s.scope??"owner",s.browser,this.get<string>("googleRevision")??"")} : {}),
+        provider:"openrouter",openRouterCheck:s.check ?? "checking",chatProviders:{openrouter:s.check==="ready",droid:false},genUi:false,tts:false,realtimeStt:false}});
   }
 
   private async usage(ws: Socket) {
@@ -430,7 +461,9 @@ export class Workspace {
     const generation=this.get("googleRevision");
     const stateFor=(accounts:PersonalData["accounts"])=>{
       const state=this.mailState();
-      return {...state,filed:state.filed.filter(f=>accounts?.some(a=>a.id===f.message.account))};
+      return {...state,
+        ...(state.suggestions && {suggestions:state.suggestions.filter(m=>accounts?.some(a=>a.id===m.account))}),
+        filed:state.filed.filter(f=>accounts?.some(a=>a.id===f.message.account))};
     };
     let shown=false;
     const preview=(accounts:PersonalData["accounts"],items:MailItem[])=>{
@@ -507,6 +540,7 @@ export class Workspace {
     }finally{this.sorting=false;}
   }
   private sorting=false;
+  private bulkActive=false;
 
   private async personal(ws:Socket,s:Session,a: PersonalAction,preview?:(accounts:PersonalData["accounts"],items:MailItem[])=>void):Promise<PersonalData> {
     const revision=this.get("googleRevision");
@@ -583,9 +617,48 @@ export class Workspace {
       this.put("focus:"+account,h);
       return {notice:a.kind==="priority"?"Moved to "+(a.focused?"Focused":"Other")+".":a.reset?"Priority history cleared.":a.enabled?"AI focus enabled.":"AI focus off. Local priority stays active."};
     }
-    const only=a.kind==="compose"?a.account:a.kind==="read"?a.message.account:undefined;
+    const only=a.kind==="compose" || a.kind==="sortAll"?a.account:a.kind==="read"?a.message.account:undefined;
     const {sources:mail,failed}=await sources(false,only);
     if(only && !mail.length)throw new Notice("Reconnect that account in Settings.");
+    if (a.kind === "sortAll") {
+      if (this.bulkActive) throw new Notice("Another sort is in progress.");
+      if (!mail.length) throw new Notice("Connect a mailbox in Settings before sorting.");
+      this.bulkActive = true;
+      try {
+        const state = this.mailState();
+        const before = JSON.stringify(state);
+        const folders = accountKey(JSON.stringify(state.folders));
+        const checkpoint = this.get<{
+          id: string; session: string; account?: string; folders: string; revision?: string; queue: PendingPage[]
+        }>("sortPage");
+        if (a.continuation && (!checkpoint || checkpoint.id !== a.continuation || checkpoint.session !== s.id ||
+            checkpoint.account !== a.account || checkpoint.folders !== folders || checkpoint.revision !== revision))
+          throw new Notice("Mail settings changed. Start Sort all again.");
+        const pending = a.continuation ? checkpoint!.queue : mail.map(m => ({account:m.id}));
+        const queue = pending.filter(p => mail.some(m => m.id === p.account));
+        const check = () => {
+          if (!current() || ws.readyState === 3 || before !== JSON.stringify(this.mailState()))
+            throw new Notice("Mail changed. Refresh and retry Sort all.");
+        };
+        const page = await sortPage(state, mail, queue, async (system, input) => {
+          if (ws.deserializeAttachment().check === "checking") await this.usage(ws);
+          check();
+          return this.answer(ws, [{role:"system",content:system},{role:"user",content:input}], AbortSignal.timeout(65000), true);
+        });
+        check();
+        if (page.moved || page.suggested) this.put("mail",state);
+        const continuation = page.queue.length ? uuid() : undefined;
+        // Cursors stay on the server. Clients can only advance the exact run they started.
+        if (continuation) this.put("sortPage",{id:continuation,session:s.id,account:a.account,folders,revision,queue:page.queue});
+        else this.sql.exec("DELETE FROM items WHERE key=?", "sortPage");
+        const data:PersonalData = {
+          mail:page.mail, state, accounts:mail.map(({id,label,send,draft})=>({id,label,canSend:!!send,canDraft:!!draft})),
+          sort:{moved:page.moved,suggested:page.suggested,failures:[...failed,...page.failures],continuation}
+        };
+        this.prioritise(data);
+        return data;
+      } finally { this.bulkActive = false; }
+    }
     if(preview && a.kind==="mail"){
       const accounts=mail.map(({id,label,send,draft})=>({id,label,canSend:!!send,canDraft:!!draft}));
       const partial=(items:MailItem[])=>preview(accounts,items);

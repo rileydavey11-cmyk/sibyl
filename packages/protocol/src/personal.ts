@@ -38,6 +38,7 @@ export interface FiledMail {
 export interface MailState {
   folders: MailFolder[];
   filed: FiledMail[];
+  suggestions?: { account: string; id: string; name: string }[];
 }
 export interface ComposeMail {
   kind: "compose";
@@ -73,6 +74,7 @@ export type PersonalAction =
   | { kind: "event"; id?: string; title: string; note: string; start: number; end: number }
   | { kind: "removeEvent"; id: string }
   | { kind: "schedule"; id?: string; name: string; instruction: string; cron: string; timezone: string }
+  | { kind: "sortAll"; account?: string; continuation?: string }
   | { kind: "mail"; box: Mailbox; previews?: boolean; cursors?: Record<string, string> }
   | { kind: "read"; message: MailRef }
   | { kind: "folder"; name: string; description: string; id?: string }
@@ -80,6 +82,7 @@ export type PersonalAction =
   | { kind: "file"; message: MailRef; folder: string };
 export interface PersonalData {
   previewOnly?: boolean;
+  sort?: { moved: number; suggested: number; continuation?: string; failures: string[] };
   aiAccounts?: string[];
   focusUpdate?: { account: string; id: string; focused: boolean }[];
   tasks?: DailyTask[];
@@ -178,6 +181,8 @@ export function personalAction(value: unknown): value is PersonalAction {
         (a.threadId === undefined || (text(a.threadId, 200) && /^[a-zA-Z0-9_-]+$/.test(a.threadId)))
       );
     }
+    case "sortAll":
+      return (a.account === undefined || text(a.account)) && (a.continuation === undefined || text(a.continuation, 64));
     case "mail":
       return (
         box(a.box) &&

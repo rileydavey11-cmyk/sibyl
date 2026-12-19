@@ -11,6 +11,7 @@ import { useAppSession } from "../../lib/app-session";
 import { Compose } from "./Compose";
 import { ConnectGoogle as LocalGoogle } from "../integrations";
 
+import { cachedMail, mergePage, messageKey, restoreMail, saveMail, type Pages } from "./mail-cache";
 import { usePersonal } from "./client";
 import { clock, day } from "./dates";
 import s from "./personal.module.css";
@@ -30,7 +31,6 @@ function ConnectGoogle({ readOnly = false }: { readOnly?: boolean }) {
 }
 
 const names = { inbox: "Inbox", sent: "Sent", drafts: "Drafts" };
-const messageKey = (m: MailItem) => m.account + ":" + m.id;
 const ref = ({ id, account, box }: MailItem) => ({ id, account, box });
 const date = (ms: number) =>
   !ms
@@ -40,19 +40,23 @@ const date = (ms: number) =>
       : new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
 export function MailPage() {
   const session = useAppSession();
-  return <Mail key={JSON.stringify([session.currentWorkspaceId, session.user?.id])} />;
+  const cacheKey = useGateway().capabilities?.mailCacheKey ?? "";
+  return <Mail cacheKey={cacheKey} key={JSON.stringify([session.currentWorkspaceId, session.user?.id, cacheKey])} />;
 }
 
-function Mail() {
+function Mail({ cacheKey }: { cacheKey: string }) {
+  const initial = cachedMail(cacheKey);
+  const received = useRef(false);
+  const stopping = useRef(false);
+  const [sorting, setSorting] = useState(false);
   const { request, connected } = usePersonal();
-  const [items, setItems] = useState<MailItem[]>([]);
-  const [state, setState] = useState<MailState>({ folders: [], filed: [] });
-  const [sources, setSources] = useState<PersonalData["accounts"]>();
+  const [pages, setPages] = useState<Pages>(initial?.pages ?? {});
+  const [state, setState] = useState<MailState>(initial?.state ?? { folders: [], filed: [] });
+  const [sources, setSources] = useState<PersonalData["accounts"]>(initial?.sources);
   const { subscribe } = useGateway();
   const [focusSettings, showFocus] = useState(false);
-  const [aiAccounts, setAIAccounts] = useState<string[]>([]);
+  const [aiAccounts, setAIAccounts] = useState<string[]>(initial?.aiAccounts ?? []);
   const [focusNotice, setFocusNotice] = useState("");
-  const [cursors, setCursors] = useState<Record<string, string>>({});
   const [view, setView] = useState("inbox");
   const [writing, setWriting] = useState<{
     sender: NonNullable<PersonalData["accounts"]>[number];
@@ -67,7 +71,7 @@ function Mail() {
   const [showFolders, toggle] = useState(false);
   const [edit, setEdit] = useState<MailFolder>();
   const [opened, open] = useState<MailItem>();
-  const currentPriority = opened && (items.find(m => messageKey(m) === messageKey(opened)) ?? opened).focused;
+  const currentPriority = opened && (pages.inbox?.items.find(m => messageKey(m) === messageKey(opened)) ?? opened).focused;
   const replySender = senders.find(a => a.id === opened?.account);
   const [undo, setUndo] = useState<{ mail: MailItem; folder: string }>();
   const [syncing, setSyncing] = useState(false);
@@ -78,6 +82,27 @@ function Mail() {
   const [filter, setFilter] = useState("");
   const [read, setRead] = useState(new Set<string>());
   const box: Mailbox = view === "sent" || view === "drafts" ? view : "inbox";
+  const items = pages[box]?.items ?? [];
+  const cursors = pages[box]?.cursors ?? {};
+  function setItems(update: (list: MailItem[]) => MailItem[]) {
+    setPages(previous => ({
+      ...previous, inbox: { ...previous.inbox, items: update(previous.inbox?.items ?? []), cursors: previous.inbox?.cursors ?? {} }
+    }));
+  }
+  useEffect(() => {
+    let live = true;
+    void restoreMail(cacheKey).then(snapshot => {
+      if (!live || !snapshot || received.current) return;
+      setPages(snapshot.pages);
+      setState(snapshot.state);
+      setSources(snapshot.sources);
+      setAIAccounts(snapshot.aiAccounts);
+    });
+    return () => { live = false; };
+  }, [cacheKey]);
+  useEffect(() => {
+    if (sources) saveMail(cacheKey, { pages, sources, state, aiAccounts });
+  }, [cacheKey, pages, sources, state, aiAccounts]);
   const folder = state.folders.find((f) => f.id === view);
   const title = folder?.name || names[box];
   const account = (m: MailItem) => sources?.find((c) => c.id === m.account)?.label;
@@ -102,26 +127,27 @@ function Mail() {
   }), [subscribe]);
 
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || (!cacheKey && process.env.NEXT_PUBLIC_ZENITH_WORKER === "1")) return;
     let live = true;
     setSyncing(true);
     setError("");
-    setCursors({});
+
     // Previews are usable while the provider refresh finishes. A later
     // navigation invalidates both responses, without blocking other actions.
     const show = (data: PersonalData) => {
       if (!live) return;
-      setItems(data.mail || []);
+      received.current = true;
+      setPages(prev => mergePage(prev, box, data, "refresh"));
       setSources(data.accounts);
       if (box === "inbox") {
         setAIAccounts(data.aiAccounts ?? []);
         setFocusNotice("");
       }
-      setCursors(data.cursors || {});
       if (data.state) setState(data.state);
       setNotice(data.notice || "");
     };
-    void Promise.resolve()
+    // Give a cold restore a head start, without depending on IndexedDB availability.
+    void Promise.race([restoreMail(cacheKey), new Promise(resolve => setTimeout(resolve, 100))])
       .then(async () => {
         if (!live) return;
         show(await request({ kind: "mail", box, previews: true }, show));
@@ -135,7 +161,45 @@ function Mail() {
     return () => {
       live = false;
     };
-  }, [connected, request, box, refresh]);
+  }, [cacheKey, connected, request, box, refresh]);
+
+  async function sortAll() {
+    if (locked || syncing) return;
+    const scope = selectedAccount ? sources?.find(a => a.id === selectedAccount)?.label : "all connected accounts";
+    if (!scope || !confirm("Sort Focused and Other across " + scope + ", including older pages and messages outside the filter? OpenRouter Free will receive folder criteria, senders, subjects and short previews in batches. Each new batch uses an AI request. Only Zenith folders change. Keep Mail open.")) return;
+    stopping.current = false;
+    setSorting(true);
+    setBusy("Sorting inbox…");
+    setError("");
+    setNotice("");
+    setUndo(undefined);
+    setFilter("");
+    const failures = new Set<string>();
+    let continuation: string | undefined;
+    let moved = 0, suggested = 0;
+    const summary = () => moved + " filed · " + suggested + " new suggestions";
+    try {
+      do {
+        const data: PersonalData = await request({ kind: "sortAll", account: selectedAccount || undefined, continuation });
+        if (!data.sort || !data.state) throw new Error("Refresh Mail before trying again.");
+        for (const name of data.sort.failures) failures.add(name);
+        const batch = { ...data, sort: { ...data.sort, failures: [...failures] } };
+        setPages(prev => mergePage(prev, "inbox", batch, "sort"));
+        setState(data.state);
+        moved += data.sort.moved;
+        suggested += data.sort.suggested;
+        continuation = data.sort.continuation;
+        setBusy("Sorting… " + summary());
+      } while (continuation && !stopping.current);
+      const result = continuation ? "Stopped. " : failures.size ? "Partial sort. " : "Sorted. ";
+      setNotice(result + summary() + (failures.size ? ". Couldn’t finish " + [...failures].join(", ") + ". Check Settings and retry." : ""));
+    } catch (e) {
+      setError("Sort interrupted. " + summary() + ". " + (e as Error).message);
+    } finally {
+      setSorting(false);
+      setBusy("");
+    }
+  }
 
   async function run(action: PersonalAction, label: string, done: (data: PersonalData) => void) {
     if (locked) return;
@@ -187,6 +251,7 @@ function Mail() {
       reload(n => n + 1);
     });
   }
+  const suggestions = new Map(state.suggestions?.map(m => [messageKey(m), m.name]));
   const filed = new Set(state.filed.map((f) => messageKey(f.message)));
   const inbox = items.filter((m) => inAccount(m) && m.box === box && (box !== "inbox" || !filed.has(messageKey(m))));
   const shown = (
@@ -282,7 +347,7 @@ function Mail() {
             </Button>
           </div>
           {sources && (sources.length > 1 || selectedAccount) && (
-            <Select aria-label="Filter by account" value={selectedAccount} onChange={e => selectAccount(e.target.value)}>
+            <Select disabled={locked} aria-label="Filter by account" value={selectedAccount} onChange={e => selectAccount(e.target.value)}>
               <option value="">All accounts</option>
               {selectedAccount && !sources.some(a => a.id === selectedAccount) && <option value={selectedAccount}>Account unavailable</option>}
               {sources.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
@@ -298,13 +363,22 @@ function Mail() {
             </div>
           )}
           {!!sources?.length && (
-            <Input
-              type="search"
-              placeholder="Filter messages"
-              aria-label="Filter messages"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
+            <div className={s.searchRow}>
+              <Input
+                type="search"
+                placeholder="Filter messages"
+                aria-label="Filter messages"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+              {!folder && box === "inbox" && cacheKey && (sorting ? (
+                <Button size="sm" onClick={() => { stopping.current = true; setBusy("Stopping after this batch…"); }}>Stop</Button>
+              ) : (
+                <Button size="sm" disabled={locked || syncing || (!!selectedAccount && !sources.some(a => a.id === selectedAccount))} onClick={() => void sortAll()}>
+                  <Icon name="sparkle" size={16} /> Sort all
+                </Button>
+              ))}
+            </div>
           )}
           {busy || !connected || (syncing && !shown.length && !folder) ? (
             <p className={s.hint} role="status">
@@ -348,32 +422,37 @@ function Mail() {
                 </small>
               )}
               <div>
-                {shown.map((m) => (
-                  <MailRow
-                    key={messageKey(m)}
-                    mail={m}
-                    label={account(m) || ""}
-                    disabled={locked}
-                    unread={m.unread && !read.has(messageKey(m))}
-                    onSort={!folder && box === "inbox" ? () => file(m, "auto") : undefined}
-                    onRead={() =>
-                      void run({ kind: "read", message: ref(m) }, "Opening…", (data) => {
-                        open(data.message);
-                        setRead((prev) => new Set(prev).add(messageKey(m)));
-                      })
-                    }
-                  />
-                ))}
+                {shown.map((m) => {
+                  const suggestion = !folder && box === "inbox" && suggestions.get(messageKey(m));
+                  return <div className={s.mailEntry} key={messageKey(m)}>
+                    <MailRow
+                      mail={m}
+                      label={account(m) || ""}
+                      disabled={locked}
+                      unread={m.unread && !read.has(messageKey(m))}
+                      onSort={!folder && box === "inbox" ? () => file(m, "auto") : undefined}
+                      onRead={() =>
+                        void run({ kind: "read", message: ref(m) }, "Opening…", (data) => {
+                          open(data.message);
+                          setRead((prev) => new Set(prev).add(messageKey(m)));
+                        })
+                      }
+                    />
+                    {suggestion && (
+                      <button className={s.suggestion} disabled={locked}
+                        onClick={() => editor({ id: "", name: suggestion, description: "" })}>
+                        <Icon name="plus" size={14} /> Create folder “{suggestion}”
+                      </button>
+                    )}
+                  </div>;
+                })}
               </div>
               {!folder && !syncing && Object.keys(cursors).length > 0 && (
                 <Button
                   disabled={locked}
                   onClick={() =>
                     void run({ kind: "mail", box, cursors }, "Loading…", (data) => {
-                      setItems((prev) => [
-                        ...new Map([...prev, ...(data.mail || [])].map((m) => [messageKey(m), m])).values()
-                      ]);
-                      setCursors(data.cursors || {});
+                      setPages(prev => mergePage(prev, box, data, "append"));
                     })
                   }
                 >

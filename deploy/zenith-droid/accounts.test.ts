@@ -838,3 +838,54 @@ test("a missing Gmail header cannot silently select an older payslip", async()=>
   expect(checks).toBe(2);
   expect(filed()).toEqual([]);
 });
+
+test("Sort all follows Gmail pagination, scopes equal IDs and rejects stale continuations",async()=>{
+  const {db,send,replies}=await mailFixture(false,true);
+  const state={folders:[{id:"r",name:"Receipts",description:"Paid invoices"}],filed:[]};
+  db.prepare("INSERT INTO items VALUES (?,?)").run("mail",JSON.stringify(state));
+  let batches=0;
+  api.mockImplementation(async(url:string,init:RequestInit)=>{
+    const second=new Headers(init.headers).get("authorization")==="Bearer second";
+    if(url.endsWith("/chat/completions")){
+      const body=JSON.parse(String(init.body));
+      expect(body.provider).toEqual({data_collection:"deny",zdr:true});
+      const {folders,messages}=JSON.parse(body.messages[1].content);
+      expect(folders[0].description).toBe("Paid invoices");
+      expect(Object.keys(messages[0])).toEqual(["index","from","subject","preview"]);
+      batches++;
+      const output=messages.map((m:any)=>m.subject==="Gig"?[m.index,0,"Music"]:[m.index,1]);
+      return Response.json({choices:[{message:{content:JSON.stringify(output.reverse())}}]});
+    }
+    if(url.includes("messages?")){
+      const params=new URL(url).searchParams;
+      expect(params.get("labelIds")).toBe("INBOX");
+      if(params.has("pageToken")){
+        expect(params.get("pageToken")).toBe("older-second");
+        return Response.json({messages:[{id:"older"}]});
+      }
+      return Response.json({messages:[{id:"same"}],...(second?{nextPageToken:"older-second"}:{})});
+    }
+    expect(url).toContain("format=metadata");
+    const older=url.includes("/older?");
+    return Response.json({id:older?"older":"same",labelIds:older?["CATEGORY_PROMOTIONS"]:["IMPORTANT"],
+      payload:{headers:[{name:"Subject",value:second&&!older?"Gig":"Paid invoice"}]}});
+  });
+  const call=async(action:object)=>{
+    await send({type:"personal.request",workspaceId:"default",requestId:"batch",action});
+    return replies.at(-1);
+  };
+  const first=(await call({kind:"sortAll"})).data;
+  expect(first.sort).toMatchObject({moved:1,suggested:1,failures:[]});
+  expect(first.state.suggestions[0].account).not.toBe(first.state.filed[0].message.account);
+  const continuation=first.sort.continuation;
+  expect(continuation).toBeTruthy();
+  expect((await call({kind:"sortAll",continuation:"forged"})).error).toContain("changed");
+  const last=(await call({kind:"sortAll",continuation})).data;
+  expect(last.sort.continuation).toBeUndefined();
+  expect(last.state.filed.map((x:any)=>x.message.id)).toEqual(["same","older"]);
+  expect(last.state.suggestions).toEqual([{account:first.accounts[1].id,id:"same",name:"Music"}]);
+  expect((await call({kind:"sortAll",continuation})).error).toContain("changed");
+  expect((await call({kind:"sortAll",account:first.accounts[0].id})).data.sort.moved).toBe(0);
+  expect(batches).toBe(2);
+  expect((await call({kind:"folder",name:"Music",description:"Concerts"})).data.state.suggestions).toBeUndefined();
+});

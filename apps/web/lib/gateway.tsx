@@ -1,4 +1,5 @@
 "use client";
+import { restoreMail } from "../features/personal/mail-cache";
 
 /**
  * One live connection to the Sibyl gateway, shared by every screen.
@@ -293,6 +294,7 @@ export function GatewayProvider({ children }: { children: ReactNode }) {
           setCatalog(message.catalog);
           setSettings(message.settings);
           setCapabilities(message.capabilities);
+          if (personalWorker && message.capabilities.mailCacheKey) void restoreMail(message.capabilities.mailCacheKey);
           if (!storedSettingsAppliedRef.current) {
             storedSettingsAppliedRef.current = true;
             const patch = storedPatch(readStoredSettings(), message.catalog, message.settings, message.capabilities.voiceEngines, message.capabilities.speech);

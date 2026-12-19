@@ -431,3 +431,34 @@
     padding: 10px 0 0;
   }
 }
+
+.searchRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.searchRow input {
+  min-width: 0;
+}
+.mailEntry {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 119px;
+  border-bottom: 1px solid var(--border);
+}
+.mailEntry .swipe {
+  border: 0;
+}
+.suggestion {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 44px;
+  text-align: left;
+  padding: 4px;
+  background: transparent;
+  color: var(--purple);
+  border: none;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

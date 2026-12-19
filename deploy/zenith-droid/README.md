@@ -62,9 +62,15 @@ Gmail searches request at most two message headers at once per account. Zenith r
 
 After a failed move, say **Try again** in the same chat within 24 hours to search your mail again. Only consecutive retries can refer back to that instruction. A new topic, a completed move or a review decision ends that sequence.
 
-Mail can reuse a first page of previews from the same private workspace for up to 90 seconds in Worker memory. The current folder and priority decisions are applied separately. Each visit refreshes from the connected providers. Opening a message loads its body on demand.
-
 For other edits, check the proposal and tap **Approve** or **Decline**. Proposals expire after ten minutes and are replaced by the next successful chat turn. Times use the device time zone, with Pacific/Auckland as the fallback. Review the actual date, duration and time zone before approval. These changes stay inside Zenith. Ask Me cannot send or delete mail, update remote folders or write to external calendars. Matching happens on the Worker. The chat provider sees the request and chat context, so avoid typing sensitive details.
+
+## Mail previews and sorting
+
+Previously loaded pages appear on return to Mail while the inbox refreshes. Zenith also saves an encrypted preview snapshot in IndexedDB for reopening the app after the same sign-in is authenticated. A new login or a change to the linked mailboxes changes the key. Opened bodies, credentials and pagination tokens stay out of that snapshot. The Worker can provide first-page previews for 90 seconds and refreshes from the provider on each visit.
+
+**Mail → Inbox → Sort all** scans Focused and Other, including older pages. Select an account to limit the run. The search filter only affects what is displayed. Leave Mail open or tap Stop to finish the current batch. Filing is private to Zenith. You can return a filed message to Inbox from its folder.
+
+After confirmation, each batch with undecided messages shares folder names and criteria plus up to 160 sender characters, 300 subject characters and 280 preview characters per message with OpenRouter Free. A batch covers up to two provider pages (at most 30 messages). Zenith reports any mailbox it could not finish. If a quota or AI error stops a run, completed batches stay saved. Retry with Sort all. Zenith skips filed mail and reuses existing suggestions until folders change. An unmatched message stays in Inbox with a proposed folder name. Tap it to edit and save a new folder, then sort again to apply the new criteria.
 
 ## Focused and Other
 

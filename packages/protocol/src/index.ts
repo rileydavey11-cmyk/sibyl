@@ -332,6 +332,7 @@ const KEY_CHECKS = ["checking", "missing", "format", "rejected", "busy", "unreac
 export type OpenRouterCheck = (typeof KEY_CHECKS)[number];
 
 export interface SessionCapabilities {
+  mailCacheKey?: string;
   openRouterCheck?: OpenRouterCheck;
   provider: string;
   /** Verified at the gateway. Never send credentials or account details to the picker. */
@@ -1136,6 +1137,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
       settings: settings as SessionSettings,
       capabilities: {
         provider: caps.provider,
+        ...(typeof caps.mailCacheKey === "string" && /^[0-9a-f]{32}$/.test(caps.mailCacheKey) ? { mailCacheKey: caps.mailCacheKey } : {}),
         ...(isEnum(caps.openRouterCheck, KEY_CHECKS) ? { openRouterCheck: caps.openRouterCheck } : {}),
         ...(isRecord(caps.chatProviders) ? { chatProviders: {
           openrouter: caps.chatProviders.openrouter === true,
