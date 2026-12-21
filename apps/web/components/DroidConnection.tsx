@@ -1,15 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Card, Checkbox, Field, Input, Muted, Select, Stack } from "./ui";
 
 export type DroidStatus = { name: string; mail: boolean; cloudRun?: boolean; blocked?: string };
 type Computer = { id: string; name: string };
 
-export function DroidConnection({ project, link, active }: { project?: string; link?: DroidStatus; active: boolean }) {
+type Props = { project?: string; setupCommand?: string; link?: DroidStatus; active: boolean };
+
+export function DroidConnection({ project, setupCommand, link, active }: Props) {
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    current.current?.abort();
+    current.current = null;
+  }, []);
   const key = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"factory" | "run">("factory");
-  const [command, setCommand] = useState("");
   const [copied, setCopied] = useState(false);
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -23,8 +29,8 @@ export function DroidConnection({ project, link, active }: { project?: string; l
     setComputers([]);
     setError("");
   }
-  async function submit(action: "setup-run" | "check-run" | "connect-run" | "computers" | "connect" | "mail" | "disconnect") {
-    if (pending) return;
+  async function submit(action: "check-run" | "connect-run" | "computers" | "connect" | "mail" | "disconnect") {
+    if (current.current) return;
     const body = new URLSearchParams();
     if (action === "computers" || action === "connect" || action === "connect-run") {
       body.set("key", key.current?.value.trim() || "");
@@ -39,21 +45,33 @@ export function DroidConnection({ project, link, active }: { project?: string; l
     } else {
       body.set("service", "cloud-run");
     }
+    const controller = new AbortController();
+    current.current = controller;
+    const testing = action === "connect-run" || action === "connect";
+    const timeout = window.setTimeout(() => {
+      if (current.current !== controller) return;
+      current.current = null;
+      controller.abort();
+      setPending("");
+      setError(action === "check-run" ? "Cloud Run didn’t respond. Check that deployment finished, then try again."
+        : testing ? "Droid’s test may still finish. Refresh Settings before retrying."
+        : "No response. Refresh Settings and check the connection.");
+    }, testing ? 125000 : action === "check-run" ? 30000 : 20000);
     setPending(action);
     setError("");
     try {
       const res = await fetch("/gateway/api/connect/droid/" + action, {
-        method: "POST", body, cache: "no-store", redirect: "error"
+        method: "POST", body, signal: controller.signal, cache: "no-store", redirect: "error"
       });
-      const data = await res.json() as { error?: string; ok?: boolean; computers?: Computer[]; command?: string; ready?: boolean };
+      const data = await res.json() as { error?: string; ok?: boolean; computers?: Computer[]; ready?: boolean };
+      if (current.current !== controller) return;
       if (!res.ok) {
         setError(data.error || "Sign in again and retry.");
         return;
       }
-      if (action === "setup-run") {
-        setCommand(data.command || "");
-      } else if (action === "check-run") {
-        setReady(!!data.ready);
+      if (action === "check-run") {
+        if (data.ready) setReady(true);
+        else setError("Couldn’t verify Cloud Run. Check the deployment and try again.");
       } else if (action === "computers") {
         setComputers(data.computers ?? []);
         if (!data.computers?.length)
@@ -63,20 +81,31 @@ export function DroidConnection({ project, link, active }: { project?: string; l
         location.replace("/settings?connection=" + (action.startsWith("connect") ? "droid" : action === "mail" ? "mailSaved" : "disconnected"));
       }
     } catch {
-      setError("Couldn’t confirm the change. Refresh Settings before trying again.");
+      if (current.current === controller)
+        setError("Couldn’t confirm the change. Refresh Settings before trying again.");
     } finally {
-      setPending("");
+      window.clearTimeout(timeout);
+      if (current.current === controller) {
+        current.current = null;
+        setPending("");
+      }
     }
   }
 
   function start(route: "factory" | "run") {
     reset();
     setMode(route);
-    setCommand("");
     setReady(false);
     setCopied(false);
     setEditing(true);
-    if (route === "run") void submit("setup-run");
+  }
+
+  function cancel() {
+    current.current?.abort();
+    current.current = null;
+    setPending("");
+    reset();
+    setEditing(false);
   }
   const busy = !!pending;
   return (
@@ -90,21 +119,23 @@ export function DroidConnection({ project, link, active }: { project?: string; l
               <>
                 <strong>Google Cloud Run</strong>
                 <Muted>One-time setup for Google project {project}. This uses Droid Pro without starting a Factory computer. Google requires billing and may charge for requests, storage and traffic.</Muted>
-                {command && <>
+                {setupCommand ? <>
                   <Muted>Copy the command, open Google Cloud Shell and paste it at the prompt. Check the project name before entering Y. You won’t need your Factory key in the terminal.</Muted>
                   <Button disabled={busy} onClick={async () => {
-                    try { await navigator.clipboard.writeText(command); setCopied(true); }
+                    try { await navigator.clipboard.writeText(setupCommand); setCopied(true); }
                     catch { setError("Select and copy the command below."); }
                   }}>{copied ? "Copied" : "Copy setup command"}</Button>
                   <details><summary>View command</summary>
-                    <pre style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere",fontSize:12,userSelect:"all"}}>{command}</pre>
+                    <pre style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere",fontSize:12,userSelect:"all"}}>{setupCommand}</pre>
                   </details>
                   <a href={"https://shell.cloud.google.com/?project=" + project} target="_blank" rel="noreferrer">Open Google Cloud Shell ↗</a>
                   <Button disabled={busy} variant="primary" onClick={() => void submit("check-run")}>
                     {busy ? "Checking…" : "Check Cloud Run"}
                   </Button>
+                </> : <>
+                  <span role="alert">Setup command unavailable. Reload Settings to try again.</span>
+                  <Button onClick={() => location.reload()}>Reload Settings</Button>
                 </>}
-                {pending==="setup-run" && <Muted>Preparing setup…</Muted>}
               </>
             ) : <>
             {mode==="run" ? <Muted>Cloud Run is paired. Each request runs Droid in an isolated working directory on your Google service. Your key and prompt are sent there for processing.</Muted> :
@@ -138,7 +169,7 @@ export function DroidConnection({ project, link, active }: { project?: string; l
               </Button>
             )}
             </>}
-            <Button variant="ghost" disabled={busy} onClick={() => { reset(); setEditing(false); }}>Cancel</Button>
+            <Button variant="ghost" disabled={busy && pending !== "check-run" && pending !== "computers"} onClick={cancel}>Cancel</Button>
           </>
         ) : (
           <>

@@ -51,6 +51,7 @@ type Connections = {
   googleNotice?: string;
   droid?: DroidStatus;
   runProject?: string;
+  runCommand?: string;
   router: "personal" | "server" | null;
   invites?: { email: string; active: boolean }[];
 };
@@ -120,6 +121,7 @@ function CloudSettings() {
   const gateway = useGateway();
   const shell = useShell();
   const [accounts, setAccounts] = useState<Connections>();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState("");
   const [origin, setOrigin] = useState("");
   useEffect(() => {
@@ -132,7 +134,14 @@ function CloudSettings() {
       if (document.hidden) return;
       abort?.abort();
       abort = new AbortController();
-      const { signal } = abort;
+      const controller = abort;
+      const { signal } = controller;
+      setLoadFailed(false);
+      const timeout = window.setTimeout(() => {
+        if (signal.aborted) return;
+        controller.abort();
+        setLoadFailed(true);
+      }, 15000);
       try {
         const response = await fetch("/gateway/api/connections", { signal, cache: "no-store" });
         if (response.status === 401 || response.redirected) {
@@ -146,7 +155,9 @@ function CloudSettings() {
         const saved = data.googleNotice;
         setNotice((initial && message) || (saved && Object.hasOwn(notices, saved) && notices[saved]) || "");
       } catch {
-        if (!signal.aborted) setNotice(message || "Couldn’t load accounts. Refresh or sign in again.");
+        if (!signal.aborted) setLoadFailed(true);
+      } finally {
+        window.clearTimeout(timeout);
       }
     }
     void load(true);
@@ -169,6 +180,10 @@ function CloudSettings() {
     <ScreenFrame title="Settings">
       <Stack gap={16}>
         {notice && <div role="status">{notice}</div>}
+        {loadFailed && <>
+          <div role="alert">Couldn’t refresh account settings. Check your connection and try again.</div>
+          <Button onClick={() => location.reload()}>Reload Settings</Button>
+        </>}
         <Card>
           <Stack gap={12}>
             <strong>Mail &amp; calendars</strong>
@@ -343,7 +358,7 @@ function CloudSettings() {
             )}
           </Stack>
         </Card>
-        {accounts && <DroidConnection project={accounts.runProject} link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
+        {accounts && <DroidConnection project={accounts.runProject} setupCommand={accounts.runCommand} link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
         {accounts?.owner && (
           <Card>
             <Stack gap={12}>

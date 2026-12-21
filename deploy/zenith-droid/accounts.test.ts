@@ -1022,6 +1022,33 @@ test("Factory Pro without permission to read messages never unlocks or saves a k
   } finally { vi.useRealTimers(); }
 });
 
+test("owner Settings carries a stable Cloud Run command without an extra request or a private token", async () => {
+  const { env, call, owner, login, spaces } = setup();
+  env.GOOGLE_CLIENT_ID = "123456789012-test.apps.googleusercontent.com";
+  const session = await owner();
+  const response = await call(settings, session);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const payload = await response.json() as { runCommand: string };
+  expect(payload.runCommand).toContain("bash setup.sh 123456789012 ");
+  expect(await (await call(settings, session)).json()).toMatchObject({ runCommand: payload.runCommand });
+  expect(api).not.toHaveBeenCalled();
+  const { db } = spaces.get("owner")!;
+  const row = db.prepare("SELECT value FROM items WHERE key='runPair'").get()!;
+  const pair = await unseal<{ token: string }>(env, "owner", "cloud-run", JSON.parse(String(row.value)));
+  expect(payload.runCommand).toContain(await hash(pair.token));
+  expect(JSON.stringify(payload)).not.toContain(pair.token);
+  await call(callback + "invite", session, { email });
+  const guest = await (await call(settings, cookie(await login()))).json();
+  expect(guest).not.toHaveProperty("runProject");
+  expect(guest).not.toHaveProperty("runCommand");
+
+  db.prepare("UPDATE items SET value=? WHERE key='runPair'").run(JSON.stringify("unreadable"));
+  const degraded = await (await call(settings, session)).json();
+  expect(degraded).toMatchObject({ runProject: "123456789012", router: "server" });
+  expect(degraded).not.toHaveProperty("runCommand");
+  expect(db.prepare("SELECT value FROM items WHERE key='runPair'").get()?.value).toBe(JSON.stringify("unreadable"));
+});
+
 test("Cloud Run checks the owner's pinned service before any Factory key and never calls Factory computers", async()=>{
   const {env,owner,call,spaces,login}=setup();
   env.GOOGLE_CLIENT_ID="123456789012-test.apps.googleusercontent.com";

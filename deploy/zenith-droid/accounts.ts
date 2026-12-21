@@ -132,6 +132,13 @@ export class Accounts {
     return this.pairing;
   }
 
+  // Include the public installer in the owner's private Settings response.
+  // No Google or Factory request is needed to open the setup panel.
+  private async runCommand(project: string) {
+    const pair = await this.runTarget(project);
+    return setupCommand(project, await hash(pair.token));
+  }
+
   private testing = false;
   private async connectDroid(action: string, request: Request, id: string, browser: string) {
     const form = await smallForm(request);
@@ -158,8 +165,9 @@ export class Accounts {
     if (useRun || action==="setup-run" || action==="check-run") {
       if (!project) return denied();
       try {
+        // Keep older open tabs working until they reload.
+        if (action === "setup-run") return result({ command: await this.runCommand(project) });
         const pair = await this.runTarget(project);
-        if (action==="setup-run") return result({command:setupCommand(project,await hash(pair.token))});
         // Probe before sending credentials, including when the UI check is skipped.
         await cloudRun(pair,request.signal);
         if (!current()) return denied();
@@ -218,9 +226,13 @@ export class Accounts {
       const droid = this.droid();
       const google = rows.find((r) => r.provider === "google")?.token;
       const attempt = this.store.get<{ browser: string; notice: string; until: number }>("googleAttempt");
+      const project = owner ? runProject(this.env) : undefined;
+      // An unavailable pairing must not take down unrelated account settings.
+      const runCommand = project ? await this.runCommand(project).catch(() => undefined) : undefined;
       return result({
         owner,
-        runProject: owner ? runProject(this.env) : undefined,
+        runProject: project,
+        runCommand,
         droid: droid && { cloudRun:droid.cloudRun, name: droid.name, mail: droid.mail, blocked: droid.blocked },
         canRestore: owner && !!this.env.OPENROUTER_API_KEY,
         googleReady: googleReady(this.env),
