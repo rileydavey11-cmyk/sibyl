@@ -48,17 +48,21 @@ function answer(messages: Message[], messageId: string) {
   return text;
 }
 
-export async function run(key: string, body: object, signal: AbortSignal, expectedComputer?: string) {
+export async function run(key: string, body: object, signal: AbortSignal, expectedComputer?: string, accepted?: () => void) {
   // A second POST could charge twice. Retry only reads, including initial 404s.
   const start = await factory(key, "/droid/execute", signal, body);
   const { sessionId, messageId, computerId } = await start.json() as Record<string, unknown>;
   if (!validId(sessionId) || !validId(messageId) || !validId(computerId)) throw new Failure("invalid_session");
   if (expectedComputer && computerId !== expectedComputer) throw new Failure("invalid_session");
+  accepted?.();
   const session = "/sessions/" + encodeURIComponent(sessionId);
   const query = "?computerId=" + encodeURIComponent(computerId);
   // Bound both elapsed time and subrequests (1 + 22 * 2 < 50 on Workers Free).
   for (let i = 0; i < 22; i++) {
-    await wait(signal, expectedComputer && i < 4 ? 1500 : 5000);
+    // Longer app turns can run for five minutes without exhausting the
+    // Worker subrequest budget. Keep quick replies and the relay responsive.
+    const delay = accepted && i>=8 ? 23000 : expectedComputer && i<4 ? 1500 : 5000;
+    await wait(signal, delay);
     try {
       const state = await factory(key, session + query, signal);
       const { status } = await state.json() as { status: string };

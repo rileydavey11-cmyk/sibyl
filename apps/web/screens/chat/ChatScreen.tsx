@@ -22,6 +22,7 @@ import { openWorkspace } from "../../components/WorkspaceLink";
 import { IndigoWave } from "../../components/IndigoWave";
 import { Composer } from "../../components/Composer";
 import { providerLocked } from "../../lib/chat-providers";
+import { DroidUsage } from "../../components/DroidUsage";
 import { FreeUsageBar } from "../../components/FreeUsageBar";
 import { QueueStack, type QueuedMessage } from "../../components/QueueStack";
 import { Sidebar } from "../../components/Sidebar";
@@ -225,7 +226,9 @@ export function ChatScreen({ active }: { active: boolean }) {
     activePresetId
   } = gateway;
   const droid = settings?.chatProvider === "droid";
-  const locked = providerLocked(gateway.capabilities, settings?.chatProvider);
+  const agentModel = gateway.agents.selectedAgentId ? gateway.capabilities?.activityModels?.agents : undefined;
+  const usingDroid = agentModel ? agentModel!=="openrouter" : droid;
+  const locked = providerLocked(gateway.capabilities, agentModel ? (usingDroid?"droid":"openrouter") : settings?.chatProvider);
   const chatOnly = locked || droid || activePresetId === "free";
   const router = useRouter();
   const pathname = usePathname() ?? "/";
@@ -2776,7 +2779,10 @@ export function ChatScreen({ active }: { active: boolean }) {
                 onSendTogether={sendQueueTogether}
                 onClear={() => setQueue([])}
               />
-              {!locked && activePresetId === "free" ? (
+              {agentModel && <small>Agent · {agentModel==="openrouter" ? "OpenRouter Free" : gateway.capabilities?.droidModels?.find(m=>m.id===agentModel)?.label ?? agentModel}</small>}
+              {active && !locked && usingDroid && gateway.capabilities?.droidComputer ? (
+                <DroidUsage compact busy={Boolean(activeRequestId)} />
+              ) : !locked && !usingDroid && (activePresetId === "free" || agentModel==="openrouter") ? (
                 <FreeUsageBar quota={usage?.freeRequests} connected={connected} refresh={gateway.requestUsage} />
               ) : null}
               <Composer

@@ -9,6 +9,8 @@ import type { Place } from "../lib/routes";
 import { useShell } from "./AppFrame";
 import { ScreenFrame } from "./ScreenFrame";
 import { Button, ButtonLink, Card, Input, Muted, Stack } from "./ui";
+import type { ActivitySettings } from "@open-gpt-live/protocol";
+import { ActivityModels } from "./DroidUsage";
 import { DroidConnection, type DroidStatus } from "./DroidConnection";
 import { FreeUsageBar } from "./FreeUsageBar";
 import { providerLocked, openRouterStatus } from "../lib/chat-providers";
@@ -50,6 +52,7 @@ type Connections = {
   }[];
   googleNotice?: string;
   droid?: DroidStatus;
+  activitySettings?: ActivitySettings;
   runProject?: string;
   runCommand?: string;
   router: "personal" | "server" | null;
@@ -60,6 +63,7 @@ const notices: Record<string, string> = {
   removed: "Workspace access removed.",
   invalid: "Check the address. It may already have access.",
   droid: "Droid connected. Select a model in Ask Me.",
+  modelsSaved: "Model choices saved.",
   mailSaved: "Mail provider updated.",
   restored: "Using the original OpenRouter connection.",
   google: "Google connected.",
@@ -359,6 +363,8 @@ function CloudSettings() {
           </Stack>
         </Card>
         {accounts && <DroidConnection project={accounts.runProject} setupCommand={accounts.runCommand} link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
+        {accounts?.droid && !accounts.droid.blocked && accounts.activitySettings &&
+          <ActivityModels settings={accounts.activitySettings} cloudRun={accounts.droid.cloudRun} />}
         {accounts?.owner && (
           <Card>
             <Stack gap={12}>

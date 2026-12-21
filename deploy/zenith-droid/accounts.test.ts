@@ -1098,3 +1098,60 @@ test("Cloud Run checks the owner's pinned service before any Factory key and nev
   await call(droidRoute+"disconnect",session,{});
   expect((await state()).droid).toBeUndefined();
 });
+
+test("Factory model choices persist, respect consent, route edits independently and isolate usage",async()=>{
+  vi.useFakeTimers();
+  try {
+    const {spaces,env,call,owner,login}=setup();
+    const session=await owner();
+    const post=(action:string,params:Record<string,string>)=>call(droidRoute+action,session,params);
+    const choices={agents:"gpt-6.2-sol",chat:"free",bulk:"glm-5.3",focus:"free",sort:"auto",edits:"claude-haiku-5-5",projects:"auto",resetDay:"22",allow:"yes"};
+    expect((await post("preferences",choices)).ok).toBe(false);
+    const {db,space}=spaces.get("owner")!;
+    const put=(key:string,data:unknown)=>db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run(key,JSON.stringify(data));
+    const encrypted=await seal(env,"owner","droid",{key:droidForm.key,computerId:"cloud"});
+    put("droid",{encrypted,mail:false,name:"Test"});
+    put("factoryScope","owner");
+    for (const changes of [{allow:"no"},{agents:"invalid"},{chat:"invalid"},{resetDay:"0"}])
+      expect((await post("preferences",{...choices,...changes})).status).toBe(400);
+    expect((await post("preferences",choices)).ok).toBe(true);
+    const config=await (await call(settings,session)).json() as any;
+    expect(config.activitySettings).toMatchObject({resetDay:22,choices:{agents:"gpt-6.2-sol",bulk:"glm-5.3",focus:"free",edits:"claude-haiku-5-5"}});
+    let attachment:any={id:"ws",scope:"owner",browser:"test",expires:Date.now()+300000,check:"ready",chat:"x",droid:false};
+    const replies:any[]=[];
+    const ws:any={deserializeAttachment:()=>({...attachment}),serializeAttachment:(s:object)=>attachment=s,send:(message:string)=>replies.push(JSON.parse(message))};
+    const send=(type:string,fields:object={})=>space.webSocketMessage(ws,JSON.stringify({type,...fields}));
+    await send("session.start");
+    expect(replies.at(-1).capabilities.activityModels).toEqual({focus:"openrouter",bulk:"glm-5.3",sort:"openrouter",agents:"gpt-6.2-sol"});
+    await send("session.update",{settings:{chatProvider:"droid",droidModelId:"gpt-6.2-sol"}});
+    expect(replies.at(-1).capabilities.activityModels).toMatchObject({focus:"openrouter",bulk:"glm-5.3",sort:"gpt-6-luna"});
+    await send("session.update",{settings:{chatProvider:"openrouter"}});
+    api.mockResolvedValueOnce(accepted()).mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(transcript("What time?"));
+    const edit=send("user.text",{text:"Create a calendar event tomorrow",requestId:"r"});
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(api.mock.calls[0][1].body).model).toBe("claude-haiku-5-5");
+    await vi.advanceTimersByTimeAsync(2000);
+    await edit;
+    const usage=await (await post("usage",{})).json() as any;
+    expect(usage.activities.edits).toBeGreaterThan(0);
+    expect(JSON.stringify(usage)).not.toContain(droidForm.key);
+    api.mockResolvedValueOnce(Response.json({computers:[{id:"cloud",name:"Test",status:"active",providerType:"e2b",providerStatus:"paused"}]}));
+    await space.alarm();
+    expect((await (await post("usage",{})).json() as any).state).toBe("paused");
+    expect(api.mock.calls.at(-1)[0]).toMatch(/computers$/);
+    const at=Date.now();
+    put("factoryMeter",{since:at,checked:at,state:"paused",days:{[Math.floor(at/86400000)]:{idle:35*3600000,activities:{}}},waiting:{}});
+    expect((await post("preferences",{...choices,fallback:"yes",chat:"gpt-6-luna"})).ok).toBe(true);
+    await send("session.update",{settings:{chatProvider:"droid"}});
+    api.mockResolvedValueOnce(Response.json({choices:[{message:{content:"Hello"}}]})).mockResolvedValueOnce(Response.json({data:{label:"Free"}}));
+    await send("user.text",{requestId:"two",text:"Hello"});
+    expect(api.mock.calls[4][0]).toContain("openrouter.ai/api/v1/chat/completions");
+    expect(replies.some(r=>r.delta==="Hello")).toBe(true);
+    await call(callback+"invite",session,{email});
+    const guest=cookie(await login());
+    expect((await call(droidRoute+"usage",guest,{})).ok).toBe(false);
+    expect((await call(droidRoute+"preferences",guest,choices)).ok).toBe(false);
+    expect((await post("disconnect",{})).ok).toBe(true);
+    expect(db.prepare("SELECT * FROM items WHERE key in ('factoryScope','activitySettings','factoryMeter')").all()).toEqual([]);
+  } finally {vi.useRealTimers();}
+});

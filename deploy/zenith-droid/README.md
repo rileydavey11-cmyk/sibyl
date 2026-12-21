@@ -42,11 +42,28 @@ The app owner sets up one Microsoft client. Confirm your workplace allows Zenith
 
 ## Factory Droid on iPhone
 
+### Factory computer for each workspace
+
+This setup runs entirely through the hosted Worker. No Mac, relay token or extra Worker secrets are required. Each invited user connects their own Factory account. Factory limits [reading session messages](https://docs.factory.com/api-reference/sessions) to selected organisations. A Pro subscription alone does not guarantee access.
+
+1. In [Factory](https://app.factory.ai), open **Settings → Droid Computers**. Create a clean, dedicated [cloud computer](https://docs.factory.com/droid-computers/overview). Skip repositories, connectors, private files and secrets. Wait until active. Droid can use tools on the computer even when instructed to reply only with text.
+2. Create a [Factory API key](https://app.factory.ai/settings/api-keys) with access to list computers, execute Droid and read sessions and messages. Paste it only into **Zenith → More → Settings → Factory Droid → Use a Factory computer**. Choose **Find cloud computers**, then select the dedicated computer.
+3. **Test & use Droid** sends a short GPT-6 Luna prompt. Model and cloud computer usage may count against your plan or incur charges. Only a successful reply saves the encrypted credential and activates Droid. If Factory denies message access, ask Factory about enabling it. OpenRouter remains available separately.
+4. Use the Ask Me model selector to change models or return to OpenRouter. Every remote request starts a fresh Factory session. Factory can retain prompts, conversation context and replies. Stopping a request in Zenith stops waiting for a reply. The remote session may still run.
+5. Under **Models by activity**, choose Ask Me, agent chats, AI edits, project organisation, AI focus, single-message sorting and Sort all independently. Save the choices. Mail defaults to OpenRouter Free. Confirm before allowing Droid to receive mail excerpts and sorting rules. Mail may contain malicious instructions, so use an isolated computer.
+6. **Disconnect Droid** clears the saved credential, model choices and hour estimate. Revoke the key in Factory to invalidate it there. Pairing again requires a new test and resets model choices.
+
+### Estimated computer hours
+
+The Ask Me bar and Settings estimate awake time for a 35-hour monthly budget. Set the UTC renewal day to match the plan. Zenith samples the selected computer about once a minute while running. Time waiting for simultaneous replies is divided between activities. Time awake between them appears separately. Long gaps in status reporting are excluded. The estimate can miss prior usage, activity outside Zenith and changes between checks. Check Factory for the actual bill and model usage.
+
+The meter shows warnings at 75%, 90%, 95% and 100% and projects the cycle total after a day. Optional fallback routes new requests to OpenRouter Free at the estimated limit. It defaults to off. A failed request is never automatically sent to another provider. Fallback cannot stop a remote computer or enforce a billing cap.
+
 ### Google Cloud Run for the owner
 
 This option keeps the web app on Cloudflare. Google runs the pinned Linux Droid CLI on demand. The connector does not call the Factory Computers, Sessions or Execute APIs. Factory still provides inference and applies account usage limits. Cloud Run, outbound traffic and Artifact Registry storage can cost money. Billing must be active on the Google project. The installer does not link a billing account.
 
-1. Sign in to the original owner workspace. Select **More → Settings → Factory Droid → Set up Cloud Run**. The Worker derives the project number from its existing Google OAuth client ID. Only the owner sees setup to prevent guests spending the owner's Google compute allowance.
+1. Sign in to the original owner workspace. Select **More → Settings → Factory Droid → Alternative · Google Cloud Run → Set up Cloud Run**. The Worker derives the project number from its existing Google OAuth client ID. Only the owner sees setup to prevent guests spending the owner's Google compute allowance.
 2. **Copy setup command** and open **Google Cloud Shell**. Run the command once. Check the project and type **y** if you accept the setup. It checks the installer files against the Worker’s release digest before running. No Factory key or private Worker token is in the command. If billing is off the installer stops without deploying.
 3. The installer enables Cloud Run, Artifact Registry and IAM, builds a Docker image in Cloud Shell, creates a dedicated runtime identity without project roles and deploys `zenith-inference` in `us-central1`. A public HTTPS endpoint with app authentication allows the Worker to connect. Only a verifier is in its environment. Requests require the random bearer token encrypted in the owner's Worker storage. Requests can incur costs even if rejected. Scaling starts at zero with a maximum setting of one instance and one concurrent request. These limits are not a spending cap.
 4. Return to **Check Cloud Run**. After pairing, paste a [Factory API key](https://app.factory.ai/settings/api-keys) in Zenith and choose **Test & use Droid**. One short Luna request tests the actual account. Check **Factory → Settings → Usage** before enabling Mail. Successful tests replace the previous Droid connection and turn Droid mail processing off. OpenRouter is still available.
@@ -54,17 +71,6 @@ This option keeps the web app on Cloudflare. Google runs the pinned Linux Droid 
 6. **Disconnect Droid** removes the saved Factory key. Revoke it in Factory if appropriate. To stop Google costs, remove the `zenith-inference` Cloud Run service, its Artifact Registry repository and the `zenith-runtime` service account when no longer needed. Do not remove the Google project used for mail and sign-in.
 
 For releases that change the installer, refresh the digest in `cloud-run.ts` with `cat setup.sh Dockerfile server.mjs | sha256sum` in `deploy/zenith-run`. Run `node --test deploy/zenith-run/server.test.mjs` from the repository root.
-
-### Factory computer for each workspace
-
-This setup runs entirely through the hosted Worker. No Mac, relay token or extra Worker secrets are required. Each invited user connects their own Factory account. Factory limits [reading session messages](https://docs.factory.com/api-reference/sessions) to selected organisations. A Pro subscription alone does not guarantee access.
-
-1. In [Factory](https://app.factory.ai), open **Settings → Droid Computers**. Create a clean, dedicated [cloud computer](https://docs.factory.com/droid-computers/overview). Skip repositories, connectors, private files and secrets. Wait until active. Droid can use tools on the computer even when instructed to reply only with text.
-2. Create a [Factory API key](https://app.factory.ai/settings/api-keys) with access to list computers, execute Droid and read sessions and messages. Paste it only into **Zenith → More → Settings → Factory Droid → Connect Droid**. Choose **Find cloud computers**, then select the dedicated computer.
-3. **Test & use Droid** sends a short GPT-6 Luna prompt. Model and cloud computer usage may count against your plan or incur charges. Only a successful reply saves the encrypted credential and activates Droid. If Factory denies message access, ask Factory about enabling it. OpenRouter remains available separately.
-4. Use the Ask Me model selector to change models or return to OpenRouter. Every remote request starts a fresh Factory session. Factory can retain prompts, conversation context and replies. Stopping a request in Zenith stops waiting for a reply. The remote session may still run.
-5. Mail stays on OpenRouter Free unless you enable **Use GPT-6 Luna for Mail when Droid is selected** and select Droid. This applies to sorting and any mailboxes with AI focus enabled. Email can contain malicious instructions. Only opt in on an isolated computer. A failed Droid request never automatically resends the prompt to OpenRouter.
-6. **Disconnect Droid** removes the stored credential and preference. Revoke the key in Factory to invalidate it there. Reconnecting requires a new test and turns off Droid for Mail.
 
 ## Scope and data
 

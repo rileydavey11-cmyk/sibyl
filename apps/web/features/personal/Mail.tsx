@@ -55,8 +55,10 @@ function Mail({ cacheKey }: { cacheKey: string }) {
   const [state, setState] = useState<MailState>(initial?.state ?? { folders: [], filed: [] });
   const [sources, setSources] = useState<PersonalData["accounts"]>(initial?.sources);
   const { subscribe, settings, capabilities } = useGateway();
-  const droidMail = settings?.chatProvider === "droid" && capabilities?.droidMail;
-  const provider = droidMail ? "Factory Droid (GPT-6 Luna)" : "OpenRouter Free";
+  function providerFor(key:"focus"|"sort"|"bulk") {
+    const id=capabilities?.activityModels?.[key] ?? (settings?.chatProvider==="droid" && capabilities?.droidMail ? "gpt-6-luna" : "openrouter");
+    return id==="openrouter" ? "OpenRouter Free" : "Factory Droid ("+(capabilities?.droidModels?.find(m=>m.id===id)?.label ?? id)+")";
+  }
   const [focusSettings, showFocus] = useState(false);
   const [aiAccounts, setAIAccounts] = useState<string[]>(initial?.aiAccounts ?? []);
   const [focusNotice, setFocusNotice] = useState("");
@@ -172,7 +174,7 @@ function Mail({ cacheKey }: { cacheKey: string }) {
   async function sortAll() {
     if (locked || syncing) return;
     const scope = selectedAccount ? sources?.find(a => a.id === selectedAccount)?.label : "all connected accounts";
-    if (!scope || !confirm("Sort Focused and Other across " + scope + ", including older pages and messages outside the filter? " + provider + " will receive folder criteria, senders, subjects and short previews in batches. Each new batch uses an AI request. " + (droidMail ? "Factory may charge for usage. " : "") + "Only Zenith folders change. Keep Mail open.")) return;
+    if (!scope || !confirm("Sort Focused and Other across " + scope + ", including older pages and messages outside the filter? " + providerFor("bulk") + " will receive folder criteria, senders, subjects and short previews in batches. Each new batch uses an AI request. " + (providerFor("bulk")!=="OpenRouter Free" ? "Factory may charge for usage. " : "") + "Only Zenith folders change. Keep Mail open.")) return;
     stopping.current = false;
     setSorting(true);
     setBusy("Sorting inbox…");
@@ -240,7 +242,7 @@ function Mail({ cacheKey }: { cacheKey: string }) {
       return;
     }
     if (target === "auto" && process.env.NEXT_PUBLIC_ZENITH_WORKER === "1" &&
-      !confirm("Share the sender, subject and an excerpt of this email with " + provider + " to choose a folder?")) return;
+      !confirm("Share the sender, subject and an excerpt of this email with " + providerFor("sort") + " to choose a folder?")) return;
     const previous = state.filed.find((f) => messageKey(f.message) === messageKey(m))?.folder || "inbox";
     void run({ kind: "file", message: ref(m), folder: target }, target === "auto" ? "Sorting…" : "Moving…", () => {
       open(undefined);
@@ -474,7 +476,7 @@ function Mail({ cacheKey }: { cacheKey: string }) {
           actions={<Button onClick={() => showFocus(false)}>Done</Button>}>
           <div className={s.message}>
             <small>Zenith learns from what you open, file, send and move between Focused and Other. Your corrections take priority.</small>
-            <small>For accounts you enable, {provider} also reviews sender domains, short subjects and sender trends. Email bodies stay out of this check. Up to 6 batches per day count towards your {droidMail ? "Factory usage" : "free allowance"}.</small>
+            <small>For accounts you enable, {providerFor("focus")} also reviews sender domains, short subjects and sender trends. Email bodies stay out of this check. Up to 6 batches per day count towards your {providerFor("focus")!=="OpenRouter Free" ? "Factory usage" : "free allowance"}.</small>
             {sources?.map(a => (
               <div key={a.id}>
                 <strong>{a.label}</strong>

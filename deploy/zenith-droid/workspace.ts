@@ -1,6 +1,6 @@
 // Cloudflare runtime for one private workspace. Use the same protocol, client
 // and project organiser as the Node gateway. No browser-provided owner IDs.
-import { isAgentsClientMessage, type AgentsClientMessage, type AgentView, type AgentMemoryView,
+import { type Activity, isAgentsClientMessage, type AgentsClientMessage, type AgentView, type AgentMemoryView,
   parseClientMessage, type ConversationMessageView, type ConversationSummary, type PersonalAction,
   type DailyTask, type AgendaEvent, type ProjectAction, type OpenRouterCheck, type ServerMessage } from "../../packages/protocol/src/index";
 import { updateProjects, ProjectError } from "../../apps/gateway/src/projects";
@@ -23,7 +23,7 @@ interface Socket extends WebSocket {
 }
 declare const WebSocketPair: new () => { 0: WebSocket; 1: Socket };
 interface State {
-  storage: {transactionSync?(callback: () => void): void; sql: {exec(sql: string, ...args: (string | number)[]): {toArray(): Record<string,unknown>[]}}};
+  storage: {setAlarm?(at:number):Promise<void>; transactionSync?(callback: () => void): void; sql: {exec(sql: string, ...args: (string | number)[]): {toArray(): Record<string,unknown>[]}}};
   acceptWebSocket(ws: Socket): void;
   getWebSockets?(): Socket[];
 }
@@ -46,6 +46,7 @@ export class Workspace {
     this.accounts=new Accounts(env,{
       get:<T>(key:string)=>this.get<T>(key),put:(key,value)=>this.put(key,value),
       drop:key=>this.sql.exec("DELETE FROM items WHERE key=?",key),
+      schedule:at=>{ void this.ctx.storage.setAlarm?.(at).catch(()=>{}); },
       close:session=>{
         for(const ws of this.ctx.getWebSockets?.()??[]){
           if(session && ws.deserializeAttachment().browser!==session)continue;
@@ -56,6 +57,17 @@ export class Workspace {
     });
     this.sql.exec("CREATE TABLE IF NOT EXISTS items (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, updatedAt INTEGER NOT NULL, messages TEXT NOT NULL)");
+  }
+
+  async alarm() {
+    await this.accounts.sample();
+    // Refresh route labels if the budget changes while the phone is open.
+    if (this.accounts.preferences().fallback)
+      for (const peer of this.ctx.getWebSockets?.() ?? []) {
+        const session=peer.deserializeAttachment();
+        if (peer.readyState===1 && session.expires>Date.now() && this.accounts.valid(session.browser))
+          this.config(peer,session);
+      }
   }
 
   private get<T>(key: string): T | undefined {
@@ -110,6 +122,7 @@ export class Workspace {
     if(url.pathname!=="/gateway/")return this.accounts.handle(request,scope,browser);
     const {0:client,1:ws} = new WebSocketPair();
     const choice = this.get<{active:boolean; model:string}>("droidChoice");
+    if (this.accounts.droid() && !this.accounts.droid()?.cloudRun && !this.get("factoryScope")) this.put("factoryScope",scope);
     const s: Session = {scope,browser,id:uuid(),chat:uuid(),expires,droid:!!choice?.active,model:choice?.model ?? defaultModel,check:"checking"};
     this.ctx.acceptWebSocket(ws);
     ws.serializeAttachment(s);
@@ -125,7 +138,13 @@ export class Workspace {
       catalog:{llm:[{id:FREE,label:"Free",usageRatio:0}],tts:[],stt:[],presets:[{id:"free",label:"Free",settings:{llmModel:FREE},costPer100Messages:0}]},
       capabilities:{
         ...(s.browser ? {mailCacheKey:accountKey("mail-cache-v1",s.scope??"owner",s.browser,this.get<string>("googleRevision")??"")} : {}),
-        ...(link && {droidRemote:true, droidMail:link.mail, ...(ready && {droidModel:defaultModel,droidModels:models})}),
+        ...(link && {droidRemote:true, droidMail:link.mail,
+          droidComputer:!link.cloudRun, activityModels:{
+            focus:this.route(s,"focus").split("/").pop()!,
+            sort:this.route(s,"sort").split("/").pop()!,
+            bulk:this.route(s,"bulk").split("/").pop()!,
+            agents:this.route(s,"agents").split("/").pop()!
+          }, ...(ready && {droidModel:defaultModel,droidModels:models})}),
         provider:"openrouter",openRouterCheck:s.check ?? "checking",chatProviders:{openrouter:s.check==="ready",droid:ready},genUi:false,tts:false,realtimeStt:false}});
   }
 
@@ -167,15 +186,15 @@ export class Workspace {
     send(ws,{type:"usage.update",usage:{freeRequests,sessionUsd:0,todayUsd:0,monthUsd:0,byFeature:{},economyMode:false}});
   }
 
-  private async factoryAnswer(ws: Socket, s: Session, messages: {role:string;content:string}[], signal: AbortSignal, mail: boolean) {
+  private async factoryAnswer(ws: Socket, s: Session, messages: {role:string;content:string}[], signal: AbortSignal, activity: Activity, route:string) {
     const link = this.accounts.droid();
     if (!link || link.blocked) throw new Notice(link?.blocked || "Connect Droid in Settings.");
-    const model = mail ? defaultModel : s.model ?? defaultModel;
+    const model = route.split("/").pop()!;
     if (!models.some(m => m.id === model)) throw new Notice("Choose an available Droid model.");
     const revision = this.get("droidRevision");
-    const check = () => {
+    const check = (completed=false) => {
       const live = ws.deserializeAttachment();
-      if (!live.droid || live.model !== s.model || this.get("droidRevision") !== revision ||
+      if ((!completed && this.route(live,activity) !== route) || this.get("droidRevision") !== revision ||
           !this.accounts.valid(s.browser) || s.expires <= Date.now() || ws.readyState === 3 || signal.aborted)
         throw new Notice("Connection changed or timed out. Check Factory before retrying.");
     };
@@ -188,9 +207,14 @@ export class Workspace {
       "Follow system messages in this JSON conversation, including any required output format.",
       JSON.stringify(messages)
     ].join("\n");
+    let token: string | undefined;
+    const began = Date.now();
     try {
-      const reply = await droidTurn(grant, model, prompt, signal);
-      check();
+      const reply = await droidTurn(grant, model, prompt, signal, () => {
+        if (this.get("droidRevision") === revision)
+          token = this.accounts.meter.start(activity, began);
+      });
+      check(true);
       return reply;
     } catch (e) {
       if (e instanceof Notice) throw e;
@@ -202,25 +226,41 @@ export class Workspace {
         for (const peer of this.ctx.getWebSockets?.() ?? [ws]) this.config(peer,peer.deserializeAttachment());
       }
       throw new Notice(message);
+    } finally {
+      if (token) this.accounts.meter.finish(token);
     }
   }
 
-  // Keep the provider the user approved for this batch, including continuations.
-  private mailRoute(s: Session) {
-    return s.droid && this.accounts.droid()?.mail ? "factory/" + this.get("droidRevision") : "openrouter";
+  // Pin each decision before reading data. A continuation may never silently
+  // send part of the same batch to another provider or model.
+  private route(s: Session, activity:Activity) {
+    const prefs = this.accounts.preferences();
+    const mail = activity==="focus" || activity==="sort" || activity==="bulk";
+    const choice = activity==="chat" || activity==="test" ? "auto" : prefs.choices[activity];
+    const model = choice==="auto" ? (s.droid ? (mail ? defaultModel : s.model ?? defaultModel) : "free") : choice;
+    const link = this.accounts.droid();
+    if (model==="free" || (mail && !link?.mail)) return "openrouter";
+    if (link && !link.cloudRun && prefs.fallback && this.accounts.meter.report(prefs).fallback) return "openrouter";
+    return "factory/"+this.get("droidRevision")+"/"+model;
   }
 
-  private async answer(ws: Socket, messages: {role:string;content:string}[], signal: AbortSignal, route?:string) {
+  private async answer(ws: Socket, messages: {role:string;content:string}[], signal: AbortSignal,
+      activity: Activity, route: string) {
+    const mail = activity==="focus" || activity==="sort" || activity==="bulk";
     const checkRoute = () => {
-      if (route && (ws.readyState >= 2 || this.mailRoute(ws.deserializeAttachment()) !== route))
-        throw new Notice("Mail provider changed. Start sorting again.");
+      if (ws.readyState >= 2 || this.route(ws.deserializeAttachment(),activity) !== route)
+        throw new Notice("AI provider or model changed. Try again.");
     };
     checkRoute();
-    const mail = !!route;
     const s = ws.deserializeAttachment();
     if (messages.reduce((n,m)=>n+m.content.length,0) > 60000) throw new Notice("Please shorten the message.");
-    if (s.droid && (!mail || this.accounts.droid()?.mail))
-      return this.factoryAnswer(ws, s, messages, signal, mail);
+    if (route !== "openrouter")
+      return this.factoryAnswer(ws, s, messages, signal, activity, route);
+    if (s.check==="checking") {
+      await this.usage(ws);
+      s.check=ws.deserializeAttachment().check;
+      checkRoute();
+    }
     const key = await this.accounts.key(s.scope ?? "owner");
     checkRoute();
     if (!key || s.check !== "ready") throw new Notice(mail ? "Connect OpenRouter or enable Droid for Mail in Settings." : "Choose a connected provider first.");
@@ -404,7 +444,7 @@ export class Workspace {
     if (!text || text.length > 16000 || this.runs.has(ws)) throw new Notice("Send one message at a time, up to 16,000 characters.");
     const run = new AbortController();
     this.runs.set(ws,run);
-    let local=false;
+    let local=false, usedFree=false;
     try {
       const chat = this.read(s.chat) ?? {id:s.chat,title:text.replace(/\s+/g," ").slice(0,72),updatedAt:0,messages:[]};
       if (chat.messages.some(m=>m.requestId===requestId)) throw new Notice("This message has already been saved.");
@@ -433,7 +473,10 @@ export class Workspace {
       if(run.signal.aborted)return;
       const editing=!agent && !direct && (editIntent(text) || followup);
       if(editing)context.unshift({role:"system",content:editPrompt(zone)});
-      const raw = direct?.reply ?? await this.answer(ws,context,run.signal);
+      const activity = agent ? "agents" : editing ? "edits" : "chat";
+      const route = this.route(s,activity);
+      usedFree = route==="openrouter";
+      const raw = direct?.reply ?? await this.answer(ws,context,run.signal,activity,route);
       if(run.signal.aborted)return;
       const snapshot=editing?this.snapshot():undefined;
       const priorityRevision=this.get("priorityRevision");
@@ -449,7 +492,7 @@ export class Workspace {
       // Never revive a deleted chat or overwrite an edit from another device.
       const current = this.sql.exec("SELECT updatedAt FROM chats WHERE id=?",chat.id).toArray()[0];
       if ((current?.updatedAt ?? 0) !== chat.updatedAt) throw new Notice("This chat changed. Reopen it and try again.");
-      chat.messages.push(user,{role:"assistant",content:reply,id:uuid(),requestId,model:s.droid ? s.model ?? defaultModel : FREE,createdAt:Date.now()});
+      chat.messages.push(user,{role:"assistant",content:reply,id:uuid(),requestId,model:local ? "local" : usedFree ? FREE : route.split("/").pop()!,createdAt:Date.now()});
       const saved = JSON.stringify(chat.messages);
       if (new TextEncoder().encode(saved).length>1500000) throw new Notice("This chat is full. Start a new conversation.");
       // Commit only after replay, cancellation, chat size and account checks.
@@ -488,7 +531,7 @@ export class Workspace {
       if (this.runs.get(ws)===run) this.runs.delete(ws);
     }
     // The reply is saved. A quota lookup must never block the next turn.
-    if(!local && !s.droid)await this.usage(ws);
+    if(!local && usedFree)await this.usage(ws);
   }
 
   private history(account:string):History {
@@ -515,7 +558,7 @@ export class Workspace {
   private async respondPersonal(ws:Socket,s:Session,m:PersonalRequest){
     const respond=(data:PersonalData)=>send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:m.requestId,data});
     const action=m.action;
-    const route=this.mailRoute(s);
+    const route=this.route(s,"focus");
     const box=action.kind==="mail" && !action.cursors && action.previews ? action.box : undefined;
     const generation=this.get("googleRevision");
     const stateFor=(accounts:PersonalData["accounts"])=>{
@@ -568,7 +611,7 @@ export class Workspace {
       if(route==="openrouter" && s.check==="checking")await this.usage(ws);
       const active=ws.deserializeAttachment();
       if(!current())return;
-      const droidMail = active.droid && this.accounts.droid()?.mail;
+      const droidMail = route!=="openrouter";
       if(droidMail ? this.accounts.droid()?.blocked : active.check!=="ready"){
         update({focusUpdate:[],notice:"Using local priority. Check your AI connection in Settings."});
         return;
@@ -580,7 +623,7 @@ export class Workspace {
       try{
         const result=decisions(await this.answer(ws,[
           {role:"system",content:focusPrompt},{role:"user",content:JSON.stringify(input)}
-        ],AbortSignal.timeout(droidMail ? 65000 : 30000),route),batch.length);
+        ],AbortSignal.timeout(droidMail ? 65000 : 30000),"focus",route),batch.length);
         if(!current())return;
         const latest=new Map([...histories.keys()].map(id=>[id,this.history(id)]));
         const focusUpdate:NonNullable<PersonalData["focusUpdate"]>=[];
@@ -605,7 +648,7 @@ export class Workspace {
   private async personal(ws:Socket,s:Session,a: PersonalAction,preview?:(accounts:PersonalData["accounts"],items:MailItem[])=>void):Promise<PersonalData> {
     const revision=this.get("googleRevision");
     const current=()=>this.get("googleRevision")===revision && s.expires>Date.now() && this.accounts.valid(s.browser);
-    const route=this.mailRoute(s);
+    const route=this.route(s,a.kind==="sortAll"?"bulk":"sort");
     const sources=async(calendar:boolean,only?:string)=>{
       const data=await this.accounts.mail.sources(s.scope??"owner",current,calendar,only,a.kind==="mail" && a.startup);
       if(!current())throw new Notice("Account changed. Reopen Mail.");
@@ -704,7 +747,7 @@ export class Workspace {
         const page = await sortPage(state, mail, queue, async (system, input) => {
           if (route === "openrouter" && ws.deserializeAttachment().check === "checking") await this.usage(ws);
           check();
-          return this.answer(ws, [{role:"system",content:system},{role:"user",content:input}], AbortSignal.timeout(65000), route);
+          return this.answer(ws, [{role:"system",content:system},{role:"user",content:input}], AbortSignal.timeout(65000), "bulk",route);
         });
         check();
         if (page.moved || page.suggested) this.put("mail",state);
@@ -743,7 +786,7 @@ export class Workspace {
         this.put("mail",next);
         return true;
       },
-      classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],new AbortController().signal,route)
+      classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],new AbortController().signal,"sort",route)
     },a,mail,true);
     if(a.kind==="compose")this.pages.delete(a.operation==="send"?"sent":"drafts");
     if(a.kind==="compose" && a.operation==="send" && mail[0]?.provider==="microsoft")
@@ -774,6 +817,7 @@ export class Workspace {
       if (this.runs.has(ws)) throw new Notice("Wait for the current AI request.");
       this.runs.set(ws,run);
     }
+    const route = this.route(ws.deserializeAttachment(),"projects");
     const store = {
       kv:{
         get:async () => this.get("projects"),
@@ -793,7 +837,7 @@ export class Workspace {
     try {
       return await updateProjects({ownerId:"owner",scope:{workspaceId:"default",viewAll:false},
         store:store as unknown as Parameters<typeof updateProjects>[0]["store"],list:async()=>this.list(),
-        classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],run.signal),
+        classify:(system,input)=>this.answer(ws,[{role:"system",content:system},{role:"user",content:input}],run.signal,"projects",route),
         current:()=>!run.signal.aborted},action);
     } finally { if (this.runs.get(ws)===run) this.runs.delete(ws); }
   }

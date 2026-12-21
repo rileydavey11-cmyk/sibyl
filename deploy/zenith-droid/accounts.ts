@@ -1,5 +1,7 @@
+import { activityNames, type ActivitySettings } from "../../packages/protocol/src/droid-usage";
+import { Meter } from "./meter";
 import { cloudRun, runProject, setupCommand, type RunTarget } from "./cloud-run";
-import { cloudComputers, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
+import { cloudComputers, models, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
 import {
   callback,
   hash,
@@ -26,6 +28,7 @@ interface Store {
   put(key: string, value: unknown): void;
   drop(key: string): void;
   close(session?: string): void;
+  schedule?(at:number): void;
 }
 const result = (body: object, status = 200) => Response.json(body, { status, headers: noStore });
 const denied = () => result({ error: "Sign in again." }, 401);
@@ -36,6 +39,7 @@ export class Accounts {
     private env: SiteEnv,
     private store: Store
   ) {
+    this.meter = new Meter(store);
     this.mail = new LinkedAccounts(env, store);
   }
   readonly mail: LinkedAccounts;
@@ -139,12 +143,85 @@ export class Accounts {
     return setupCommand(project, await hash(pair.token));
   }
 
+  readonly meter: Meter;
+  preferences(): ActivitySettings {
+    const mail = this.droid()?.mail ? "auto" : "free";
+    return this.store.get<ActivitySettings>("activitySettings") ?? {
+      choices: { agents:"auto", projects:"auto", edits:"auto", focus:mail, sort:mail, bulk:mail },
+      resetDay:1, fallback:false
+    };
+  }
+
+  // Read the inventory without submitting work or resuming the machine.
+  private sampling?: Promise<void>;
+  async sample() {
+    if (this.sampling) return this.sampling;
+    this.sampling = this.observeComputer().finally(() => { this.sampling = undefined; });
+    return this.sampling;
+  }
+  private async observeComputer() {
+    const link = this.droid();
+    const scope = this.store.get<string>("factoryScope");
+    if (!link || link.cloudRun || link.blocked || !scope) return;
+    const revision = this.store.get("droidRevision");
+    const before = this.store.get<{checked:number}>("factoryMeter")?.checked;
+    try {
+      const grant = await unseal<DroidGrant>(this.env,scope,"droid",link.encrypted);
+      if (!("computerId" in grant) || revision !== this.store.get("droidRevision")) return;
+      const target = (await cloudComputers(grant.key)).find(item=>item.id===grant.computerId);
+      if (revision !== this.store.get("droidRevision")) return;
+      if (this.store.get<{checked:number}>("factoryMeter")?.checked!==before) return;
+      const state = target?.state;
+      this.meter.observe(state && ["running","paused","booting","snapshotting"].includes(state) ? state : "unknown");
+    } catch {
+      if (revision === this.store.get("droidRevision")) this.meter.observe("unknown");
+    }
+  }
+
+  private savePreferences(form:URLSearchParams, previous:DroidLink) {
+    const choices = this.preferences().choices;
+    const resetDay = Number(form.get("resetDay"));
+    const fallback = form.get("fallback")==="yes";
+    if (!Number.isInteger(resetDay) || resetDay<1 || resetDay>31 || (fallback && previous.cloudRun))
+      return result({error:"Check the reset day and fallback."},400);
+    for (const name of Object.keys(activityNames) as (keyof typeof activityNames)[]) {
+      const choice = form.get(name);
+      if (!choice || !(choice==="free" || choice==="auto" || models.some(m=>m.id===choice)))
+        return result({error:"Choose an available model for each activity."},400);
+      choices[name] = choice;
+    }
+    const mail = [choices.focus,choices.sort,choices.bulk].some(m=>m!=="free");
+    if (mail && form.get("allow")!=="yes") return result({error:"Confirm Droid mail access."},400);
+    const model = form.get("chat");
+    if (!model || !(model==="free" || models.some(m=>m.id===model)))
+      return result({error:"Choose a chat model."},400);
+    this.store.put("activitySettings",{choices,resetDay,fallback});
+    this.store.put("droidChoice",{active:model!=="free",model:model==="free"?defaultModel:model});
+    this.store.put("droid",{...previous,mail});
+    this.store.put("droidRevision", random());
+    this.store.close();
+    return result({ok:true});
+  }
+
   private testing = false;
   private async connectDroid(action: string, request: Request, id: string, browser: string) {
     const form = await smallForm(request);
     if (!form || !this.valid(browser)) return denied();
     const previous = this.droid();
+    if (previous && !previous.blocked && action==="preferences")
+      return this.savePreferences(form,previous);
+    if (previous && !previous.cloudRun && action==="usage") {
+      if (!this.store.get("factoryScope")) this.store.put("factoryScope",id);
+      const report = this.meter.report(this.preferences());
+      if (!previous.blocked && (!this.store.get("factoryMeter") || Date.now()-report.checked>55000 || form.get("refresh")==="yes"))
+        await this.sample();
+      if (!this.valid(browser) || previous.encrypted!==this.droid()?.encrypted) return denied();
+      return result(this.meter.report(this.preferences()));
+    }
     if (action === "disconnect") {
+      this.store.drop("factoryScope");
+      this.store.drop("activitySettings");
+      this.store.drop("factoryMeter");
       this.store.drop("droid");
       this.store.drop("droidChoice");
       this.store.put("droidRevision", random());
@@ -152,6 +229,9 @@ export class Accounts {
       return result({ ok: true });
     }
     if (action === "mail" && previous && !previous.blocked) {
+      const prefs = this.preferences();
+      prefs.choices.sort = prefs.choices.bulk = prefs.choices.focus = form.get("allow")==="yes" ? "auto" : "free";
+      this.store.put("activitySettings",prefs);
       this.store.put("droid", { ...previous, mail: form.get("allow") === "yes" });
       this.store.put("droidRevision", random());
       this.store.close();
@@ -198,10 +278,17 @@ export class Accounts {
           name = target.name;
         }
         if (!current()) return denied();
+        const began = Date.now();
         const answer = await droidTurn(grant, defaultModel, "Reply only with ZENITH_OK. Do not use tools.", request.signal);
         if (useRun ? answer.trim() !== "ZENITH_OK" : !answer.includes("ZENITH_OK")) return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
         const encrypted = await seal(this.env, id, "droid", grant);
         if (!current()) return denied();
+        this.store.drop("activitySettings");
+        if (!useRun) {
+          this.store.put("factoryScope", id);
+          const test = this.meter.start("test", began);
+          this.meter.finish(test);
+        } else this.store.drop("factoryScope");
         this.store.put("droid", { name, encrypted, mail: false, ...(useRun && {cloudRun:true}) });
         this.store.put("droidChoice", { active: true, model: defaultModel });
         this.store.put("droidRevision", random());
@@ -233,6 +320,7 @@ export class Accounts {
         owner,
         runProject: project,
         runCommand,
+        activitySettings: droid && this.preferences(),
         droid: droid && { cloudRun:droid.cloudRun, name: droid.name, mail: droid.mail, blocked: droid.blocked },
         canRestore: owner && !!this.env.OPENROUTER_API_KEY,
         googleReady: googleReady(this.env),

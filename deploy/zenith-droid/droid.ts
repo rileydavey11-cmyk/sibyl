@@ -44,10 +44,10 @@ export async function cloudComputers(key: string) {
   return computers.filter(c => validId(c.id) && typeof c.name === "string" && c.providerType &&
     c.providerType !== "byom" && (!c.status || c.status === "active") &&
     !["failed","terminated","terminating"].includes(c.providerStatus ?? ""))
-    .map(c => ({ id: c.id, name: c.name.slice(0,100) }));
+    .map(c => ({ id: c.id, name: c.name.slice(0,100), state: c.providerStatus }));
 }
 
-export async function droidTurn(grant: DroidGrant, model: string, prompt: string, signal: AbortSignal) {
+export async function droidTurn(grant: DroidGrant, model: string, prompt: string, signal: AbortSignal, accepted?: () => void) {
   if (!models.some(m => m.id === model)) throw new Failure("model_unavailable");
   if ("run" in grant) return cloudRun(grant.run,signal,{key:grant.key,model,prompt});
   if (!validId(grant.computerId)) throw new Failure("execute_rejected");
@@ -56,7 +56,7 @@ export async function droidTurn(grant: DroidGrant, model: string, prompt: string
     target: { kind: "computer", computerId: grant.computerId }, model,
     ...(model === defaultModel ? { reasoningEffort: "none" } : {}),
     prompt
-  }, AbortSignal.any([signal, AbortSignal.timeout(90000)]), grant.computerId);
+  }, AbortSignal.any([signal, AbortSignal.timeout(accepted ? 360000 : 90000)]), grant.computerId, accepted);
   if (reply.length > 64000) throw new Failure("invalid_session");
   return reply;
 }

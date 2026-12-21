@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, Checkbox, Field, Input, Muted, Select, Stack } from "./ui";
+import { DroidUsage } from "./DroidUsage";
+import { Button, Card, Field, Input, Muted, Select, Stack } from "./ui";
 
 export type DroidStatus = { name: string; mail: boolean; cloudRun?: boolean; blocked?: string };
 type Computer = { id: string; name: string };
@@ -9,6 +10,9 @@ type Computer = { id: string; name: string };
 type Props = { project?: string; setupCommand?: string; link?: DroidStatus; active: boolean };
 
 export function DroidConnection({ project, setupCommand, link, active }: Props) {
+  useEffect(()=>{
+    if (location.hash==="#droid") document.getElementById("droid")?.scrollIntoView({block:"start"});
+  },[]);
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => {
     current.current?.abort();
@@ -29,7 +33,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
     setComputers([]);
     setError("");
   }
-  async function submit(action: "check-run" | "connect-run" | "computers" | "connect" | "mail" | "disconnect") {
+  async function submit(action: "check-run" | "connect-run" | "computers" | "connect" | "disconnect") {
     if (current.current) return;
     const body = new URLSearchParams();
     if (action === "computers" || action === "connect" || action === "connect-run") {
@@ -38,10 +42,8 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
         body.set("computer", target);
         body.set("test", "yes");
       }
-    } else if (action === "mail") {
-      body.set("allow", link?.mail ? "no" : "yes");
     } else if (action === "disconnect") {
-      if (!confirm("Remove this workspace’s Factory key? A request already started may still finish.")) return;
+      if (!confirm("Remove this workspace’s Factory key, model choices and computer time estimate? A request already started may still finish.")) return;
     } else {
       body.set("service", "cloud-run");
     }
@@ -78,7 +80,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
           setError("No active cloud computers found. Start a dedicated cloud computer in Factory, then try again.");
       } else if (data.ok) {
         if (key.current) key.current.value = "";
-        location.replace("/settings?connection=" + (action.startsWith("connect") ? "droid" : action === "mail" ? "mailSaved" : "disconnected"));
+        location.replace("/settings?connection=" + (action.startsWith("connect") ? "droid" : "disconnected"));
       }
     } catch {
       if (current.current === controller)
@@ -109,7 +111,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
   }
   const busy = !!pending;
   return (
-    <Card>
+    <Card id="droid" style={{scrollMarginTop:12}}>
       <Stack gap={12}>
         <strong>Factory Droid</strong>
         {error && <span role="alert">{error}</span>}
@@ -139,7 +141,8 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
               </>
             ) : <>
             {mode==="run" ? <Muted>Cloud Run is paired. Each request runs Droid in an isolated working directory on your Google service. Your key and prompt are sent there for processing.</Muted> :
-            <Muted>Use a dedicated Factory cloud computer with no repositories, secrets or connected tools. Droid can act on that computer.</Muted>}
+            <><Muted>In Factory, open Settings → Droid Computers and create a dedicated computer with no repositories, secrets or connected tools. Droid can act on that computer.</Muted>
+            <a href="https://app.factory.ai" target="_blank" rel="noreferrer">Open Factory ↗</a></>}
             <a href="https://app.factory.ai/settings/api-keys" target="_blank" rel="noreferrer">Get a Factory API key ↗</a>
             <Field label="Factory API key" hint="Zenith encrypts your key on the server after a successful test.">
               <Input ref={key} type="password" autoComplete="off" autoCapitalize="none" spellCheck={false}
@@ -174,22 +177,16 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
         ) : (
           <>
             <Muted>{link ? link.blocked || ("Connected to " + link.name + (active ? " · In use" : " · Select Droid in Ask Me"))
-              : project ? "Use Google Cloud Run to save Factory computer hours, or choose a Factory computer." : "Use a Factory cloud computer with your Mac off. Requires remote session access."}</Muted>
-            {link && !link.blocked && (
-              <>
-                <Checkbox checked={link.mail} disabled={busy} onChange={() => {
-                  if (link.mail || confirm(link.cloudRun ? "Share mail excerpts and sorting criteria with Google Cloud Run and Factory? This uses your Droid allowance and may incur Google costs." : "Allow Droid to process mail on your dedicated computer? Email can contain malicious instructions. Only use an isolated computer with no access to private data or other services. Factory may retain previews and charge for usage."))
-                    void submit("mail");
-                }} label="Use GPT-6 Luna for Mail when Droid is selected" />
-                <Muted>Applies to AI Focus and sorting. Factory receives sender details, subjects, trends and short previews. Otherwise Mail uses OpenRouter Free.</Muted>
-              </>
-            )}
-            {project && <Button disabled={busy} variant="primary" onClick={() => start("run")}>
-              {link?.cloudRun ? "Reconnect Cloud Run" : "Set up Cloud Run"}
-            </Button>}
-            <Button disabled={busy} variant={link || project ? "secondary" : "primary"} onClick={() => start("factory")}>
-              {project ? "Use a Factory computer" : link ? "Reconnect Droid" : "Connect Droid"}
+              : "Use a Factory cloud computer with your Mac off. You need access to remote sessions and messages."}</Muted>
+            {link && !link.cloudRun && !link.blocked && <DroidUsage />}
+            <Button disabled={busy} variant={link ? "secondary" : "primary"} onClick={() => start("factory")}>
+              {link && !link.cloudRun ? "Reconnect Droid" : "Use a Factory computer"}
             </Button>
+            {project && <details><summary>Alternative · Google Cloud Run</summary>
+              <Button disabled={busy} onClick={() => start("run")}>
+                {link?.cloudRun ? "Reconnect Cloud Run" : "Set up Cloud Run"}
+              </Button>
+            </details>}
             {link && <Button disabled={busy} variant="ghost" onClick={() => void submit("disconnect")}>Disconnect Droid</Button>}
           </>
         )}

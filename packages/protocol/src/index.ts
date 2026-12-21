@@ -1,3 +1,4 @@
+export * from "./droid-usage";
 import { personalAction, type PersonalRequest, type PersonalResult } from "./personal";
 export * from "./personal";
 export const WS_EVENTS = {
@@ -339,6 +340,8 @@ export interface SessionCapabilities {
   chatProviders?: Record<NonNullable<SessionSettings["chatProvider"]>, boolean>;
   droidRemote?: boolean;
   droidMail?: boolean;
+  droidComputer?: boolean;
+  activityModels?: { focus:string; sort:string; bulk:string; agents:string };
   droidModel?: string;
   droidModels?: ModelOption[];
   genUi: boolean;
@@ -1132,6 +1135,10 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
     }
     const droidModels = caps.droidModels === undefined ? undefined : parseModelOptions(caps.droidModels);
     if (droidModels && !droidModels.success) return invalidServer("Invalid Droid model list");
+    const routes = caps.activityModels;
+    const activityModels = isRecord(routes) && isNonEmptyString(routes.focus) && isNonEmptyString(routes.sort) &&
+      isNonEmptyString(routes.bulk) && isNonEmptyString(routes.agents)
+      ? { focus:routes.focus, sort:routes.sort, bulk:routes.bulk, agents:routes.agents } : undefined;
     return validServer({
       type: WS_EVENTS.SESSION_CONFIG,
       catalog: catalog.data,
@@ -1144,6 +1151,8 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
           openrouter: caps.chatProviders.openrouter === true,
           droid: caps.chatProviders.droid === true
         } } : {}),
+        ...(activityModels && {activityModels}),
+        ...(caps.droidComputer === true && {droidComputer:true}),
         ...(caps.droidMail === true ? { droidMail: true } : {}),
         ...(caps.droidRemote === true ? { droidRemote: true } : {}),
         ...(isNonEmptyString(caps.droidModel) ? { droidModel: caps.droidModel } : {}),
