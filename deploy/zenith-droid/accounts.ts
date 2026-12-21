@@ -1,6 +1,8 @@
+import { cloudRun, runProject, setupCommand, type RunTarget } from "./cloud-run";
 import { cloudComputers, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
 import {
   callback,
+  hash,
   consent,
   googleConnect,
   GoogleIssue,
@@ -113,6 +115,23 @@ export class Accounts {
     return this.store.get<DroidLink>("droid");
   }
 
+  private pairing?: Promise<RunTarget>;
+  private async runTarget(project: string) {
+    const stored = this.store.get<string>("runPair");
+    if (stored) {
+      const pair = await unseal<RunTarget>(this.env,"owner","cloud-run",stored);
+      if (pair.project === project) return pair;
+    }
+    if (!this.pairing) {
+      const pair = {project, token:random()};
+      this.pairing = seal(this.env,"owner","cloud-run",pair).then(value => {
+        this.store.put("runPair",value);
+        return pair;
+      }).finally(()=>{this.pairing=undefined;});
+    }
+    return this.pairing;
+  }
+
   private testing = false;
   private async connectDroid(action: string, request: Request, id: string, browser: string) {
     const form = await smallForm(request);
@@ -131,29 +150,51 @@ export class Accounts {
       this.store.close();
       return result({ ok: true });
     }
-    const key = form.get("key")?.trim();
-    if (!key || !/^[!-~]{12,1024}$/.test(key)) return result({ error: "Enter a Factory API key." }, 400);
     const revision = this.store.get("droidRevision");
     const current = () => this.valid(browser) && revision === this.store.get("droidRevision") &&
       !request.signal.aborted && Number(request.headers.get("X-Zenith-Expires")) > Date.now();
+    const project = id==="owner" ? runProject(this.env) : undefined;
+    const useRun = action==="connect-run";
+    if (useRun || action==="setup-run" || action==="check-run") {
+      if (!project) return denied();
+      try {
+        const pair = await this.runTarget(project);
+        if (action==="setup-run") return result({command:setupCommand(project,await hash(pair.token))});
+        // Probe before sending credentials, including when the UI check is skipped.
+        await cloudRun(pair,request.signal);
+        if (!current()) return denied();
+        if (action==="check-run") return result({ready:true});
+      } catch (error) {
+        return result({error:droidError(error)},502);
+      }
+    }
+    const key = form.get("key")?.trim();
+    if (!key || !/^[!-~]{12,1024}$/.test(key)) return result({ error: "Enter a Factory API key." }, 400);
     try {
       if (action === "computers") {
         const computers = await cloudComputers(key);
         return current() ? result({ computers }) : denied();
       }
-      if (action !== "connect" || form.get("test") !== "yes") return denied();
+      if ((!useRun && action !== "connect") || form.get("test") !== "yes") return denied();
       if (this.testing) return result({ error: "A connection test is already running." }, 409);
       this.testing = true;
       try {
-        const target = (await cloudComputers(key)).find(c => c.id === form.get("computer"));
-        if (!target) return result({ error: "Select an active Factory cloud computer." }, 400);
+        let grant: DroidGrant;
+        let name = "Google Cloud Run";
+        if (useRun && project) {
+          grant = {key,run:await this.runTarget(project)};
+        } else {
+          const target = (await cloudComputers(key)).find(c => c.id === form.get("computer"));
+          if (!target) return result({ error: "Select an active Factory cloud computer." }, 400);
+          grant = {key,computerId:target.id};
+          name = target.name;
+        }
         if (!current()) return denied();
-        const grant: DroidGrant = { key, computerId: target.id };
         const answer = await droidTurn(grant, defaultModel, "Reply only with ZENITH_OK. Do not use tools.", request.signal);
-        if (!answer.includes("ZENITH_OK")) return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
+        if (useRun ? answer.trim() !== "ZENITH_OK" : !answer.includes("ZENITH_OK")) return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
         const encrypted = await seal(this.env, id, "droid", grant);
         if (!current()) return denied();
-        this.store.put("droid", { name: target.name, encrypted, mail: false });
+        this.store.put("droid", { name, encrypted, mail: false, ...(useRun && {cloudRun:true}) });
         this.store.put("droidChoice", { active: true, model: defaultModel });
         this.store.put("droidRevision", random());
         this.store.close();
@@ -179,7 +220,8 @@ export class Accounts {
       const attempt = this.store.get<{ browser: string; notice: string; until: number }>("googleAttempt");
       return result({
         owner,
-        droid: droid && { name: droid.name, mail: droid.mail, blocked: droid.blocked },
+        runProject: owner ? runProject(this.env) : undefined,
+        droid: droid && { cloudRun:droid.cloudRun, name: droid.name, mail: droid.mail, blocked: droid.blocked },
         canRestore: owner && !!this.env.OPENROUTER_API_KEY,
         googleReady: googleReady(this.env),
         google: google ? google.email || "Google Calendar" : null,

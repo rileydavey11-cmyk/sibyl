@@ -1,9 +1,10 @@
+import { cloudRun, type RunTarget } from "./cloud-run";
 import { factory, Failure, run, validId } from "./factory";
 
 // Factory's Execute API starts an agent with computer access. Only ever target
 // an explicitly selected cloud computer. No default machine, repo or auto mode.
-export type DroidGrant = { key: string; computerId: string };
-export type DroidLink = { encrypted: string; name: string; mail: boolean; blocked?: string };
+export type DroidGrant = { key: string; computerId: string } | { key: string; run: RunTarget };
+export type DroidLink = { encrypted: string; name: string; mail: boolean; cloudRun?: boolean; blocked?: string };
 export const models = [
   { id: "gpt-6-luna", label: "GPT-6 Luna", usageRatio: 0.05 },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", usageRatio: 0.05 },
@@ -18,6 +19,10 @@ export const defaultModel = models[0]!.id;
 
 export function droidError(e: unknown) {
   const messages: Record<string,string> = {
+    run_setup: "Cloud Run isn’t paired. Run the setup command for this project, then check again.",
+    run_busy: "Cloud Run is busy. Wait for the current request to finish.",
+    cli_failed: "Droid couldn’t complete the request on Cloud Run. Check Factory usage and model access.",
+    model_unavailable: "That model is unavailable. Try another Droid model.",
     factory_key: "Factory rejected this API key. Reconnect Droid in Settings.",
     factory_access: "Factory denied remote access. Check the key’s permissions and your organisation’s API access.",
     messages_access: "Factory blocked access to session messages. Ask Factory to enable the Sessions API for your organisation.",
@@ -43,7 +48,9 @@ export async function cloudComputers(key: string) {
 }
 
 export async function droidTurn(grant: DroidGrant, model: string, prompt: string, signal: AbortSignal) {
-  if (!models.some(m => m.id === model) || !validId(grant.computerId)) throw new Failure("execute_rejected");
+  if (!models.some(m => m.id === model)) throw new Failure("model_unavailable");
+  if ("run" in grant) return cloudRun(grant.run,signal,{key:grant.key,model,prompt});
+  if (!validId(grant.computerId)) throw new Failure("execute_rejected");
   signal.throwIfAborted();
   const reply = await run(grant.key, {
     target: { kind: "computer", computerId: grant.computerId }, model,

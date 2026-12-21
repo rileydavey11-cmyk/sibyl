@@ -1021,3 +1021,53 @@ test("Factory Pro without permission to read messages never unlocks or saves a k
     expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
   } finally { vi.useRealTimers(); }
 });
+
+test("Cloud Run checks the owner's pinned service before any Factory key and never calls Factory computers", async()=>{
+  const {env,owner,call,spaces,login}=setup();
+  env.GOOGLE_CLIENT_ID="123456789012-test.apps.googleusercontent.com";
+  const session=await owner();
+  await call(callback+"invite",session,{email});
+  const member=cookie(await login());
+  expect((await call(droidRoute+"setup-run",member,{})).status).toBe(401);
+  const command=async()=> (await (await call(droidRoute+"setup-run",session,{})).json() as any).command;
+  const cmd=await command();
+  expect(cmd).toBe(await command());
+  expect(cmd).toContain("bash setup.sh 123456789012 ");
+  api.mockClear();
+  const endpoint="https://zenith-inference-123456789012.us-central1.run.app";
+  const connect=()=>call(droidRoute+"connect-run",session,{...droidForm,url:"https://other.invalid"});
+  api.mockResolvedValueOnce(Response.redirect("https://other.invalid"));
+  expect((await connect()).ok).toBe(false);
+  expect(api).toHaveBeenCalledTimes(1);
+  const [url,init]=api.mock.calls[0]!;
+  expect(url).toBe(endpoint+"/ready");
+  expect(init.body).toBeUndefined();
+  expect(init.redirect).toBe("manual");
+  const token=init.headers.Authorization.slice(7);
+  expect(cmd).toContain(await hash(token));
+  expect(cmd).not.toContain(token);
+  const ready=()=>Response.json({service:"zenith-inference",version:1});
+  api.mockResolvedValueOnce(ready()).mockResolvedValueOnce(Response.json({reply:"ZENITH_OK"}));
+  expect((await connect()).ok).toBe(true);
+  const state=async()=>await (await call(settings,session)).json() as any;
+  const linked=await state();
+  expect(linked.droid).toMatchObject({cloudRun:true,mail:false});
+  expect(JSON.stringify(linked)).not.toContain(token);
+  const {db,space}=spaces.get("owner")!;
+  const saved=JSON.stringify(db.prepare("SELECT value FROM items").all());
+  expect(saved).not.toContain(token);
+  expect(saved).not.toContain(droidForm.key);
+  const replies:any[]=[];
+  const ws:any={deserializeAttachment:()=>({scope:"owner",expires:Date.now()+50000,chat:"c",droid:true,model:"gpt-6.2-sol"}),
+    send:(s:string)=>replies.push(JSON.parse(s))};
+  api.mockResolvedValueOnce(Response.json({reply:"Cloud response"}));
+  await space.webSocketMessage(ws,JSON.stringify({type:"user.text",requestId:"x",text:"Hello"}));
+  expect(replies.some(r=>r.delta==="Cloud response")).toBe(true);
+  expect(JSON.parse(api.mock.calls.at(-1)![1].body).model).toBe("gpt-6.2-sol");
+  api.mockResolvedValueOnce(ready()).mockResolvedValueOnce(Response.json({error:"factory_key"},{status:502}));
+  expect((await connect()).ok).toBe(false);
+  expect((await state()).droid).toEqual(linked.droid);
+  expect(api.mock.calls.every(([url])=>url===endpoint+"/ready" || url===endpoint+"/reply")).toBe(true);
+  await call(droidRoute+"disconnect",session,{});
+  expect((await state()).droid).toBeUndefined();
+});

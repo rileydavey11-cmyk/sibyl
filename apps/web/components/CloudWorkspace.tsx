@@ -50,6 +50,7 @@ type Connections = {
   }[];
   googleNotice?: string;
   droid?: DroidStatus;
+  runProject?: string;
   router: "personal" | "server" | null;
   invites?: { email: string; active: boolean }[];
 };
@@ -342,7 +343,7 @@ function CloudSettings() {
             )}
           </Stack>
         </Card>
-        {accounts && <DroidConnection link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
+        {accounts && <DroidConnection project={accounts.runProject} link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
         {accounts?.owner && (
           <Card>
             <Stack gap={12}>

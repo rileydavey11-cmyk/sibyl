@@ -42,6 +42,21 @@ The app owner sets up one Microsoft client. Confirm your workplace allows Zenith
 
 ## Factory Droid on iPhone
 
+### Google Cloud Run for the owner
+
+This option keeps the web app on Cloudflare. Google runs the pinned Linux Droid CLI on demand. The connector does not call the Factory Computers, Sessions or Execute APIs. Factory still provides inference and applies account usage limits. Cloud Run, outbound traffic and Artifact Registry storage can cost money. Billing must be active on the Google project. The installer does not link a billing account.
+
+1. Sign in to the original owner workspace. Select **More → Settings → Factory Droid → Set up Cloud Run**. The Worker derives the project number from its existing Google OAuth client ID. Only the owner sees setup to prevent guests spending the owner's Google compute allowance.
+2. **Copy setup command** and open **Google Cloud Shell**. Run the command once. Check the project and type **y** if you accept the setup. It checks the installer files against the Worker’s release digest before running. No Factory key or private Worker token is in the command. If billing is off the installer stops without deploying.
+3. The installer enables Cloud Run, Artifact Registry and IAM, builds a Docker image in Cloud Shell, creates a dedicated runtime identity without project roles and deploys `zenith-inference` in `us-central1`. A public HTTPS endpoint with app authentication allows the Worker to connect. Only a verifier is in its environment. Requests require the random bearer token encrypted in the owner's Worker storage. Requests can incur costs even if rejected. Scaling starts at zero with a maximum setting of one instance and one concurrent request. These limits are not a spending cap.
+4. Return to **Check Cloud Run**. After pairing, paste a [Factory API key](https://app.factory.ai/settings/api-keys) in Zenith and choose **Test & use Droid**. One short Luna request tests the actual account. Check **Factory → Settings → Usage** before enabling Mail. Successful tests replace the previous Droid connection and turn Droid mail processing off. OpenRouter is still available.
+5. Every turn sends the key and input over HTTPS to your project. Each CLI process uses a new temporary directory, with cloud sync, telemetry and built-in skills disabled. Only TodoWrite is allowed. The service discards the directory and never returns raw diagnostics. Stop or disconnect may not cancel a turn already accepted. Factory may still meter it.
+6. **Disconnect Droid** removes the saved Factory key. Revoke it in Factory if appropriate. To stop Google costs, remove the `zenith-inference` Cloud Run service, its Artifact Registry repository and the `zenith-runtime` service account when no longer needed. Do not remove the Google project used for mail and sign-in.
+
+For releases that change the installer, refresh the digest in `cloud-run.ts` with `cat setup.sh Dockerfile server.mjs | sha256sum` in `deploy/zenith-run`. Run `node --test deploy/zenith-run/server.test.mjs` from the repository root.
+
+### Factory computer for each workspace
+
 This setup runs entirely through the hosted Worker. No Mac, relay token or extra Worker secrets are required. Each invited user connects their own Factory account. Factory limits [reading session messages](https://docs.factory.com/api-reference/sessions) to selected organisations. A Pro subscription alone does not guarantee access.
 
 1. In [Factory](https://app.factory.ai), open **Settings → Droid Computers**. Create a clean, dedicated [cloud computer](https://docs.factory.com/droid-computers/overview). Skip repositories, connectors, private files and secrets. Wait until active. Droid can use tools on the computer even when instructed to reply only with text.
@@ -108,7 +123,7 @@ Use a dedicated Factory Environment with an active build, or a dedicated cloud c
 3. Under **Advanced settings**, set **Path** to `/deploy/zenith-droid` and the build variable `SKIP_DEPENDENCY_INSTALL` to `1`. This Worker has no package dependencies.
 4. Choose `feature/personal-projects` as the production branch. If you cannot choose a branch during creation, click **Deploy** and then open **Settings → Builds → Production branch** to select it. Leave **Disable builds** off.
 5. In **Deployments**, look for a new build labelled `feature/personal-projects`. An initial build from `main` can fail with “root directory not found” because that branch lacks the Worker folder. If changing the branch did not start a build, push a change to the selected branch. Retrying the old commit will still use a tree without the Worker.
-6. Open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev/health` and check for Zenith version 16 or later. Factory access is checked separately.
+6. Open `https://zenith-droid.YOUR-SUBDOMAIN.workers.dev/health` and check for Zenith version 17 or later. Factory access is checked separately.
 
 ## Connect your Mac
 
