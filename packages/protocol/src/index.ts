@@ -338,6 +338,7 @@ export interface SessionCapabilities {
   /** Verified at the gateway. Never send credentials or account details to the picker. */
   chatProviders?: Record<NonNullable<SessionSettings["chatProvider"]>, boolean>;
   droidRemote?: boolean;
+  droidMail?: boolean;
   droidModel?: string;
   droidModels?: ModelOption[];
   genUi: boolean;
@@ -1143,6 +1144,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
           openrouter: caps.chatProviders.openrouter === true,
           droid: caps.chatProviders.droid === true
         } } : {}),
+        ...(caps.droidMail === true ? { droidMail: true } : {}),
         ...(caps.droidRemote === true ? { droidRemote: true } : {}),
         ...(isNonEmptyString(caps.droidModel) ? { droidModel: caps.droidModel } : {}),
         ...(droidModels?.success ? { droidModels: droidModels.data } : {}),

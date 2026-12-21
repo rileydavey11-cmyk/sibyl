@@ -130,9 +130,10 @@ function storedPatch(
   speech?: SpeechProviderCapability
 ): Partial<SessionSettings> {
   const patch: Partial<SessionSettings> = {};
-  if (stored.chatProvider === "droid") patch.chatProvider = "droid";
+  // The Worker restores this choice per private workspace, across devices.
+  if (!personalWorker && stored.chatProvider === "droid") patch.chatProvider = "droid";
   // Preserve stale selections so the gateway can block them instead of using another account.
-  if (stored.droidModelId) patch.droidModelId = stored.droidModelId;
+  if (!personalWorker && stored.droidModelId) patch.droidModelId = stored.droidModelId;
   if (stored.llmModel && stored.llmModel !== current.llmModel && catalog.llm.some((m) => m.id === stored.llmModel)) {
     patch.llmModel = stored.llmModel;
   }

@@ -1,3 +1,4 @@
+import { cloudComputers, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
 import {
   callback,
   consent,
@@ -108,6 +109,63 @@ export class Accounts {
     if (encrypted) return unseal<string>(this.env, id, "openrouter", encrypted).catch(() => undefined);
     if (id === "owner" && !this.store.get("routerOff")) return this.env.OPENROUTER_API_KEY?.trim();
   }
+  droid() {
+    return this.store.get<DroidLink>("droid");
+  }
+
+  private testing = false;
+  private async connectDroid(action: string, request: Request, id: string, browser: string) {
+    const form = await smallForm(request);
+    if (!form || !this.valid(browser)) return denied();
+    const previous = this.droid();
+    if (action === "disconnect") {
+      this.store.drop("droid");
+      this.store.drop("droidChoice");
+      this.store.put("droidRevision", random());
+      this.store.close();
+      return result({ ok: true });
+    }
+    if (action === "mail" && previous && !previous.blocked) {
+      this.store.put("droid", { ...previous, mail: form.get("allow") === "yes" });
+      this.store.put("droidRevision", random());
+      this.store.close();
+      return result({ ok: true });
+    }
+    const key = form.get("key")?.trim();
+    if (!key || !/^[!-~]{12,1024}$/.test(key)) return result({ error: "Enter a Factory API key." }, 400);
+    const revision = this.store.get("droidRevision");
+    const current = () => this.valid(browser) && revision === this.store.get("droidRevision") &&
+      !request.signal.aborted && Number(request.headers.get("X-Zenith-Expires")) > Date.now();
+    try {
+      if (action === "computers") {
+        const computers = await cloudComputers(key);
+        return current() ? result({ computers }) : denied();
+      }
+      if (action !== "connect" || form.get("test") !== "yes") return denied();
+      if (this.testing) return result({ error: "A connection test is already running." }, 409);
+      this.testing = true;
+      try {
+        const target = (await cloudComputers(key)).find(c => c.id === form.get("computer"));
+        if (!target) return result({ error: "Select an active Factory cloud computer." }, 400);
+        if (!current()) return denied();
+        const grant: DroidGrant = { key, computerId: target.id };
+        const answer = await droidTurn(grant, defaultModel, "Reply only with ZENITH_OK. Do not use tools.", request.signal);
+        if (!answer.includes("ZENITH_OK")) return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
+        const encrypted = await seal(this.env, id, "droid", grant);
+        if (!current()) return denied();
+        this.store.put("droid", { name: target.name, encrypted, mail: false });
+        this.store.put("droidChoice", { active: true, model: defaultModel });
+        this.store.put("droidRevision", random());
+        this.store.close();
+        return result({ ok: true });
+      } finally {
+        this.testing = false;
+      }
+    } catch (error) {
+      return result({ error: droidError(error) }, 502);
+    }
+  }
+
   async handle(request: Request, id: string, browser: string) {
     const url = new URL(request.url),
       owner = id === "owner";
@@ -116,10 +174,12 @@ export class Accounts {
       return result({ mode: "server", hosted: false, serverKey: !!(await this.key(id)) });
     if (path === "/gateway/api/connections") {
       const rows = await this.mail.list(id);
+      const droid = this.droid();
       const google = rows.find((r) => r.provider === "google")?.token;
       const attempt = this.store.get<{ browser: string; notice: string; until: number }>("googleAttempt");
       return result({
         owner,
+        droid: droid && { name: droid.name, mail: droid.mail, blocked: droid.blocked },
         canRestore: owner && !!this.env.OPENROUTER_API_KEY,
         googleReady: googleReady(this.env),
         google: google ? google.email || "Google Calendar" : null,
@@ -141,6 +201,8 @@ export class Accounts {
     }
     const [provider, action, extra] = path.slice(callback.length).split("/");
     const post = request.method === "POST";
+    if (post && provider === "droid" && action && !extra)
+      return this.connectDroid(action, request, id, browser);
     if (owner && post && (provider === "invite" || provider === "remove"))
       return this.invite(request, provider === "remove");
     if (

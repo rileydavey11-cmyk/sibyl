@@ -925,3 +925,99 @@ test("startup uses twenty Gmail IDs per account, skips filed headers and preserv
   expect(startup.mail.filter((m:any)=>m.id===message.id)).toHaveLength(1);
   expect(Object.keys(startup.cursors)).toHaveLength(2);
 });
+
+const droidRoute = callback + "droid/";
+const droidForm = { key: "not-a-real-factory-key", computer: "cloud", test: "yes" };
+const computers = () => Response.json({ computers: [
+  { id: "laptop", name: "Home", providerType: "byom", status: "active" },
+  { id: "cloud", name: "Zenith", providerType: "e2b", status: "active", extra: "private" }
+] });
+const accepted = () => Response.json({ computerId: "cloud", sessionId: "s1", messageId: "turn1" }, {status:202});
+const transcript = (text: string) => Response.json({ messages: [
+  { role: "user", id: "turn1" }, { role: "assistant", content: [{type:"text", text}] }
+] });
+
+test("Droid discovery is private and cannot provision a computer or target the laptop", async () => {
+  const { call, owner } = setup();
+  const session = await owner();
+  expect((await call(droidRoute + "computers", "", droidForm)).ok).toBe(false);
+  expect((await call(droidRoute + "connect", session, droidForm, "https://other.test")).status).toBe(403);
+  expect((await call(droidRoute + "connect", session, { ...droidForm, test:"" })).ok).toBe(false);
+  expect(api).not.toHaveBeenCalled();
+  api.mockImplementation(async () => computers());
+  expect(await (await call(droidRoute + "computers", session, droidForm)).json())
+    .toEqual({ computers:[{id:"cloud",name:"Zenith"}] });
+  expect((await call(droidRoute + "connect", session, { ...droidForm, computer:"laptop" })).ok).toBe(false);
+  expect(api.mock.calls.every(([url, init]) => url.endsWith("/computers") && init.method === "GET")).toBe(true);
+});
+
+test("Droid requires a tested reply, encrypts only for the current workspace, switches model and locks on revocation", async () => {
+  vi.useFakeTimers();
+  try {
+    const { call, owner, spaces, env, login } = setup();
+    const session = await owner();
+    api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted())
+      .mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(transcript("ZENITH_OK"));
+    const connect = call(droidRoute + "connect", session, droidForm);
+    await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect((await connect).ok).toBe(true);
+    const status = await (await call(settings, session)).json() as any;
+    expect(status.droid).toEqual({name:"Zenith",mail:false});
+    const { db, space } = spaces.get("owner")!;
+    const row = db.prepare("SELECT value FROM items WHERE key='droid'").get()!;
+    expect(String(row.value)).not.toContain(droidForm.key);
+    const { encrypted } = JSON.parse(String(row.value));
+    expect(await unseal(env,"owner","droid",encrypted)).toEqual({key:droidForm.key,computerId:"cloud"});
+    await expect(unseal(env,"another","droid",encrypted)).rejects.toThrow();
+    await call(callback+"invite", session, {email});
+    const member = cookie(await login());
+    expect(await (await call(settings, member)).json()).not.toHaveProperty("droid");
+    const replies:any[] = [];
+    let attachment:any = {scope:"owner", browser:"owner-browser", expires:Date.now()+100000, chat:"new", droid:true};
+    const ws:any = {
+      deserializeAttachment:()=>({...attachment}), serializeAttachment:(value:any)=>{attachment=value},
+      send:(message:string)=>{expect(message).not.toContain(droidForm.key);replies.push(JSON.parse(message))}
+    };
+    const send = (type:string, body:object) => space.webSocketMessage(ws,JSON.stringify({type,...body}));
+    await send("session.update",{settings:{chatProvider:"droid",droidModelId:"gpt-6.2-sol"}});
+    expect(replies.at(-1).capabilities.chatProviders.droid).toBe(true);
+    expect(replies.at(-1).settings.droidModelId).toBe("gpt-6.2-sol");
+    api.mockClear();
+    api.mockResolvedValueOnce(accepted()).mockResolvedValueOnce(Response.json({status:"idle"}))
+      .mockResolvedValueOnce(transcript("Hello back"));
+    const chat = send("user.text",{text:"Hello",requestId:"chat"});
+    await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(api.mock.calls[0]![1].body)).toMatchObject({model:"gpt-6.2-sol",target:{kind:"computer",computerId:"cloud"}});
+    await vi.advanceTimersByTimeAsync(2000);
+    await chat;
+    expect(replies.some(m=>m.delta==="Hello back")).toBe(true);
+    expect(api).toHaveBeenCalledTimes(3);
+    await call(droidRoute+"mail",session,{allow:"yes"});
+    await send("session.start",{});
+    expect(replies.at(-1).capabilities.droidMail).toBe(true);
+    api.mockResolvedValueOnce(new Response("bad key",{status:401}));
+    await send("user.text",{text:"Fail",requestId:"chat2"});
+    expect(replies.filter(m=>m.type==="session.config").at(-1).capabilities.chatProviders.droid).toBe(false);
+    await send("user.text",{text:"No fallback",requestId:"chat3"});
+    expect(api).toHaveBeenCalledTimes(4);
+    await call(droidRoute+"disconnect",session,{});
+    expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
+    expect(db.prepare("SELECT value FROM items WHERE key='droid'").get()).toBeUndefined();
+  } finally { vi.useRealTimers(); }
+});
+
+test("Factory Pro without permission to read messages never unlocks or saves a key", async () => {
+  vi.useFakeTimers();
+  try {
+    const {call,owner} = setup();
+    const session = await owner();
+    api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted())
+      .mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(new Response("private",{status:403}));
+    const pending = call(droidRoute+"connect",session,droidForm);
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await (await pending).json()).toEqual({error:expect.stringContaining("session messages")});
+    expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
+  } finally { vi.useRealTimers(); }
+});

@@ -9,6 +9,7 @@ import type { Place } from "../lib/routes";
 import { useShell } from "./AppFrame";
 import { ScreenFrame } from "./ScreenFrame";
 import { Button, ButtonLink, Card, Input, Muted, Stack } from "./ui";
+import { DroidConnection, type DroidStatus } from "./DroidConnection";
 import { FreeUsageBar } from "./FreeUsageBar";
 import { providerLocked, openRouterStatus } from "../lib/chat-providers";
 
@@ -48,6 +49,7 @@ type Connections = {
     permissions?: { mail: boolean; compose: boolean; calendar: boolean };
   }[];
   googleNotice?: string;
+  droid?: DroidStatus;
   router: "personal" | "server" | null;
   invites?: { email: string; active: boolean }[];
 };
@@ -55,6 +57,8 @@ const notices: Record<string, string> = {
   invited: "Address approved. Share your Zenith link with them privately.",
   removed: "Workspace access removed.",
   invalid: "Check the address. It may already have access.",
+  droid: "Droid connected. Select a model in Ask Me.",
+  mailSaved: "Mail provider updated.",
   restored: "Using the original OpenRouter connection.",
   google: "Google connected.",
   partial: "Google connected with limited access. You can reconnect to add permissions.",
@@ -323,7 +327,7 @@ function CloudSettings() {
                     <Connect
                       action="openrouter/disconnect"
                       label="Disconnect"
-                      confirmText="Disconnect OpenRouter from this workspace? Chat will be locked until reconnected."
+                      confirmText="Disconnect OpenRouter from this workspace?"
                     />
                   </div>
                 )}
@@ -336,9 +340,9 @@ function CloudSettings() {
                 )}
               </>
             )}
-            <Muted>Droid is locked until remote access is available.</Muted>
           </Stack>
         </Card>
+        {accounts && <DroidConnection link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
         {accounts?.owner && (
           <Card>
             <Stack gap={12}>

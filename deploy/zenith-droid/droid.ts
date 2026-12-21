@@ -1,0 +1,55 @@
+import { factory, Failure, run, validId } from "./factory";
+
+// Factory's Execute API starts an agent with computer access. Only ever target
+// an explicitly selected cloud computer. No default machine, repo or auto mode.
+export type DroidGrant = { key: string; computerId: string };
+export type DroidLink = { encrypted: string; name: string; mail: boolean; blocked?: string };
+export const models = [
+  { id: "gpt-6-luna", label: "GPT-6 Luna", usageRatio: 0.05 },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", usageRatio: 0.05 },
+  { id: "glm-5.3", label: "GLM-5.3", usageRatio: 0.7 },
+  { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", usageRatio: 1 },
+  { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", usageRatio: 1 },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", usageRatio: 1 },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", usageRatio: 2 },
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", usageRatio: 4 }
+].map(model => ({ ...model, description: "Factory remote" }));
+export const defaultModel = models[0]!.id;
+
+export function droidError(e: unknown) {
+  const messages: Record<string,string> = {
+    factory_key: "Factory rejected this API key. Reconnect Droid in Settings.",
+    factory_access: "Factory denied remote access. Check the key’s permissions and your organisation’s API access.",
+    messages_access: "Factory blocked access to session messages. Ask Factory to enable the Sessions API for your organisation.",
+    factory_limit: "Factory usage or rate limit reached. Check Usage in Factory before retrying.",
+    not_found: "Factory couldn’t find the cloud computer. Check it in Factory.",
+    execute_rejected: "Factory declined this model or computer. Check the computer and try another model.",
+    invalid_session: "Factory returned an unexpected session. No reply was saved.",
+    timeout: "Droid timed out. The turn may still finish in Factory. Check there before retrying."
+  };
+  if (e instanceof Failure && messages[e.code]) return messages[e.code]!;
+  if (e instanceof Error && ["TimeoutError","AbortError"].includes(e.name)) return messages.timeout!;
+  return "Couldn’t reach Droid. Check Factory before retrying.";
+}
+
+type Computer = { id: string; name: string; providerType: string; status?: string; providerStatus?: string };
+export async function cloudComputers(key: string) {
+  const res = await factory(key, "/computers", AbortSignal.timeout(12000));
+  const { computers } = await res.json() as { computers: Computer[] };
+  return computers.filter(c => validId(c.id) && typeof c.name === "string" && c.providerType &&
+    c.providerType !== "byom" && (!c.status || c.status === "active") &&
+    !["failed","terminated","terminating"].includes(c.providerStatus ?? ""))
+    .map(c => ({ id: c.id, name: c.name.slice(0,100) }));
+}
+
+export async function droidTurn(grant: DroidGrant, model: string, prompt: string, signal: AbortSignal) {
+  if (!models.some(m => m.id === model) || !validId(grant.computerId)) throw new Failure("execute_rejected");
+  signal.throwIfAborted();
+  const reply = await run(grant.key, {
+    target: { kind: "computer", computerId: grant.computerId }, model,
+    ...(model === defaultModel ? { reasoningEffort: "none" } : {}),
+    prompt
+  }, AbortSignal.any([signal, AbortSignal.timeout(90000)]), grant.computerId);
+  if (reply.length > 64000) throw new Failure("invalid_session");
+  return reply;
+}
