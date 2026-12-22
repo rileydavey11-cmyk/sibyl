@@ -63,6 +63,7 @@ const notices: Record<string, string> = {
   invited: "Address approved. Share your Zenith link with them privately.",
   removed: "Workspace access removed.",
   invalid: "Check the address. It may already have access.",
+  linked: "Factory computer linked. No prompt was sent. OpenRouter remains selected.",
   droid: "Droid connected. Select a model in Ask Me.",
   modelsSaved: "Model choices saved.",
   mailSaved: "Mail provider updated.",

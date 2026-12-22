@@ -1,5 +1,5 @@
 import { activityNames, type ActivitySettings } from "../../packages/protocol/src/droid-usage";
-import { bounded, execute, lastTest, readTurn, testPrompt, type Turn } from "./factory";
+import { bounded, factory, Failure, missingReply, lastTest, readTurn, testPrompt, type Turn } from "./factory";
 import { Meter } from "./meter";
 import { cloudRun, runProject, setupCommand, type RunTarget } from "./cloud-run";
 import { cloudComputers, models, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
@@ -261,6 +261,35 @@ export class Accounts {
         return result({error:droidError(error)},502);
       }
     }
+    // Old home-screen tabs must never launch a billable setup turn.
+    if (action === "begin" || action === "connect")
+      return result({error:"Setup has changed. Reload Settings and choose Link computer. No prompt was sent."},409);
+    if (action === "saved") {
+      if (!previous?.receipt || previous.blocked || previous.cloudRun) return denied();
+      const {turn, began, kind} = previous.receipt;
+      if (Date.now()-began >= 86400000) return result({error:"The saved reply check expired."},409);
+      const same = () => current() && this.droid()?.receipt?.turn.messageId === turn.messageId;
+      try {
+        const grant = await unseal<DroidGrant>(this.env,id,"droid",previous.encrypted);
+        if (!same() || !("computerId" in grant) || grant.computerId !== turn.computerId) return denied();
+        const saved = await readTurn(grant.key,turn,request.signal,"stored");
+        if (!same()) return denied();
+        if (!saved.reply) return result({error:missingReply(saved.status)+" No prompt was sent."},409);
+        if ((kind==="test" && saved.reply.trim()!=="ZENITH_OK") || saved.reply.length>64000)
+          return result({error:"Factory returned an unexpected reply."},409);
+        this.store.put("droid",{...previous,receipt:undefined,unverified:undefined});
+        // Never apply a delayed mail classification or edit from Settings.
+        return result({ok:true,...(kind==="chat" && {reply:saved.reply})});
+      } catch (e) {
+        if (!same()) return denied();
+        if (e instanceof Failure && ["factory_key","factory_access","sessions_access","messages_access"].includes(e.code)) {
+          this.store.put("droid",{...previous,blocked:droidError(e)});
+          this.store.put("droidRevision",random());
+          this.store.close();
+        }
+        return result({error:droidError(e)},502);
+      }
+    }
     const key = form.get("key")?.trim();
     if (!key || !/^[!-~]{12,1024}$/.test(key)) return result({ error: "Enter a Factory API key." }, 400);
     try {
@@ -268,7 +297,9 @@ export class Accounts {
         const computers = await cloudComputers(key, request.signal);
         return current() ? result({ computers }) : denied();
       }
-      if ((!useRun && !["connect","begin","poll","recover"].includes(action)) || form.get("test") !== "yes") return denied();
+      const linking = action === "link";
+      if (linking ? form.get("save") !== "yes" :
+        ((!useRun && !["poll","recover"].includes(action)) || form.get("test") !== "yes")) return denied();
       if (this.testing) return result({ error: "A connection test is already running." }, 409);
       this.testing = true;
       try {
@@ -276,7 +307,9 @@ export class Accounts {
         let name = "Google Cloud Run";
         let observed = "unknown";
         let began = Date.now();
-        let answer: string;
+        let answer: string | undefined;
+        let unverified: string | undefined;
+        let receipt: DroidLink["receipt"];
         const computerId = form.get("computer") ?? "";
         const saved = this.store.get<Test>("droidTest");
         const prior = saved && saved.turn.computerId === computerId && saved.began > Date.now()-86400000 &&
@@ -305,7 +338,36 @@ export class Accounts {
           if (!current()) return denied();
           began = Date.now();
           const asleep = ["paused", "booting", "snapshotting"].includes(observed);
-          if (action === "recover") {
+          if (linking) {
+            name += " · " + computerId.slice(-6);
+            // No computerId query, execute, wake, or unfiltered history search.
+            let checkAccess = !prior;
+            if (prior) {
+              const checked = await bounded(signal,12000,"messages_timeout",s=>readTurn(key,prior.turn,s,"stored"))
+                .catch(e => {
+                  if (!(e instanceof Failure) || !["state_timeout","messages_timeout"].includes(e.code)) throw e;
+                  return {status:"sync_timeout",reply:undefined};
+                });
+              checkAccess = ["starting","sync_timeout"].includes(checked.status);
+              if (!checked.reply) {
+                unverified = missingReply(checked.status);
+                receipt = {turn:prior.turn,began:prior.began,kind:"test"};
+              } else if (checked.reply.trim() !== "ZENITH_OK") {
+                unverified = "The saved test returned unexpected text.";
+              }
+            }
+            if (checkAccess) {
+              // Exercise session-list permission with a filter that matches no user data.
+              await bounded(signal,7000,"list_timeout", async s => {
+                const r = await factory(key,"/sessions?sessionIds="+crypto.randomUUID(),s);
+                const data = await r.json() as {sessions?: unknown[]};
+                if (!Array.isArray(data.sessions)) throw new Failure("invalid_session");
+              });
+              unverified ??= "No recent test for this key and computer.";
+            }
+            if (unverified) unverified += " Replies unverified. " + (receipt
+              ? "Check the saved reply before spending more." : "Only Ask Me can use Droid until a reply arrives.");
+          } else if (action === "recover") {
             if (previous && !previous.blocked && !prior)
               return result({error:"Droid is already connected. Refresh Settings to see it."},409);
             const checked = prior
@@ -318,28 +380,10 @@ export class Accounts {
               : "Factory returned the session without a matching Droid reply. No new prompt was sent." },409);
             answer = checked.reply;
             if (prior) began = prior.began;
-          } else if (prior && began - prior.began < 125000) {
-            if (action === "connect") return result({error:"A test was already sent. Refresh Settings and check the last test."},409);
-            return result({pending:"resuming",attempt:prior.attempt},202);
-          } else if (asleep && !(observed === "paused" && action === "begin" && form.get("allowWake") === "yes")) {
-            return result({error:"The computer isn’t running. Check the last test or refresh the computer list. No prompt was sent."},409);
-          } else if (action === "begin") {
-            // Save only the reference. The key stays in the form until the test passes.
-            const keyHash = await hash(key);
-            if (!current()) return denied();
-            const turn = await bounded(signal, 50000, "execute_timeout", s => execute(key, {
-              target:{kind:"computer",computerId}, model:defaultModel, reasoningEffort:"none", prompt:testPrompt
-            },s,computerId));
-            if (!current()) return denied();
-            const attempt = random();
-            this.store.put("droidTest",{turn,began,name,keyHash,attempt} satisfies Test);
-            return result({pending:"accepted",attempt},202);
-          } else {
-            // Support tabs opened before the resumable test was introduced.
-            answer = await droidTurn(grant, defaultModel, testPrompt, request.signal);
-          }
+          } else return denied();
         }
-        if (answer.trim() !== "ZENITH_OK") return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
+        if (!linking && answer?.trim() !== "ZENITH_OK")
+          return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
         const encrypted = await seal(this.env, id, "droid", grant);
         if (!current()) return denied();
         this.store.drop("droidTest");
@@ -347,13 +391,13 @@ export class Accounts {
         if (!useRun) {
           this.store.put("factoryScope", id);
           // A later recovery check gives no reliable measure of the original turn's duration.
-          if (action !== "recover" && Date.now() - began <= 90000) {
+          if (action === "poll" && Date.now() - began <= 90000) {
             const test = this.meter.start("test", began);
             this.meter.finish(test);
           } else this.meter.observe(observed);
         } else this.store.drop("factoryScope");
-        this.store.put("droid", { name, encrypted, mail: false, ...(useRun && {cloudRun:true}) });
-        this.store.put("droidChoice", { active: true, model: defaultModel });
+        this.store.put("droid", { name, encrypted, mail: false, unverified, receipt, ...(useRun && {cloudRun:true}) });
+        this.store.put("droidChoice", { active: useRun, model: defaultModel });
         this.store.put("droidRevision", random());
         this.store.close();
         return result({ ok: true });
@@ -384,9 +428,13 @@ export class Accounts {
         owner,
         runProject: project,
         runCommand,
-        droidPending: pending && pending.began > Date.now()-86400000 ? pending.name : undefined,
+        droidPending: pending && pending.began > Date.now()-86400000 ? pending.name + " · " + pending.turn.computerId.slice(-6) : undefined,
         activitySettings: droid && this.preferences(),
-        droid: droid && { cloudRun:droid.cloudRun, name: droid.name, mail: droid.mail, blocked: droid.blocked },
+        droid: droid && { cloudRun:droid.cloudRun, name: droid.name, mail: droid.mail, blocked: droid.blocked,
+          unverified:droid.receipt && Date.now()-droid.receipt.began >= 86400000
+            ? "Saved reply check expired. Replies unverified. Only Ask Me can use Droid until a reply arrives."
+            : droid.unverified,
+          canCheck:droid.receipt && Date.now()-droid.receipt.began < 86400000 },
         canRestore: owner && !!this.env.OPENROUTER_API_KEY,
         googleReady: googleReady(this.env),
         google: google ? google.email || "Google Calendar" : null,

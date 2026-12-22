@@ -101,3 +101,21 @@ test("polling stops below the free subrequest ceiling if no matching reply appea
   expect((await pending).status).toBe(504);
   expect(api).toHaveBeenCalledTimes(45);
 });
+
+test("incomplete live transcript falls back to paginated saved text, never a later turn or hidden content",async()=>{
+  const { readTurn } = await import("./factory");
+  const api=mock().mockResolvedValueOnce(Response.json({status:"idle"}))
+    .mockResolvedValueOnce(Response.json({messages:[{role:"user",id:"msg"}]}))
+    .mockResolvedValueOnce(Response.json({status:"idle",sessionId:"s",computerId:"c"}))
+    .mockResolvedValueOnce(Response.json({messages:[
+      {role:"assistant",createdAt:4,content:[{type:"text",text:"wrong turn"}]},
+      {role:"user",createdAt:3,id:"other"}
+    ],pagination:{hasMore:true,nextCursor:"a+b="}}))
+    .mockResolvedValueOnce(Response.json({messages:[
+      {role:"assistant",createdAt:2,content:[{type:"thinking",text:"hidden"},{type:"text",text:"found"}]},
+      {role:"user",createdAt:1,id:"msg"}
+    ]}));
+  expect(await readTurn("fake",turn,new AbortController().signal,"fallback")).toEqual({status:"complete",reply:"found"});
+  expect(api.mock.calls.at(-1)?.[0]).toMatch(/messages\?limit=100&cursor=a%2Bb%3D$/);
+  expect(api.mock.calls.every(([,init])=>init.method==="GET")).toBe(true);
+});

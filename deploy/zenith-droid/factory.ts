@@ -35,21 +35,28 @@ function wait(signal: AbortSignal, delay: number) {
   });
 }
 
-type Message = { role: string; id: string; content: { type: string; text?: string }[] };
+type Message = { seq?:number; createdAt?:number; role: string; id: string; content: { type: string; text?: string }[] };
 
 function answer(messages: Message[], messageId: string) {
+  // Synced pages can arrive newest first. Keep the supplied order on ties.
+  const order = (field: "seq" | "createdAt") => messages.every(m => Number.isFinite(m[field]));
+  const field = order("seq") ? "seq" : order("createdAt") ? "createdAt" : undefined;
+  if (field) messages.sort((a,b) => a[field]! - b[field]!);
   const index = messages.findIndex(m => m.role === "user" && m.id === messageId);
-  if (index < 0) return;
+  if (index < 0) return {status: messages.length ? "missing_prompt" : "empty"};
+  let assistant = false;
   let text: string | undefined;
   for (const message of messages.slice(index + 1)) {
     if (message.role === "user") break;
     if (message.role !== "assistant") continue;
     // Never expose tool inputs, thinking or other session metadata in chat.
+    assistant = true;
+    if (!Array.isArray(message.content)) continue;
     const visible = message.content.filter(p => p.type === "text" && typeof p.text === "string")
       .map(p => p.text).join("\n").trim();
     if (visible) text = visible;
   }
-  return text;
+  return {status: text ? "complete" : assistant ? "no_text" : "waiting", reply:text};
 }
 
 export type Turn = { sessionId: string; computerId: string; messageId: string };
@@ -114,12 +121,25 @@ export async function lastTest(key: string, computerId: string, signal: AbortSig
   return readTurn(key, {sessionId, computerId}, signal, "stored");
 }
 
+type ReadResult = {status:string; reply?:string};
+export function missingReply(status: string) {
+  const reasons: Record<string,string> = {
+    sync_timeout:"Factory’s saved session check timed out.",
+    starting:"Factory hasn’t synced the session yet.", empty:"The synced transcript is empty.",
+    missing_prompt:"The saved messages don’t include the accepted prompt ID.",
+    waiting:"Factory saved the prompt without a matching assistant reply.",
+    no_text:"The assistant message has no visible text.", partial:"Factory returned an incomplete transcript.",
+    running:"Droid is still running.", pending:"Factory still has this request queued."
+  };
+  return reasons[status] ?? "Factory hasn’t returned a matching reply.";
+}
+
 type ReadMode = "direct" | "early" | "fallback" | "stored";
-export async function readTurn(key: string, turn: Reference, signal: AbortSignal, mode: ReadMode, countRead?: () => void) {
+export async function readTurn(key: string, turn: Reference, signal: AbortSignal, mode: ReadMode, countRead?: () => void): Promise<ReadResult> {
   if (mode !== "stored") {
     try {
       const direct = await readSession(key, turn, signal, mode, countRead);
-      if (mode !== "fallback" || direct.status !== "starting") return direct;
+      if (mode !== "fallback" || direct.reply || direct.status === "running" || direct.status === "pending") return direct;
     } catch (error) {
       if (mode === "direct" || !(error instanceof Failure) ||
           !["state_timeout","messages_timeout"].includes(error.code)) throw error;
@@ -130,13 +150,14 @@ export async function readTurn(key: string, turn: Reference, signal: AbortSignal
   return readSession(key, turn, signal, "stored", countRead);
 }
 
-async function readSession(key: string, turn: Reference, signal: AbortSignal, mode: ReadMode, countRead?: () => void) {
+async function readSession(key: string, turn: Reference, signal: AbortSignal, mode: ReadMode, countRead?: () => void): Promise<ReadResult> {
   const stored = mode === "stored";
   const { sessionId, computerId } = turn;
   const session = "/sessions/" + encodeURIComponent(sessionId);
   const query = stored ? "" : "?computerId=" + encodeURIComponent(computerId);
-  const read = async (messages: boolean) => {
-    const path = messages ? session + "/messages" + (query ? query + "&" : "?") + "limit=100" : session + query;
+  const read = async (messages: boolean, cursor = "") => {
+    signal.throwIfAborted();
+    const path = messages ? session + "/messages" + (query ? query + "&" : "?") + "limit=100" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "") : session + query;
     countRead?.();
     if (mode === "direct") return (await factory(key, path, signal)).json();
     return bounded(signal, 6500, messages ? "messages_timeout" : "state_timeout", async s =>
@@ -152,27 +173,38 @@ async function readSession(key: string, turn: Reference, signal: AbortSignal, mo
       throw new Failure("invalid_session");
     if (info.status === "pending" || info.status === "running") return { status: info.status };
     if (info.status !== "idle") throw new Failure("invalid_session");
-    const { messages, pagination } = await read(true) as { messages: Message[]; pagination?: {hasMore?: boolean} };
+    const messages: Message[] = [];
+    const seen = new Set<string>();
+    let cursor = "";
+    for (;;) {
+      const page = await read(true,cursor) as { messages:Message[]; pagination?:{hasMore?:boolean; nextCursor?:string} };
+      if (!Array.isArray(page.messages)) throw new Failure("invalid_session");
+      messages.push(...page.messages);
+      if (!page.pagination?.hasMore) break;
+      cursor = page.pagination.nextCursor ?? "";
+      // Don't return an intermediate message as a completed answer.
+      if (!cursor || seen.has(cursor) || seen.size >= 3) return {status:"partial"};
+      seen.add(cursor);
+    }
     let messageId = turn.messageId;
     if (!messageId) {
       const users = messages.filter(m => m.role === "user");
       const user = users[0];
-      if (!user || users.length !== 1 || pagination?.hasMore || !validId(user.id) ||
+      if (!user || users.length !== 1 || !validId(user.id) ||
         user.content?.length !== 1 || user.content[0]?.type !== "text" || user.content[0].text?.trim() !== testPrompt)
         throw new Failure("no_test");
       messageId = user.id;
     }
-    const reply = answer(messages, messageId);
-    return { status: reply ? "complete" : "waiting", reply };
+    return answer(messages, messageId);
   } catch (error) {
     if (error instanceof Failure && error.code === "not_found") return { status: "starting" };
     throw error;
   }
 }
 
-export async function run(key: string, body: object, signal: AbortSignal, expectedComputer?: string, accepted?: () => void) {
+export async function run(key: string, body: object, signal: AbortSignal, expectedComputer?: string, accepted?: (turn:Turn) => void) {
   const turn = await execute(key, body, signal, expectedComputer);
-  accepted?.();
+  accepted?.(turn);
   // Reserve room for up to four reads per poll when the computer is slow.
   // Relay calls retain their original budget of two reads per poll.
   let reads = 44;
@@ -181,7 +213,9 @@ export async function run(key: string, body: object, signal: AbortSignal, expect
     // Worker subrequest budget. Keep quick replies and the relay responsive.
     const delay = accepted && i>=8 ? 23000 : expectedComputer && i<4 ? 1500 : 5000;
     await wait(signal, delay);
-    const { reply } = await readTurn(key, turn, signal, expectedComputer ? "fallback" : "direct", () => { reads--; });
+    const { reply } = await readTurn(key, turn, signal, expectedComputer ? (i < 3 ? "early" : "fallback") : "direct", () => {
+      if (reads-- <= 0) throw new Failure("timeout",504);
+    });
     if (reply) return reply;
   }
   throw new Failure("timeout", 504);

@@ -937,6 +937,17 @@ const transcript = (text: string) => Response.json({ messages: [
   { role: "user", id: "turn1" }, { role: "assistant", content: [{type:"text", text}] }
 ] });
 
+// Receipts from pre-v23 installations. New setup never executes a turn.
+async function seedTest(spaces:ReturnType<typeof setup>["spaces"]) {
+  const attempt="prior-id";
+  spaces.get("owner")!.db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run("droidTest",JSON.stringify({
+    began:Date.now(),name:"Zenith",attempt,keyHash:await hash(droidForm.key),
+    turn:{sessionId:"s1",computerId:"cloud",messageId:"turn1"}
+  }));
+  return attempt;
+}
+const linkForm={key:droidForm.key,computer:"cloud",save:"yes"};
+
 test("Droid discovery is private and cannot provision a computer or target the laptop", async () => {
   const { call, owner } = setup();
   const session = await owner();
@@ -947,23 +958,22 @@ test("Droid discovery is private and cannot provision a computer or target the l
   api.mockImplementation(async () => computers());
   expect(await (await call(droidRoute + "computers", session, droidForm)).json())
     .toEqual({ computers:[{id:"cloud",name:"Zenith"}] });
-  expect((await call(droidRoute + "connect", session, { ...droidForm, computer:"laptop" })).ok).toBe(false);
+  expect((await call(droidRoute + "link", session, { ...linkForm, computer:"laptop" })).ok).toBe(false);
   expect(api.mock.calls.every(([url, init]) => url.endsWith("/computers") && init.method === "GET")).toBe(true);
 });
 
-test("Droid requires a tested reply, encrypts only for the current workspace, switches model and locks on revocation", async () => {
+test("Droid verifies a stored reply, encrypts only for the current workspace, switches model and locks on revocation", async () => {
   vi.useFakeTimers();
   try {
     const { call, owner, spaces, env, login } = setup();
     const session = await owner();
-    api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted())
-      .mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(transcript("ZENITH_OK"));
-    const connect = call(droidRoute + "connect", session, droidForm);
-    await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(2));
-    await vi.advanceTimersByTimeAsync(2000);
-    expect((await connect).ok).toBe(true);
+    await call(settings,session);
+    await seedTest(spaces);
+    api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(transcript("ZENITH_OK"));
+    expect((await call(droidRoute+"link",session,linkForm)).ok).toBe(true);
+    expect(api.mock.calls.every(([,init])=>init.method==="GET")).toBe(true);
     const status = await (await call(settings, session)).json() as any;
-    expect(status.droid).toEqual({name:"Zenith",mail:false});
+    expect(status.droid).toEqual({name:"Zenith · cloud",mail:false});
     const { db, space } = spaces.get("owner")!;
     const row = db.prepare("SELECT value FROM items WHERE key='droid'").get()!;
     expect(String(row.value)).not.toContain(droidForm.key);
@@ -1008,18 +1018,13 @@ test("Droid requires a tested reply, encrypts only for the current workspace, sw
 });
 
 test("Factory Pro without permission to read messages never unlocks or saves a key", async () => {
-  vi.useFakeTimers();
-  try {
-    const {call,owner} = setup();
-    const session = await owner();
-    api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted())
-      .mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(new Response("private",{status:403}));
-    const pending = call(droidRoute+"connect",session,droidForm);
-    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(2));
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await (await pending).json()).toEqual({error:expect.stringContaining("session messages")});
-    expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
-  } finally { vi.useRealTimers(); }
+  const {call,owner,spaces}=setup();
+  const session=await owner();
+  await call(settings,session);
+  await seedTest(spaces);
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(new Response("private",{status:403}));
+  expect(await (await call(droidRoute+"link",session,linkForm)).json()).toEqual({error:expect.stringContaining("session messages")});
+  expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
 });
 
 test("owner Settings carries a stable Cloud Run command without an extra request or a private token", async () => {
@@ -1156,29 +1161,24 @@ test("Factory model choices persist, respect consent, route edits independently 
   } finally {vi.useRealTimers();}
 });
 
-test("a slow Droid test resumes by ID, only one execute, no link until the matching reply", async () => {
+test("old test receipts resume only by matching ID without new executions", async () => {
   const {call, owner, spaces} = setup();
   const session = await owner();
-  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
-  const begin = await call(droidRoute+"begin",session,droidForm);
-  expect(begin.status).toBe(202);
-  const {attempt} = await begin.json() as {attempt:string};
-  expect(attempt).toBeTruthy();
+  await call(settings,session);
+  const attempt = await seedTest(spaces);
   const row = spaces.get("owner")!.db.prepare("SELECT value FROM items WHERE key='droidTest'").get()!;
   expect(String(row.value)).not.toContain(droidForm.key);
   const poll = (value = attempt) => call(droidRoute+"poll",session,{...droidForm,attempt:value});
   expect((await poll("stale")).status).toBe(409);
-  api.mockResolvedValueOnce(computers());
-  expect(await (await call(droidRoute+"begin",session,droidForm)).json()).toEqual({pending:"resuming",attempt});
   api.mockResolvedValueOnce(new Response("",{status:404})).mockResolvedValueOnce(Response.json({status:"running"}))
     .mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(Response.json({messages:[]}));
-  for (const pending of ["starting","running","waiting"])
+  for (const pending of ["starting","running","empty"])
     expect(await (await poll()).json()).toEqual({pending,attempt});
   expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
   api.mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(transcript("ZENITH_OK"));
   expect(await (await poll()).json()).toEqual({ok:true});
   expect((await poll()).status).toBe(409);
-  expect(api.mock.calls.filter(([,opts])=>opts.method==="POST")).toHaveLength(1);
+  expect(api.mock.calls.filter(([,opts])=>opts.method==="POST")).toHaveLength(0);
   expect(await (await call(settings,session)).json()).toHaveProperty("droid.name","Zenith");
 });
 
@@ -1208,13 +1208,13 @@ test("Check last test requires the exact test on the selected computer and never
 });
 
 test("a disconnected workspace cannot finish a stale test", async () => {
-  const {call, owner} = setup();
+  const {call, owner, spaces} = setup();
   const session = await owner();
-  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
-  const {attempt} = await (await call(droidRoute+"begin",session,droidForm)).json() as {attempt:string};
+  await call(settings,session);
+  const attempt = await seedTest(spaces);
   await call(droidRoute+"disconnect",session,{});
   expect((await call(droidRoute+"poll",session,{...droidForm,attempt})).status).toBe(409);
-  expect(api).toHaveBeenCalledTimes(2);
+  expect(api).toHaveBeenCalledTimes(0);
 });
 
 const pausedComputer = () => Response.json({computers:[
@@ -1223,12 +1223,12 @@ const pausedComputer = () => Response.json({computers:[
 const synced = (computerId = "cloud") => Response.json({sessionId:"s1",computerId,status:"idle"});
 
 test("a timed-out computer read uses the synced test and no second execution", async () => {
-  const {call, owner} = setup();
+  const {call, owner, spaces} = setup();
   const session = await owner();
-  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
-  const {attempt} = await (await call(droidRoute+"begin",session,droidForm)).json() as {attempt:string};
+  await call(settings,session);
+  const attempt = await seedTest(spaces);
   const info = await (await call(settings,session)).json();
-  expect(info).toHaveProperty("droidPending","Zenith");
+  expect(info).toHaveProperty("droidPending","Zenith · cloud");
   expect(JSON.stringify(info)).not.toContain(attempt);
   api.mockRejectedValueOnce(new DOMException("unreachable","TimeoutError"))
     .mockResolvedValueOnce(synced()).mockResolvedValueOnce(Response.json({messages:[
@@ -1236,20 +1236,18 @@ test("a timed-out computer read uses the synced test and no second execution", a
       {role:"assistant",content:[{type:"thinking",text:"private"}]}
     ]}));
   expect(await (await call(droidRoute+"poll",session,{...droidForm,attempt})).json()).toEqual({ok:true});
-  expect(api.mock.calls.slice(2).map(([url])=>url.split("/v0")[1])).toEqual([
+  expect(api.mock.calls.map(([url])=>url.split("/v0")[1])).toEqual([
     "/sessions/s1?computerId=cloud","/sessions/s1","/sessions/s1/messages?limit=100"
   ]);
   expect(await (await call(settings,session)).json()).not.toHaveProperty("droidPending");
 });
 
 test("a paused computer needs no wakeup, no live reads, and the exact accepted turn", async () => {
-  const {call,owner} = setup();
+  const {call,owner,spaces} = setup();
   const session = await owner();
   const recover = () => call(droidRoute+"recover",session,{...droidForm,lookup:"yes"});
-  api.mockResolvedValueOnce(pausedComputer());
-  expect((await call(droidRoute+"begin",session,droidForm)).status).toBe(409);
-  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
-  await call(droidRoute+"begin",session,droidForm);
+  await call(settings,session);
+  await seedTest(spaces);
   api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(synced())
     .mockResolvedValueOnce(Response.json({messages:[
       {role:"user",id:"different"},{role:"assistant",content:[{type:"text",text:"ZENITH_OK"}]}
@@ -1257,28 +1255,26 @@ test("a paused computer needs no wakeup, no live reads, and the exact accepted t
   expect((await recover()).ok).toBe(false);
   api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(transcript("ZENITH_OK"));
   expect((await recover()).ok).toBe(true);
-  expect(api.mock.calls.filter(([,init])=>init.method!=="GET")).toHaveLength(1);
+  expect(api.mock.calls.filter(([,init])=>init.method!=="GET")).toHaveLength(0);
   expect(api.mock.calls.some(([url])=>url.includes("computerId="))).toBe(false);
 });
 
 test("lost execute receipt recovers by exact test search only on the requested computer", async () => {
-  const {call,owner} = setup();
+  const {call,owner,spaces} = setup();
   const session = await owner();
   const recover = () => call(droidRoute+"recover",session,{...droidForm,lookup:"yes"});
   const hit = () => Response.json({sessions:[{sessionId:"s1"}]});
-  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(new Response("",{status:504}));
-  expect(await (await call(droidRoute+"begin",session,droidForm)).text()).toContain("confirm the start");
   api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(hit()).mockResolvedValueOnce(synced("elsewhere"));
   expect((await recover()).ok).toBe(false);
-  expect(api).toHaveBeenCalledTimes(5);
+  expect(api).toHaveBeenCalledTimes(3);
   api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(new Response("",{status:504}))
     .mockResolvedValueOnce(hit()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(Response.json({messages:[
       {role:"user",id:"u1",content:[{type:"text",text:"Reply only with ZENITH_OK. Do not use tools."}]},
       {role:"assistant",content:[{type:"text",text:"ZENITH_OK"}]}
     ]}));
   expect(await (await recover()).json()).toEqual({ok:true});
-  expect(api.mock.calls.filter(([url])=>url.endsWith("/execute"))).toHaveLength(1);
-  for (const [url,init] of api.mock.calls.slice(2)) {
+  expect(api.mock.calls.filter(([url])=>url.endsWith("/execute"))).toHaveLength(0);
+  for (const [url,init] of api.mock.calls) {
     if (init.method==="GET") continue;
     expect(url).toMatch(/\/sessions\/search$/);
     expect(JSON.parse(init.body)).toEqual({query:"Reply only with ZENITH_OK. Do not use tools.",limit:1});
@@ -1286,31 +1282,111 @@ test("lost execute receipt recovers by exact test search only on the requested c
 });
 
 test("session permission errors stop immediately, repeated message timeouts identify the stage", async () => {
-  const {call,owner} = setup();
+  const {call,owner,spaces} = setup();
   const session = await owner();
-  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
-  await call(droidRoute+"begin",session,droidForm);
+  await call(settings,session);
+  await seedTest(spaces);
   const recover = () => call(droidRoute+"recover",session,droidForm);
   api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(new Response("",{status:403}));
   expect(await (await recover()).text()).toContain("denied access");
-  expect(api).toHaveBeenCalledTimes(4);
+  expect(api).toHaveBeenCalledTimes(2);
   api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(new Response("",{status:504}))
     .mockResolvedValueOnce(synced()).mockResolvedValueOnce(new Response("",{status:504}));
   expect(await (await recover()).text()).toContain("session messages");
   expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
-  expect(api.mock.calls.filter(([,init])=>init.method!=="GET")).toHaveLength(1);
+  expect(api.mock.calls.filter(([,init])=>init.method!=="GET")).toHaveLength(0);
 });
 
-test("only an explicit new test may target a paused computer, never one still booting", async () => {
-  const {call,owner} = setup();
-  const session = await owner();
-  const start = () => call(droidRoute+"begin", session, {...droidForm,allowWake:"yes"});
-  api.mockResolvedValueOnce(Response.json({computers:[
-    {id:"cloud",name:"Zenith",providerType:"e2b",status:"active",providerStatus:"booting"}
+test("cached clients cannot launch paid setup or wake a computer",async()=>{
+  const {call,owner}=setup();
+  const session=await owner();
+  for(const action of ["begin","connect"])
+    expect((await call(droidRoute+action,session,{...droidForm,allowWake:"yes"})).status).toBe(409);
+  expect((await call(droidRoute+"link",session,droidForm)).ok).toBe(false);
+  expect(api).not.toHaveBeenCalled();
+});
+
+test("linking a paused computer with a missing reply stays on Free and rechecks only the exact saved turn",async()=>{
+  const {call,owner,spaces}=setup();
+  const session=await owner();
+  await call(settings,session);
+  await seedTest(spaces);
+  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(synced())
+    .mockResolvedValueOnce(Response.json({messages:[{role:"user",id:"turn1"}]}));
+  expect((await call(droidRoute+"link",session,linkForm)).ok).toBe(true);
+  const info=await (await call(settings,session)).json() as any;
+  expect(info.droid).toMatchObject({name:"Zenith · cloud",unverified:expect.stringContaining("without a matching"),canCheck:true,mail:false});
+  expect(JSON.stringify(info)).not.toContain("turn1");
+  const choice=spaces.get("owner")!.db.prepare("SELECT value FROM items WHERE key='droidChoice'").get()!;
+  expect(JSON.parse(String(choice.value))).toMatchObject({active:false});
+  const saved=()=>call(droidRoute+"saved",session,{});
+  api.mockResolvedValueOnce(synced("other"));
+  expect((await saved()).ok).toBe(false);
+  api.mockResolvedValueOnce(synced()).mockResolvedValueOnce(Response.json({messages:[
+    {role:"assistant",seq:3,content:[{type:"text",text:"ZENITH_OK"}]},
+    {role:"user",seq:2,id:"turn1"}
   ]}));
-  expect((await start()).status).toBe(409);
-  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(accepted());
-  expect((await start()).status).toBe(202);
-  expect(api.mock.calls.filter(([url])=>url.endsWith("/execute"))).toHaveLength(1);
-  expect(JSON.parse(api.mock.calls[2][1].body).target).toEqual({kind:"computer",computerId:"cloud"});
+  expect(await (await saved()).json()).toEqual({ok:true});
+  expect((await (await call(settings,session)).json() as any).droid.unverified).toBeUndefined();
+  expect((await saved()).ok).toBe(false);
+  expect(api.mock.calls.every(([url,init])=>init.method==="GET" && !url.includes("computerId="))).toBe(true);
+});
+
+test("fresh links reject denied session access and never use another machine's receipt",async()=>{
+  const {call,owner,spaces}=setup();
+  const session=await owner();
+  await call(settings,session);
+  await seedTest(spaces);
+  const other=()=>Response.json({computers:[{id:"second",name:"Zenith",providerType:"e2b",providerStatus:"paused"}]});
+  const link=()=>call(droidRoute+"link",session,{...linkForm,computer:"second"});
+  api.mockResolvedValueOnce(other()).mockResolvedValueOnce(new Response(null,{status:403}));
+  expect((await link()).ok).toBe(false);
+  expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
+  api.mockResolvedValueOnce(other()).mockResolvedValueOnce(Response.json({sessions:[]}));
+  expect((await link()).ok).toBe(true);
+  expect(await (await call(settings,session)).json()).toMatchObject({droid:{name:"Zenith · second",unverified:expect.stringContaining("No recent test")}});
+  expect(api.mock.calls.every(([url,init])=>init.method==="GET" && (url.endsWith("/computers")||url.includes("/sessions?sessionIds=")))).toBe(true);
+});
+
+test("missing chat reply blocks repeat spending and can be read from Settings without another execution",async()=>{
+  vi.useFakeTimers();
+  try {
+    const {call,owner,spaces}=setup();
+    const session=await owner();
+    api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(Response.json({sessions:[]}));
+    expect((await call(droidRoute+"link",session,linkForm)).ok).toBe(true);
+    const {space}=spaces.get("owner")!;
+    let attachment:any={scope:"owner",browser:"owner",expires:Date.now()+400000,chat:"new",droid:true};
+    const replies:any[]=[];
+    const ws:any={deserializeAttachment:()=>({...attachment}),serializeAttachment:(s:any)=>attachment=s,
+      send:(message:string)=>replies.push(JSON.parse(message))};
+    const chat=(requestId:string)=>space.webSocketMessage(ws,JSON.stringify({type:"user.text",requestId,text:"Hello"}));
+    api.mockClear();
+    api.mockResolvedValueOnce(accepted()).mockResolvedValueOnce(synced())
+      .mockResolvedValueOnce(new Response("",{status:504})).mockResolvedValueOnce(new Response("",{status:504}));
+    const sent=chat("one");
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(2000);
+    await sent;
+    await chat("two");
+    expect(JSON.stringify(replies)).toContain("Check saved reply");
+    expect(api).toHaveBeenCalledTimes(4);
+    api.mockResolvedValueOnce(synced()).mockResolvedValueOnce(transcript("This is the delayed reply"));
+    expect(await (await call(droidRoute+"saved",session,{})).json()).toEqual({ok:true,reply:"This is the delayed reply"});
+    expect(api.mock.calls.filter(([url])=>url.endsWith("/execute"))).toHaveLength(1);
+  } finally {vi.useRealTimers();}
+});
+
+test("an unavailable historical transcript does not turn linking into another test",async()=>{
+  const {call,owner,spaces}=setup();
+  const session=await owner();
+  await call(settings,session);
+  await seedTest(spaces);
+  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(new Response(null,{status:504}))
+    .mockResolvedValueOnce(Response.json({sessions:[]}));
+  expect((await call(droidRoute+"link",session,linkForm)).ok).toBe(true);
+  expect(await (await call(settings,session)).json()).toMatchObject({
+    droid:{canCheck:true,unverified:expect.stringContaining("timed out")}
+  });
+  expect(api.mock.calls.every(([url,init])=>init.method==="GET" && !url.includes("computerId="))).toBe(true);
 });

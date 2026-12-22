@@ -12,7 +12,7 @@ import { accountKey } from "../../apps/gateway/src/personal/messages";
 import { sortPage, type PendingPage } from "./sort-mail";
 import { Accounts } from "./accounts";
 import { defaultModel, droidError, droidTurn, models, type DroidGrant } from "./droid";
-import { Failure } from "./factory";
+import { Failure, type Turn } from "./factory";
 import { GoogleIssue, ProviderError, unseal } from "./connections";
 import { resolveMove, findMove, undoMove, type MoveBack, type MoveResult } from "./mail-moves";
 import type { SiteEnv } from "./site";
@@ -186,6 +186,7 @@ export class Workspace {
     send(ws,{type:"usage.update",usage:{freeRequests,sessionUsd:0,todayUsd:0,monthUsd:0,byFeature:{},economyMode:false}});
   }
 
+  private firstDroidRequest = false;
   private async factoryAnswer(ws: Socket, s: Session, messages: {role:string;content:string}[], signal: AbortSignal, activity: Activity, route:string) {
     const link = this.accounts.droid();
     if (!link || link.blocked) throw new Notice(link?.blocked || "Connect Droid in Settings.");
@@ -207,26 +208,46 @@ export class Workspace {
       "Follow system messages in this JSON conversation, including any required output format.",
       JSON.stringify(messages)
     ].join("\n");
+    // Until we've received a reply, permit just one deliberate chat turn.
+    // A stalled turn must not let auto-focus, a batch or a second tap spend more.
+    const pending = this.accounts.droid()?.receipt;
+    if (pending && pending.kind !== "test" && Date.now()-pending.began < 86400000)
+      throw new Notice("A Droid reply is missing. Use Check saved reply in Settings. No new prompt was sent.");
+    if (link.unverified && activity !== "chat")
+      throw new Notice("Droid replies are unverified. Use Ask Me first or choose OpenRouter in Settings.");
+    if (this.firstDroidRequest) throw new Notice("Waiting for the first Droid reply. No second prompt was sent.");
+    if (link.unverified) this.firstDroidRequest = true;
     let token: string | undefined;
+    let receipt: Turn | undefined;
     const began = Date.now();
     try {
-      const reply = await droidTurn(grant, model, prompt, signal, () => {
+      const reply = await droidTurn(grant, model, prompt, signal, turn => {
+        receipt = turn;
         if (this.get("droidRevision") === revision)
           token = this.accounts.meter.start(activity, began);
       });
       check(true);
+      const live = this.accounts.droid();
+      if (live?.unverified && (!live.receipt || live.receipt.kind==="test" || Date.now()-live.receipt.began>=86400000))
+        this.put("droid",{...live,unverified:undefined,receipt:undefined});
       return reply;
     } catch (e) {
-      if (e instanceof Notice) throw e;
-      const message = droidError(e);
-      if (e instanceof Failure && ["factory_key","factory_access","messages_access"].includes(e.code) &&
+      const message = e instanceof Notice ? e.message : droidError(e);
+      if (e instanceof Failure && ["factory_key","factory_access","messages_access","sessions_access"].includes(e.code) &&
           this.get("droidRevision") === revision) {
         this.put("droid", {...link,blocked:message});
         this.put("droidRevision",uuid());
         for (const peer of this.ctx.getWebSockets?.() ?? [ws]) this.config(peer,peer.deserializeAttachment());
+      } else if (receipt && this.get("droidRevision") === revision) {
+        const live = this.accounts.droid();
+        if (live && (!live.receipt || live.receipt.kind==="test" || Date.now()-live.receipt.began>=86400000))
+          this.put("droid",{...live,receipt:{turn:receipt,began,kind:activity==="chat"?"chat":"activity"},
+            unverified:"Factory accepted a request. Further Droid requests are on hold for up to 24 hours while the reply is missing."});
+        throw new Notice("Factory accepted the request. Use Check saved reply in Settings. No retry was sent.");
       }
       throw new Notice(message);
     } finally {
+      if (link.unverified) this.firstDroidRequest = false;
       if (token) this.accounts.meter.finish(token);
     }
   }

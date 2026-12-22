@@ -1,10 +1,11 @@
 import { cloudRun, type RunTarget } from "./cloud-run";
-import { bounded, factory, Failure, run, validId } from "./factory";
+import { bounded, factory, Failure, run, validId, type Turn } from "./factory";
 
 // Factory's Execute API starts an agent with computer access. Only ever target
 // an explicitly selected cloud computer. No default machine, repo or auto mode.
 export type DroidGrant = { key: string; computerId: string } | { key: string; run: RunTarget };
-export type DroidLink = { encrypted: string; name: string; mail: boolean; cloudRun?: boolean; blocked?: string };
+export type DroidLink = { encrypted: string; name: string; mail: boolean; cloudRun?: boolean; blocked?: string;
+  unverified?: string; receipt?: {turn:Turn; began:number; kind:"test"|"chat"|"activity"} };
 export const models = [
   { id: "gpt-6-luna", label: "GPT-6 Luna", usageRatio: 0.05 },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", usageRatio: 0.05 },
@@ -25,7 +26,7 @@ export function droidError(e: unknown) {
     model_unavailable: "That model is unavailable. Try another Droid model.",
     factory_key: "Factory rejected this API key. Reconnect Droid in Settings.",
     factory_access: "Factory denied remote access. Check the key’s permissions and your organisation’s API access.",
-    sessions_access: "Factory denied access to Droid sessions. Check Sessions API access with Factory before sending another test.",
+    sessions_access: "Factory denied access to Droid sessions. Check Sessions API access with Factory before using Droid.",
     messages_access: "Factory blocked access to session messages. Ask Factory to enable the Sessions API for your organisation.",
     factory_limit: "Factory usage or rate limit reached. Check Usage in Factory before retrying.",
     no_test: "No matching Zenith test was found for this computer. No new prompt was sent.",
@@ -33,8 +34,8 @@ export function droidError(e: unknown) {
     execute_timeout: "Factory didn’t confirm the start. It may still run. Use Check last test before sending another prompt.",
     list_timeout: "Factory didn’t return this computer’s sessions. No prompt was sent.",
     search_timeout: "Factory didn’t return a saved test. No prompt was sent.",
-    state_timeout: "Factory didn’t return the session status. Check last test later without sending a new prompt.",
-    messages_timeout: "Factory didn’t return the session messages. Check last test later without sending a new prompt.",
+    state_timeout: "Factory didn’t return the session status. Check the saved reply in Settings.",
+    messages_timeout: "Factory didn’t return the session messages. Check the saved reply in Settings.",
     not_found: "Factory couldn’t find the cloud computer. Check it in Factory.",
     execute_rejected: "Factory declined this model or computer. Check the computer and try another model.",
     invalid_session: "Factory returned an unexpected session. No reply was saved.",
@@ -55,7 +56,7 @@ export async function cloudComputers(key: string, signal = new AbortController()
     .map(c => ({ id: c.id, name: c.name.slice(0,100), state: c.providerStatus }));
 }
 
-export async function droidTurn(grant: DroidGrant, model: string, prompt: string, signal: AbortSignal, accepted?: () => void) {
+export async function droidTurn(grant: DroidGrant, model: string, prompt: string, signal: AbortSignal, accepted?: (turn:Turn) => void) {
   if (!models.some(m => m.id === model)) throw new Failure("model_unavailable");
   if ("run" in grant) return cloudRun(grant.run,signal,{key:grant.key,model,prompt});
   if (!validId(grant.computerId)) throw new Failure("execute_rejected");
