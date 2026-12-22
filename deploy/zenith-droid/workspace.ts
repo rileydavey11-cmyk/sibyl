@@ -663,13 +663,22 @@ export class Workspace {
     }
     if(m.action.kind!=="mail" || m.action.box!=="inbox" || !data.mail)return respond(data);
     const {histories,candidates}=this.prioritise(data);
-    // Always render immediately. Only the newest inbox page can spend free requests.
-    respond(data);
-    if(m.action.startup || m.action.cursors || !candidates.length || this.sorting)return;
+    // Opening an inbox must never start or extend a managed computer session,
+    // even via a fallback. A deliberate run waits for its own result.
+    const manual=m.action.focusNow===true;
+    const needsComputer=()=>!this.accounts.droid()?.cloudRun && (route!=="openrouter" || !!this.backup("focus",route));
+    if(!manual) {
+      respond(data);
+      if(m.action.startup || m.action.cursors || needsComputer())return;
+    }
+    if(!candidates.length || this.sorting){
+      if(manual)respond({notice:this.sorting?"Mail sorting is already running.":"No new messages need AI focus."});
+      return;
+    }
     const revision=this.get("googleRevision");
     const preferences=this.get("focusPreferences");
     const current=()=>preferences===this.get("focusPreferences") && s.expires>Date.now() && this.accounts.valid(s.browser) && revision===this.get("googleRevision") && ws.readyState!==3;
-    const update=(patch:PersonalData)=>send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:"focus:"+m.requestId,data:patch});
+    const update=(patch:PersonalData)=>manual ? respond(patch) : send(ws,{type:"personal.result",workspaceId:m.workspaceId,requestId:"focus:"+m.requestId,data:patch});
     const now=Date.now(), today=Math.floor(now/86400000);
     const quota=this.get<{day:number;count:number;retry:number}>("focusQuota");
     if(quota?.day===today && (quota.retry>now || quota.count>=6)){
@@ -680,7 +689,7 @@ export class Workspace {
     try{
       if(route==="openrouter" && s.check==="checking")await this.usage(ws);
       const active=ws.deserializeAttachment();
-      if(!current())return;
+      if(!current() || (!manual && needsComputer()))return;
       const droidMail = route!=="openrouter";
       if(droidMail ? this.accounts.droid()?.blocked : active.check!=="ready"){
         update({focusUpdate:[],notice:"Using local priority. Check your AI connection in Settings."});
@@ -704,7 +713,7 @@ export class Workspace {
           focusUpdate.push({account:item.account,id:item.id,focused:assess(h,item).focused});
         }
         for(const [account,h] of latest)if(h.enabled)this.put("focus:"+account,h);
-        update({focusUpdate});
+        update({focusUpdate,...(manual && {notice:"AI focus reviewed "+batch.length+" message"+(batch.length===1?"":"s")+"."})});
       }catch{
         this.put("focusQuota",{...budget,retry:Date.now()+300000});
         if(current())update({focusUpdate:[],notice:"AI focus is unavailable. Local priority is still active."});

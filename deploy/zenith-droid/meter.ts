@@ -54,10 +54,10 @@ export class Meter {
     return this.store.get<Ledger>("factoryMeter") ?? initial(now);
   }
 
-  private save(log: Ledger) {
+  private save(log: Ledger, delay = 60_000) {
     this.store.put("factoryMeter",log);
-    if (log.state === "running" || log.state === "booting" || Object.keys(log.waiting).length)
-      this.store.schedule?.(log.checked + 60_000);
+    if (log.state === "running" || log.state === "booting" || log.state === "snapshotting" || Object.keys(log.waiting).length)
+      this.store.schedule?.(log.checked + delay);
   }
 
   start(activity: Activity, began = Date.now()) {
@@ -76,7 +76,9 @@ export class Meter {
     if (!log.waiting[id]) return;
     advance(log,now);
     delete log.waiting[id];
-    this.save(log);
+    // Check inventory soon after the final turn. A finished reply is not
+    // evidence of a paused computer. Never signal activity to the host.
+    this.save(log,Object.keys(log.waiting).length ? 60_000 : 3000);
   }
 
   observe(state: string, now = Date.now()) {
@@ -108,7 +110,7 @@ export class Meter {
     }
     const elapsed = now - Math.max(start,since);
     return {
-      since, checked, state: log.state, today, idle, spent, activities, limit, reset,
+      since, checked, waiting: Object.keys(log.waiting).length>0, state: log.state, today, idle, spent, activities, limit, reset,
       projected: elapsed >= day ? spent + spent * (reset-now)/elapsed : null,
       warning: [100,95,90,75].find(p => spent >= limit * p/100) ?? 0,
       fallback: settings.fallback && spent >= limit

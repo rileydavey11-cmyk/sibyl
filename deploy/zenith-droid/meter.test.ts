@@ -19,9 +19,12 @@ test("overlap splits computer time, reads are observational, pause stops the ala
   const chat=meter.start("chat",now);
   const mail=meter.start("bulk",now+10000);
   meter.finish(chat,now+30000);
+  expect(meter.report(prefs,now+30000).waiting).toBe(true);
+  expect(schedule).toHaveBeenLastCalledWith(now+90000);
   meter.finish(mail,now+40000);
+  expect(meter.report(prefs,now+40000)).toMatchObject({waiting:false,state:"running"});
   expect(meter.report(prefs,now+50000)).toMatchObject({spent:50000,idle:10000,activities:{chat:20000,bulk:20000}});
-  expect(schedule).toHaveBeenLastCalledWith(now+100000);
+  expect(schedule).toHaveBeenLastCalledWith(now+43000);
   schedule.mockClear();
   meter.observe("paused",now+60000);
   expect(schedule).not.toHaveBeenCalled();

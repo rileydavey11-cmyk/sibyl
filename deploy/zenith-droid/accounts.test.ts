@@ -1394,7 +1394,7 @@ test("an unavailable historical transcript does not turn linking into another te
 const aiChoices={chat:"factory-auto",agents:"auto",projects:"auto",edits:"auto",focus:"free",sort:"free",
   bulk:"free",resetDay:"1",backup_chat:"gpt-6-luna"};
 async function aiFixture(changes:Record<string,string>={}) {
-  const {call,owner,spaces}=setup();
+  const {call,owner,spaces,env,personal}=setup();
   const session=await owner();
   const post=(action:string,body:Record<string,string>={})=>call(droidRoute+action,session,body);
   await call(settings,session);
@@ -1411,7 +1411,7 @@ async function aiFixture(changes:Record<string,string>={}) {
   const chat=()=>space.webSocketMessage(ws,JSON.stringify({type:"user.text",requestId:"one",text:"Hello"}));
   const start=()=>space.webSocketMessage(ws,JSON.stringify({type:"session.start"}));
   api.mockClear();
-  return {post,chat,replies,start,db,call};
+  return {post,chat,replies,start,db,call,env,personal};
 }
 
 test("Factory Router sends auto and no effort, then uses a single configured backup on explicit refusal",async()=>{
@@ -1517,4 +1517,61 @@ test("monthly credits use only synced metadata, deduplicate pages and flag hidde
   }
   api.mockResolvedValueOnce(Response.json({sessions:[{sessionId:"hidden",createdAt}],pagination:{hasMore:false}}));
   expect(await (await post("ai-usage")).json()).toMatchObject({factory:{credits:null,partial:true}});
+});
+
+test("read live plan limits separately without waking the computer or returning billing details",async()=>{
+  const {post,call}=await aiFixture();
+  expect((await call(droidRoute+"limits","",{})).ok).toBe(false);
+  const end=Date.now()+3600000;
+  const used={usedPercent:73,windowEnd:new Date(end).toISOString(),secondsRemaining:3600};
+  const zero={usedPercent:0,windowEnd:null,secondsRemaining:null};
+  api.mockResolvedValueOnce(Response.json({hasActiveSubscription:true,usesTokenRateLimitsBilling:true,
+    overagePreference:"private",limits:{
+      standard:{fiveHour:used,weekly:zero,monthly:{...used,usedPercent:100}},
+      core:{fiveHour:{...zero,unlimited:true},weekly:{...used,usedPercent:101},monthly:{...used,windowEnd:"bad"}}
+    }}));
+  const response=await post("limits");
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({checked:expect.any(Number),
+    standard:{fiveHour:{usedPercent:73,reset:end,unlimited:false},weekly:{usedPercent:0,reset:null,unlimited:false},
+      monthly:{usedPercent:100,reset:end,unlimited:false}},
+    core:{fiveHour:{usedPercent:0,reset:null,unlimited:true},weekly:null,monthly:null}});
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(api).toHaveBeenCalledWith("https://api.factory.ai/api/billing/limits",expect.objectContaining({
+    method:"GET",redirect:"manual",headers:{Authorization:"Bearer "+droidForm.key}
+  }));
+  api.mockResolvedValueOnce(Response.json({usesTokenRateLimitsBilling:false}))
+    .mockResolvedValueOnce(new Response("private",{status:403}));
+  for(let i=0;i<2;i++)expect(await (await post("limits")).json()).toEqual({unavailable:true});
+  expect((await post("preferences",aiChoices)).ok).toBe(true);
+});
+
+test.each(["primary","fallback"])("inbox cannot wake a Droid %s, even with AI focus enabled",async role=>{
+  const {db,env,personal,post}=await aiFixture(role==="primary" ? {focus:"gpt-6-luna",allow:"yes"} :
+    {backup_focus:"gpt-6-luna",allow:"yes"});
+  db.prepare("INSERT INTO items VALUES (?,?)").run("mailAccounts",JSON.stringify([{
+    provider:"google",slot:"a",encrypted:await seal(env,"owner","a",{
+      email,access:"a",refresh:"offline",expires:Date.now()+3600000
+    })}]));
+  api.mockImplementation(async (url:string)=>{
+    if(url.includes("/sessions/s1/messages?"))return transcript("[0]");
+    if(url.includes("/sessions/s1?"))return synced();
+    if(url.includes("messages?"))return Response.json({messages:[{id:"abc"}]});
+    if(url.includes("/messages/abc"))return Response.json({id:"abc",labelIds:["IMPORTANT"],
+      payload:{headers:[{name:"From",value:"Pat <private@example.net>"},{name:"Subject",value:"A new message"}]}});
+    if(url.endsWith("/execute"))return accepted();
+    throw Error("unexpected request");
+  });
+  const inbox={kind:"mail",box:"inbox"};
+  const account=(await personal("owner",inbox)).data.accounts[0].id;
+  await personal("owner",{kind:"focus",account,enabled:true});
+  for(const args of [{startup:true},{},{previews:true}])
+    expect((await personal("owner",{...inbox,...args})).data.mail).toHaveLength(1);
+  expect(api.mock.calls.every(([url])=>url.includes("googleapis.com"))).toBe(true);
+  expect(db.prepare("SELECT value FROM items WHERE key='focusQuota'").get()).toBeUndefined();
+  if(role==="fallback")await post("preferences",{...aiChoices,focus:"gpt-6-luna",allow:"yes"});
+  const review=await personal("owner",{...inbox,focusNow:true});
+  expect(review.data.focusUpdate).toMatchObject([{id:"abc",focused:false}]);
+  expect((await personal("owner",{...inbox,focusNow:true})).data.notice).toContain("No new");
+  expect(api.mock.calls.filter(([url])=>url.endsWith("/execute"))).toHaveLength(1);
 });

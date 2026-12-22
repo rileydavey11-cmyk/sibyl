@@ -15,6 +15,7 @@ export type ActivitySettings = {
   resetDay: number;
 };
 export type ComputerUsage = {
+  waiting: boolean;
   state: string;
   checked: number;
   since: number;
@@ -42,3 +43,7 @@ export type AIUsageReport = {
     older: number;
   };
 };
+
+export type PlanWindow = {usedPercent:number; reset:number|null; unlimited:boolean};
+export type PlanPool = Record<"fiveHour"|"weekly"|"monthly", PlanWindow|null>;
+export type FactoryLimits = {standard:PlanPool; core:PlanPool; checked:number};

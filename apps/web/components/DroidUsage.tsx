@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { activityNames, type ComputerUsage, type AIUsageReport, type ActivitySettings } from "@open-gpt-live/protocol";
+import { activityNames, type ComputerUsage, type FactoryLimits, type PlanPool, type AIUsageReport, type ActivitySettings } from "@open-gpt-live/protocol";
 import { useGateway } from "../lib/gateway";
 import { Button, Card, Checkbox, Field, Muted, Select, Stack } from "./ui";
 
@@ -68,8 +68,12 @@ export function DroidUsage({compact=false, busy=false}:{compact?:boolean;busy?:b
   </div>;
   return <Stack gap={10}>
     {bar}
+    {data.state==="running" && !data.waiting &&
+      <strong role="status">Zenith idle · Computer still running</strong>}
+    <Muted>Factory controls auto-pause. Zenith stops requesting replies when your task ends. Time until Factory pauses can count towards your hours.</Muted>
     {row("Today (UTC)",duration(data.today))}
     {row("This cycle",duration(data.spent)+" / 35h")}
+    {row("Running between requests",duration(data.idle))}
     {row("Projected this cycle",data.projected===null?"After 24 hours":duration(data.projected))}
     {row("Estimate resets in",Math.floor(until/86400000)+"d "+duration(until%86400000))}
     <details>
@@ -77,7 +81,6 @@ export function DroidUsage({compact=false, busy=false}:{compact?:boolean;busy?:b
       <Stack gap={8}>
         {row("Waiting for replies",duration(data.spent-data.idle))}
         {Object.entries(names).map(([key,label])=>row(label,duration(data.activities[key as keyof typeof names] ?? 0)))}
-        {row("Running between requests",duration(data.idle))}
         <Muted>Tracking since {new Date(data.since).toLocaleDateString()}. Overlapping requests split the time. Last update {new Date(data.checked).toLocaleTimeString()}.</Muted>
         <Button size="sm" onClick={()=>retry(n=>n+1)}>Refresh computer status</Button>
       </Stack>
@@ -160,7 +163,7 @@ export function ActivityModels({settings, cloudRun}:{settings:ActivitySettings;c
       </details>;
     })}
     <Muted>A fallback receives the same context and may use paid credits. It runs once only if a different primary model declines the request before starting. Timeouts never trigger it. Local actions use no AI.</Muted>
-    {mail && <Muted>Mail can include senders, subjects, excerpts, trends and folder rules. AI focus runs on enabled inboxes only.</Muted>}
+    {mail && <Muted>Mail can include senders, subjects, excerpts, trends and folder rules. When a cloud computer is selected for AI focus or its fallback, run it manually under Mail → AI focus.</Muted>}
     {!cloudRun && <>
       <Field label="Monthly reset day (UTC)" hint="Match your Factory billing cycle. Shorter months use their last day.">
         <Select disabled={saving} value={day} onChange={e=>setDay(Number(e.target.value))}>
@@ -173,6 +176,84 @@ export function ActivityModels({settings, cloudRun}:{settings:ActivitySettings;c
     </>}
     {error && <span role="alert">{error}</span>}
     <Button variant="primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":"Save model choices"}</Button>
+  </Stack></Card>;
+}
+
+const windows = [["fiveHour","5 hours"],["weekly","Weekly · 7 days"],["monthly","Monthly · 30 days"]] as const;
+
+function PoolUsage({name,pool}:{name:string;pool:PlanPool}) {
+  return <Stack gap={14}>
+    {windows.map(([key,label])=>{
+      const item=pool[key];
+      const used=item?.usedPercent??0;
+      const end=item?.reset;
+      return <div key={key} className="freeUsage" style={{fontSize:14}} data-level={used>=95?"empty":used>=75?"low":"normal"}>
+        <div className="freeUsageInfo">
+          <strong>{label}</strong>
+          <strong>{!item?"Unavailable":item.unlimited?"Unlimited":used+"% used"}</strong>
+        </div>
+        {item && !item.unlimited && <>
+          <div className="freeUsageTrack" role="meter" aria-label={name+" "+label+" used"}
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} style={{height:6,marginBlock:6}}>
+            <div style={{width:used+"%"}}/>
+          </div>
+          <span style={{fontSize:13}}>{end ? "Resets "+new Date(end).toLocaleString(undefined,
+            {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}) : used ? "Reset time unavailable" : "Window hasn’t started"}</span>
+        </>}
+      </div>;
+    })}
+  </Stack>;
+}
+
+export function PlanLimits() {
+  const [data,setData]=useState<FactoryLimits>();
+  const [error,setError]=useState(false);
+  const [refresh,retry]=useState(0);
+  useEffect(()=>{
+    let timer:number;
+    let controller:AbortController|undefined;
+    async function load() {
+      window.clearTimeout(timer);
+      controller?.abort();
+      if(document.hidden)return;
+      controller=new AbortController();
+      const {signal}=controller;
+      try {
+        const res=await fetch(endpoint+"limits",{method:"POST",cache:"no-store",redirect:"error",
+          body:new URLSearchParams(),signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
+        if(!res.ok)throw Error();
+        const next:FactoryLimits=await res.json();
+        if(signal.aborted)return;
+        const resets=[...Object.values(next.standard),...Object.values(next.core)]
+          .map(item=>item?.reset??0).filter(t=>t>next.checked);
+        setData(next);
+        setError(false);
+        timer=window.setTimeout(()=>void load(),Math.min(60000, ...resets.map(t=>Math.max(5000,t-next.checked+1000))));
+      }catch{
+        if(!signal.aborted)setError(true);
+      }
+    }
+    const resume=()=>void load();
+    resume();
+    document.addEventListener("visibilitychange",resume);
+    return ()=>{controller?.abort();window.clearTimeout(timer);document.removeEventListener("visibilitychange",resume);};
+  },[refresh]);
+  return <Card id="factory-limits"><Stack gap={14}>
+    <div className="freeUsageInfo" style={{alignItems:"center"}}>
+      <strong>Factory limits</strong>
+      <Button size="sm" onClick={()=>retry(n=>n+1)}>Refresh</Button>
+    </div>
+    {error && <Muted>{data?"Refresh failed. Showing the last reading.":"Factory limits unavailable for this connection."}</Muted>}
+    {data ? <>
+      <Muted>Standard models · Updated {new Date(data.checked).toLocaleTimeString()}</Muted>
+      <PoolUsage name="Standard" pool={data.standard}/>
+      <details style={{borderTop:"1px solid var(--border)",paddingTop:12}}>
+        <summary style={{cursor:"pointer",minHeight:36}}><strong>Droid Core limits</strong></summary>
+        <PoolUsage name="Droid Core" pool={data.core}/>
+      </details>
+      <Muted>Factory reports model usage separately from cloud computer hours. Reset times are local.</Muted>
+    </> : !error && <Muted>Checking plan limits…</Muted>}
+    <a href="https://app.factory.ai/settings/usage" target="_blank" rel="noreferrer">View usage in Factory ↗</a>
   </Stack></Card>;
 }
 
@@ -216,7 +297,6 @@ export function MonthlyUsage({factory}:{factory:boolean}) {
           : usage?.sessions===0 && !usage.partial ? "No new synced sessions" : "Factory credits unavailable"}</strong>
         <Muted>{usage ? "Factory reported credits for "+usage.reported+" of "+usage.sessions+" synced sessions found across your account that started in this period."+ (usage.older?" Excludes "+usage.older+" older sessions active during this period.":"")
           : "Factory didn’t return session totals. Your Zenith counts are below."}</Muted>
-        <a href="https://app.factory.ai/settings/usage" target="_blank" rel="noreferrer">Check rolling plan limits in Factory ↗</a>
       </>}
       <details>
         <summary style={{cursor:"pointer",minHeight:36}}><strong>{total} Zenith request{total===1?"":"s"}</strong>{backups>0?" · "+backups+" via fallback":""}</summary>

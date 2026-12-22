@@ -1,6 +1,6 @@
 import { activityNames, type ActivitySettings } from "../../packages/protocol/src/droid-usage";
 import { bounded, factory, Failure, missingReply, lastTest, readTurn, testPrompt, type Turn } from "./factory";
-import { AIUsage, reportedCredits } from "./ai-usage";
+import { AIUsage, readLimits, reportedCredits } from "./ai-usage";
 import { Meter } from "./meter";
 import { cloudRun, runProject, setupCommand, type RunTarget } from "./cloud-run";
 import { cloudComputers, availableModels, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
@@ -227,6 +227,18 @@ export class Accounts {
     const previous = this.droid();
     if (previous && !previous.blocked && action==="preferences")
       return this.savePreferences(form,previous);
+    if (action==="limits") {
+      if (!previous || previous.blocked) return denied();
+      const revision = this.store.get("droidRevision");
+      const limits = await bounded(request.signal,7500,"limits_timeout",async signal=>{
+        const grant = await unseal<DroidGrant>(this.env,id,"droid",previous.encrypted);
+        return readLimits(grant.key,signal);
+      }).catch(()=>undefined);
+      if (!this.valid(browser) || revision!==this.store.get("droidRevision") ||
+          previous.encrypted!==this.droid()?.encrypted || request.signal.aborted ||
+          !(Number(request.headers.get("X-Zenith-Expires")) > Date.now())) return denied();
+      return limits ? result(limits) : result({unavailable:true},503);
+    }
     if (action==="ai-usage") {
       const report = this.aiUsage.report(form.get("period")==="30");
       if (previous && !previous.blocked && !previous.cloudRun) {

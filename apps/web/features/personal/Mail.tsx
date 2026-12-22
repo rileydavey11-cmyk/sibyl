@@ -55,6 +55,10 @@ function Mail({ cacheKey }: { cacheKey: string }) {
   const [state, setState] = useState<MailState>(initial?.state ?? { folders: [], filed: [] });
   const [sources, setSources] = useState<PersonalData["accounts"]>(initial?.sources);
   const { subscribe, settings, capabilities } = useGateway();
+  const manualFocus=capabilities?.droidComputer && (
+    (capabilities.activityModels?.focus ?? "openrouter")!=="openrouter" ||
+    !!capabilities.activityFallbacks?.focus && capabilities.activityFallbacks.focus!=="openrouter"
+  );
   function providerFor(key:"focus"|"sort"|"bulk") {
     const id=capabilities?.activityModels?.[key] ?? (settings?.chatProvider==="droid" && capabilities?.droidMail ? "gpt-6-luna" : "openrouter");
     const label=(model:string)=>model==="openrouter" ? "OpenRouter Free" :
@@ -124,14 +128,17 @@ function Mail({ cacheKey }: { cacheKey: string }) {
     }
   }, [sources]);
 
-  useEffect(() => subscribe((m) => {
-    if (m.type !== "personal.result" || !m.requestId.startsWith("focus:") || !m.data?.focusUpdate) return;
-    const updates = new Map(m.data.focusUpdate.map(item => [item.account + ":" + item.id, item.focused]));
+  function applyFocus(data:PersonalData) {
+    const updates = new Map((data.focusUpdate??[]).map(item => [item.account + ":" + item.id, item.focused]));
     setItems(list => list.map(item => {
       const focused = updates.get(messageKey(item));
       return item.box === "inbox" && focused !== undefined ? { ...item, focused } : item;
     }));
-    setFocusNotice(m.data.notice || "");
+    setFocusNotice(data.notice || "");
+  }
+  useEffect(() => subscribe((m) => {
+    if (m.type !== "personal.result" || !m.requestId.startsWith("focus:") || !m.data?.focusUpdate) return;
+    applyFocus(m.data);
   }), [subscribe]);
 
   useEffect(() => {
@@ -480,6 +487,17 @@ function Mail({ cacheKey }: { cacheKey: string }) {
           <div className={s.message}>
             <small>Zenith learns from what you open, file, send and move between Focused and Other. Your corrections take priority.</small>
             <small>For accounts you enable, {providerFor("focus")} also reviews sender domains, short subjects and sender trends. Email bodies stay out of this check. Up to 6 batches per day count towards the selected provider’s usage.</small>
+            {manualFocus && <>
+              <small>Opening Mail uses local priority. Running AI focus can wake Droid and use computer time.</small>
+              <Button disabled={locked || syncing || !aiAccounts.length} onClick={()=>{
+                showFocus(false);
+                setFocusNotice("");
+                void run({kind:"mail",box:"inbox",focusNow:true},"Reviewing mail…",data=>{
+                  setNotice("");
+                  applyFocus(data);
+                });
+              }}>Run AI focus</Button>
+            </>}
             {sources?.map(a => (
               <div key={a.id}>
                 <strong>{a.label}</strong>

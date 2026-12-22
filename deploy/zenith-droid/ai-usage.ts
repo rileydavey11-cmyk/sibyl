@@ -1,4 +1,4 @@
-import type { Activity, AIUsageReport } from "../../packages/protocol/src/droid-usage";
+import type { Activity, AIUsageReport, FactoryLimits, PlanPool, PlanWindow } from "../../packages/protocol/src/droid-usage";
 import { factory } from "./factory";
 
 const day = 86400000;
@@ -89,4 +89,31 @@ export async function reportedCredits(key:string, report:AIUsageReport, signal:A
     query.set("cursor",cursor);
   }
   return {credits:reported ? sum : null, reported, sessions, older, partial:partial || reported<sessions};
+}
+
+// Billing is outside the v0 API. Keep organisation preferences, balances and
+// any new response fields on Factory's side of the workspace boundary.
+export async function readLimits(key:string, signal:AbortSignal):Promise<FactoryLimits | undefined> {
+  const res=await fetch("https://api.factory.ai/api/billing/limits", {
+    method:"GET", redirect:"manual", signal, cache:"no-store",
+    headers:{Authorization:"Bearer "+key}
+  });
+  if(res.status!==200)return;
+  type RawWindow={usedPercent:number;windowEnd:string|null;unlimited?:boolean};
+  type RawPool=Partial<Record<keyof PlanPool,RawWindow>>;
+  const data=await res.json() as {usesTokenRateLimitsBilling?:boolean;limits?:{standard?:RawPool;core?:RawPool}};
+  if(data?.usesTokenRateLimitsBilling!==true || !data.limits)return;
+  const window=(value?:RawWindow):PlanWindow|null=>{
+    if(!value)return null;
+    const {usedPercent,windowEnd,unlimited}=value;
+    const reset=typeof windowEnd==="string" ? Date.parse(windowEnd) : null;
+    if(!Number.isInteger(usedPercent) || usedPercent<0 || usedPercent>100 ||
+       (windowEnd!==null && !Number.isFinite(reset)) ||
+       (unlimited===true && (usedPercent!==0 || reset!==null)))return null;
+    return {usedPercent,reset,unlimited:unlimited===true};
+  };
+  const pool=(p?:RawPool):PlanPool=>({
+    fiveHour:window(p?.fiveHour),weekly:window(p?.weekly),monthly:window(p?.monthly)
+  });
+  return {standard:pool(data.limits.standard),core:pool(data.limits.core),checked:Date.now()};
 }
