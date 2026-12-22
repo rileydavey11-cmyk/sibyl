@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { activityNames, type ComputerUsage, type ActivitySettings } from "@open-gpt-live/protocol";
+import { activityNames, type ComputerUsage, type AIUsageReport, type ActivitySettings } from "@open-gpt-live/protocol";
 import { useGateway } from "../lib/gateway";
 import { Button, Card, Checkbox, Field, Muted, Select, Stack } from "./ui";
 
@@ -92,13 +92,16 @@ export function ActivityModels({settings, cloudRun}:{settings:ActivitySettings;c
   const free=gateway.capabilities?.chatProviders?.openrouter;
   const chat=gateway.settings?.chatProvider==="droid" ? gateway.settings.droidModelId : "free";
   const [choices,setChoices]=useState(settings.choices);
+  const [backups,setBackups]=useState(settings.backups ?? {});
   const [selected,setSelected]=useState<string>();
   const [fallback,setFallback]=useState(settings.fallback);
   const [day,setDay]=useState(settings.resetDay);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
   if (!models?.length || !chat) return null;
-  const mail = [choices.focus,choices.sort,choices.bulk].some(choice=>choice!=="free");
+  const primary = {chat:selected??chat,...choices};
+  const mail = (["focus","sort","bulk"] as const).some(key=>
+    choices[key]!=="free" || !!backups[key] && backups[key]!=="free");
   async function save() {
     if (mail && !confirm("Allow Factory to process the selected mail activities? Only use a dedicated computer without files, secrets or tools. Factory may retain excerpts and charge for usage.")) return;
     setSaving(true);
@@ -106,6 +109,7 @@ export function ActivityModels({settings, cloudRun}:{settings:ActivitySettings;c
     try {
       const body = new URLSearchParams({...choices,chat:selected??chat!,resetDay:String(day),
         fallback:fallback?"yes":"no",allow:mail?"yes":"no"});
+      for (const [name,value] of Object.entries(backups)) if (value) body.set("backup_"+name,value);
       const res=await fetch(endpoint+"preferences",{method:"POST",body,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
       const result=await res.json();
       if (!res.ok || !result.ok) { setError(result.error || "Check your choices and retry."); return; }
@@ -113,23 +117,49 @@ export function ActivityModels({settings, cloudRun}:{settings:ActivitySettings;c
     } catch { setError("Couldn’t confirm changes. Reload Settings to check."); }
     finally { setSaving(false); }
   }
-  const options=<>
-    <option disabled={!free} value="free">OpenRouter Free{free?"":" · locked"}</option>
-    <optgroup label="Factory Droid">{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>
+  const label=(model:string)=>model==="free" ? "OpenRouter Free" : models.find(m=>m.id===model)?.label ?? model;
+  const options=(omit?:string)=><>
+    {omit!=="free" && <option disabled={!free} value="free">OpenRouter Free{free?"":" · locked"}</option>}
+    <optgroup label="Factory Droid">{models.filter(m=>m.id!==omit).map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>
   </>;
-  return <Card><Stack gap={12}>
+  return <Card id="activity-models"><Stack gap={12}>
     <strong>Models by activity</strong>
-    <Field label="Ask Me"><Select disabled={saving} value={selected??chat} onChange={e=>setSelected(e.target.value)}>{options}</Select></Field>
-    {activities.map(key=>{
+    <Muted>Tap an activity to change its models.{!cloudRun && " Auto lets Factory choose a model for each prompt based on quality, speed and cost."}</Muted>
+    {(["chat",...activities] as const).map(key=>{
       const isMail=["focus","sort","bulk"].includes(key);
-      return <Field key={key} label={activityNames[key]}>
-        <Select disabled={saving} value={choices[key]} onChange={e=>setChoices({...choices,[key]:e.target.value})}>
-          <option value="auto">{isMail?"Luna with Droid, otherwise Free":"Follow Ask Me"}</option>
-          {options}
-        </Select>
-      </Field>;
+      const follow=isMail?"Luna with Droid, otherwise Free":"Follow Ask Me";
+      const first=primary[key];
+      const backup=backups[key];
+      return <details key={key} style={{borderTop:"1px solid #8883",paddingTop:12}}>
+        <summary style={{cursor:"pointer",minHeight:44}}>
+          <strong>{names[key]}</strong>
+          <div style={{fontSize:14,opacity:.78,marginTop:4,overflowWrap:"anywhere"}}>
+            {first==="auto"?follow:label(first)}{backup?" → "+label(backup):" · No fallback"}
+          </div>
+        </summary>
+        <div style={{paddingTop:12}}><Stack gap={10}>
+          <Field label="Primary model">
+            <Select aria-label={names[key]+" primary"} disabled={saving} value={first} onChange={e=>{
+              const value=e.target.value;
+              if (key==="chat") setSelected(value);
+              else setChoices({...choices,[key]:value});
+              if (value===backup) setBackups({...backups,[key]:""});
+            }}>
+              {key!=="chat" && <option value="auto">{follow}</option>}
+              {options()}
+            </Select>
+          </Field>
+          <Field label="Fallback model">
+            <Select aria-label={names[key]+" fallback"} disabled={saving} value={backup??""}
+              onChange={e=>setBackups({...backups,[key]:e.target.value})}>
+              <option value="">Off</option>
+              {options(first)}
+            </Select>
+          </Field>
+        </Stack></div>
+      </details>;
     })}
-    <Muted>Fixed models stay selected when you switch Ask Me. Local actions use no AI. Factory receives the context for activities assigned to Droid.</Muted>
+    <Muted>A fallback receives the same context and may use paid credits. It runs once only if a different primary model declines the request before starting. Timeouts never trigger it. Local actions use no AI.</Muted>
     {mail && <Muted>Mail can include senders, subjects, excerpts, trends and folder rules. AI focus runs on enabled inboxes only.</Muted>}
     {!cloudRun && <>
       <Field label="Monthly reset day (UTC)" hint="Match your Factory billing cycle. Shorter months use their last day.">
@@ -143,5 +173,63 @@ export function ActivityModels({settings, cloudRun}:{settings:ActivitySettings;c
     </>}
     {error && <span role="alert">{error}</span>}
     <Button variant="primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":"Save model choices"}</Button>
+  </Stack></Card>;
+}
+
+export function MonthlyUsage({factory}:{factory:boolean}) {
+  const [report,setReport]=useState<AIUsageReport>();
+  const [period,setPeriod]=useState("month");
+  const [refresh,retry]=useState(0);
+  const [error,setError]=useState(false);
+  const models=useGateway().capabilities?.droidModels;
+  useEffect(()=>{
+    const controller=new AbortController();
+    setError(false);
+    setReport(undefined);
+    void (async()=>{
+      try {
+        const res=await fetch(endpoint+"ai-usage",{method:"POST",cache:"no-store",redirect:"error",
+          body:new URLSearchParams({period}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(16000)])});
+        if (!res.ok) throw Error();
+        const data:AIUsageReport=await res.json();
+        if (!controller.signal.aborted) setReport(data);
+      } catch { if (!controller.signal.aborted) setError(true); }
+    })();
+    return ()=>controller.abort();
+  },[period,refresh,factory]);
+  const usage=report?.factory;
+  const rows=report?.requests??[];
+  const total=rows.reduce((n,r)=>n+r.count,0);
+  const backups=rows.reduce((n,r)=>n+r.backup,0);
+  const date=(time:number)=>new Date(time).toLocaleDateString(undefined,{timeZone:"UTC",day:"numeric",month:"short"});
+  return <Card id="ai-usage"><Stack gap={12}>
+    <strong>AI usage</strong>
+    <Select aria-label="AI usage period" value={period} onChange={e=>setPeriod(e.target.value)}>
+      <option value="month">This month</option>
+      <option value="30">Last 30 calendar days</option>
+    </Select>
+    {error ? <span role="alert">Couldn’t load usage.</span> : !report ? <Muted>Checking usage…</Muted> : <>
+      <Muted>{date(report.start)} – {date(report.checked)} UTC · Updated {new Date(report.checked).toLocaleTimeString()}</Muted>
+      {factory && <>
+        <strong>{usage?.credits!=null
+          ? usage.credits.toLocaleString(undefined,{maximumFractionDigits:8})+" Factory credits"+(usage.partial?" · partial":"")
+          : usage?.sessions===0 && !usage.partial ? "No new synced sessions" : "Factory credits unavailable"}</strong>
+        <Muted>{usage ? "Factory reported credits for "+usage.reported+" of "+usage.sessions+" synced sessions found across your account that started in this period."+ (usage.older?" Excludes "+usage.older+" older sessions active during this period.":"")
+          : "Factory didn’t return session totals. Your Zenith counts are below."}</Muted>
+        <a href="https://app.factory.ai/settings/usage" target="_blank" rel="noreferrer">Check rolling plan limits in Factory ↗</a>
+      </>}
+      <details>
+        <summary style={{cursor:"pointer",minHeight:36}}><strong>{total} Zenith request{total===1?"":"s"}</strong>{backups>0?" · "+backups+" via fallback":""}</summary>
+        <Stack gap={10}>
+          {rows.map(r=><div key={r.activity+"/"+r.model} style={{display:"flex",gap:10,justifyContent:"space-between"}}>
+            <div>{names[r.activity]}<br/><Muted>{r.model==="openrouter" ? "OpenRouter Free" : models?.find(m=>m.id===r.model)?.label ?? r.model}{r.backup?" · "+r.backup+" via fallback":""}</Muted></div>
+            <strong>{r.count}</strong>
+          </div>)}
+          {!rows.length && <Muted>No requests recorded for this period.</Muted>}
+        </Stack>
+      </details>
+      <Muted>Zenith counts accepted Droid requests and successful OpenRouter or Cloud Run requests in this workspace{total?" since "+date(Math.max(report.start,report.trackingSince)):""}. Earlier versions didn’t track these counts.</Muted>
+    </>}
+    <Button size="sm" disabled={!report && !error} onClick={()=>retry(n=>n+1)}>Refresh AI usage</Button>
   </Stack></Card>;
 }

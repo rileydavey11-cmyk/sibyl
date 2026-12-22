@@ -341,6 +341,7 @@ export interface SessionCapabilities {
   droidRemote?: boolean;
   droidMail?: boolean;
   droidComputer?: boolean;
+  activityFallbacks?: { focus:string; sort:string; bulk:string };
   activityModels?: { focus:string; sort:string; bulk:string; agents:string };
   droidModel?: string;
   droidModels?: ModelOption[];
@@ -1135,6 +1136,10 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
     }
     const droidModels = caps.droidModels === undefined ? undefined : parseModelOptions(caps.droidModels);
     if (droidModels && !droidModels.success) return invalidServer("Invalid Droid model list");
+    const backup = caps.activityFallbacks;
+    const activityFallbacks = isRecord(backup) && typeof backup.focus==="string" &&
+      typeof backup.sort==="string" && typeof backup.bulk==="string"
+      ? {focus:backup.focus,sort:backup.sort,bulk:backup.bulk} : undefined;
     const routes = caps.activityModels;
     const activityModels = isRecord(routes) && isNonEmptyString(routes.focus) && isNonEmptyString(routes.sort) &&
       isNonEmptyString(routes.bulk) && isNonEmptyString(routes.agents)
@@ -1152,6 +1157,7 @@ export function parseServerMessage(input: unknown): ServerMessageValidationResul
           droid: caps.chatProviders.droid === true
         } } : {}),
         ...(activityModels && {activityModels}),
+        ...(activityFallbacks && {activityFallbacks}),
         ...(caps.droidComputer === true && {droidComputer:true}),
         ...(caps.droidMail === true ? { droidMail: true } : {}),
         ...(caps.droidRemote === true ? { droidRemote: true } : {}),

@@ -16,9 +16,17 @@ export async function factory(key: string, path: string, signal: AbortSignal, bo
     throw new Failure(path.includes("/messages?") ? "messages_access" : "sessions_access");
   if (result.status === 403) throw new Failure("factory_access");
   if (result.status === 402 || result.status === 429) throw new Failure("factory_limit", 429);
+  if (path==="/droid/execute" && [400,404,422].includes(result.status)) {
+    const data = await result.json().catch(()=>null) as {code?:string;detail?:string;error?:{code?:string;detail?:string}}|null;
+    const code = data?.code ?? data?.error?.code ?? "";
+    const detail = data?.detail ?? data?.error?.detail ?? "";
+    if (/^(?:model_(?:not_found|unavailable|unsupported)|(?:invalid|unknown|unsupported)_model)$/i.test(code) ||
+        /(?:unknown|unsupported|invalid) model|model.{0,90}(?:unavailable|not (?:supported|found|available))/i.test(detail))
+      throw new Failure("model_unavailable");
+    throw new Failure(result.status===404 ? "not_found" : "execute_rejected");
+  }
   if (result.status === 404) throw new Failure("not_found");
   if (result.status === 408 || result.status >= 500) throw new Failure("factory_unavailable");
-  if (path === "/droid/execute" && result.status === 400) throw new Failure("execute_rejected");
   if (result.status !== (path === "/droid/execute" ? 202 : 200)) throw new Failure("factory_error");
   return result;
 }

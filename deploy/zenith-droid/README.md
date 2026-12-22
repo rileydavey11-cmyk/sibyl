@@ -61,7 +61,15 @@ When a Factory request is accepted but a reply read fails, Zenith holds further 
 
 The Ask Me bar and Settings estimate awake time for a 35-hour monthly budget. Set the UTC renewal day to match the plan. Zenith samples the selected computer about once a minute while running. Time waiting for simultaneous replies is divided between activities. Time awake between them appears separately. Long gaps in status reporting are excluded. The estimate can miss prior usage, activity outside Zenith and changes between checks. Check Factory for the actual bill and model usage.
 
-The meter shows warnings at 75%, 90%, 95% and 100% and projects the cycle total after a day. Optional fallback routes new requests to OpenRouter Free at the estimated limit. It defaults to off. A failed request is never automatically sent to another provider. Fallback cannot stop a remote computer or enforce a billing cap.
+The meter shows warnings at 75%, 90%, 95% and 100% and projects the cycle total after a day. Optional fallback routes new requests to OpenRouter Free at the estimated limit. It defaults to off. At that threshold, Zenith will not fall back from OpenRouter to Droid. This setting cannot stop a remote computer or enforce a billing cap.
+
+### Model choices and AI usage
+
+In **Models by activity**, tap an activity to choose its primary and optional fallback. **Auto · Factory Router** sends Factory's `auto` model ID without a fixed reasoning effort. It is available on Factory computers. **Follow Ask Me** follows your chat choice. The existing dynamic mail option uses Luna when Droid is selected. Fixed choices stay put when you switch chat models.
+
+Fallbacks start off. Choosing one allows that provider to receive the same context and incur usage, including for background mail focus and each Sort all batch. A clear pre-execution model refusal, capacity limit or rate limit permits one different fallback. Accepted requests, ambiguous failures, timeouts and authentication errors never trigger another attempt. A fallback that matches the effective primary is skipped. A missing Droid reply keeps the existing spending hold.
+
+**AI usage** shows the current UTC month or the last 30 UTC calendar days including today. Factory credits are the reported totals for synced sessions started in that interval across the connected account. The read-only sessions query excludes public child sessions and deduplicates IDs. Older sessions, hidden totals and incomplete scans can leave gaps. This is separate from Factory Pro's rolling limits in Settings → Usage. Zenith records only daily workspace counts by activity and requested model from v24 onwards, including accepted Droid requests even if their replies arrive late. Auto is counted under the router. OpenRouter and Cloud Run count successful replies. The ledger retains 31 days of activity and contains no message content.
 
 ### Google Cloud Run for the owner
 

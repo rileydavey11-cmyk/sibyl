@@ -1,8 +1,9 @@
 import { activityNames, type ActivitySettings } from "../../packages/protocol/src/droid-usage";
 import { bounded, factory, Failure, missingReply, lastTest, readTurn, testPrompt, type Turn } from "./factory";
+import { AIUsage, reportedCredits } from "./ai-usage";
 import { Meter } from "./meter";
 import { cloudRun, runProject, setupCommand, type RunTarget } from "./cloud-run";
-import { cloudComputers, models, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
+import { cloudComputers, availableModels, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
 import {
   callback,
   hash,
@@ -42,8 +43,10 @@ export class Accounts {
     private store: Store
   ) {
     this.meter = new Meter(store);
+    this.aiUsage = new AIUsage(store);
     this.mail = new LinkedAccounts(env, store);
   }
+  readonly aiUsage: AIUsage;
   readonly mail: LinkedAccounts;
   private invitations() {
     return this.store.get<Invite[]>("invites") ?? [];
@@ -181,7 +184,8 @@ export class Accounts {
   }
 
   private savePreferences(form:URLSearchParams, previous:DroidLink) {
-    const choices = this.preferences().choices;
+    const models = availableModels(previous.cloudRun);
+    const choices = {...this.preferences().choices};
     const resetDay = Number(form.get("resetDay"));
     const fallback = form.get("fallback")==="yes";
     if (!Number.isInteger(resetDay) || resetDay<1 || resetDay>31 || (fallback && previous.cloudRun))
@@ -192,13 +196,23 @@ export class Accounts {
         return result({error:"Choose an available model for each activity."},400);
       choices[name] = choice;
     }
-    const mail = [choices.focus,choices.sort,choices.bulk].some(m=>m!=="free");
-    if (mail && form.get("allow")!=="yes") return result({error:"Confirm Droid mail access."},400);
     const model = form.get("chat");
     if (!model || !(model==="free" || models.some(m=>m.id===model)))
       return result({error:"Choose a chat model."},400);
+    const backups: NonNullable<ActivitySettings["backups"]> = {};
+    const all = {chat:model,...choices};
+    for (const name of Object.keys(all) as (keyof typeof all)[]) {
+      const backup = form.get("backup_"+name);
+      if (!backup) continue;
+      if (backup===all[name] || !(backup==="free" || models.some(m=>m.id===backup)))
+        return result({error:"Choose a different available fallback model."},400);
+      backups[name]=backup;
+    }
+    const mail = (["focus","sort","bulk"] as const).some(name=>
+      choices[name]!=="free" || !!backups[name] && backups[name]!=="free");
+    if (mail && form.get("allow")!=="yes") return result({error:"Confirm Droid mail access."},400);
     this.store.drop("droidTest");
-    this.store.put("activitySettings",{choices,resetDay,fallback});
+    this.store.put("activitySettings",{choices,backups,resetDay,fallback});
     this.store.put("droidChoice",{active:model!=="free",model:model==="free"?defaultModel:model});
     this.store.put("droid",{...previous,mail});
     this.store.put("droidRevision", random());
@@ -213,6 +227,18 @@ export class Accounts {
     const previous = this.droid();
     if (previous && !previous.blocked && action==="preferences")
       return this.savePreferences(form,previous);
+    if (action==="ai-usage") {
+      const report = this.aiUsage.report(form.get("period")==="30");
+      if (previous && !previous.blocked && !previous.cloudRun) {
+        report.factory = await bounded(request.signal,11000,"usage_timeout",async signal=>{
+          const grant = await unseal<DroidGrant>(this.env,id,"droid",previous.encrypted);
+          return reportedCredits(grant.key,report,signal);
+        }).catch(()=>undefined);
+      }
+      if (!this.valid(browser) || previous?.encrypted!==this.droid()?.encrypted || request.signal.aborted ||
+          !(Number(request.headers.get("X-Zenith-Expires")) > Date.now())) return denied();
+      return result(report);
+    }
     if (previous && !previous.cloudRun && action==="usage") {
       if (!this.store.get("factoryScope")) this.store.put("factoryScope",id);
       const report = this.meter.report(this.preferences());
@@ -234,6 +260,7 @@ export class Accounts {
     }
     if (action === "mail" && previous && !previous.blocked) {
       const prefs = this.preferences();
+      if (prefs.backups) for (const name of ["sort","bulk","focus"] as const) delete prefs.backups[name];
       prefs.choices.sort = prefs.choices.bulk = prefs.choices.focus = form.get("allow")==="yes" ? "auto" : "free";
       this.store.drop("droidTest");
       this.store.put("activitySettings",prefs);

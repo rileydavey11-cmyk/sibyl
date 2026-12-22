@@ -10,7 +10,7 @@ import { useShell } from "./AppFrame";
 import { ScreenFrame } from "./ScreenFrame";
 import { Button, ButtonLink, Card, Input, Muted, Stack } from "./ui";
 import type { ActivitySettings } from "@open-gpt-live/protocol";
-import { ActivityModels } from "./DroidUsage";
+import { ActivityModels, MonthlyUsage } from "./DroidUsage";
 import { DroidConnection, type DroidStatus } from "./DroidConnection";
 import { FreeUsageBar } from "./FreeUsageBar";
 import { providerLocked, openRouterStatus } from "../lib/chat-providers";
@@ -365,6 +365,7 @@ function CloudSettings() {
           </Stack>
         </Card>
         {accounts && <DroidConnection acceptedName={accounts.droidPending} project={accounts.runProject} setupCommand={accounts.runCommand} link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
+        {accounts && <MonthlyUsage factory={!!accounts.droid && !accounts.droid.blocked && !accounts.droid.cloudRun} />}
         {accounts?.droid && !accounts.droid.blocked && accounts.activitySettings &&
           <ActivityModels settings={accounts.activitySettings} cloudRun={accounts.droid.cloudRun} />}
         {accounts?.owner && (

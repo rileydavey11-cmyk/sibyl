@@ -1390,3 +1390,131 @@ test("an unavailable historical transcript does not turn linking into another te
   });
   expect(api.mock.calls.every(([url,init])=>init.method==="GET" && !url.includes("computerId="))).toBe(true);
 });
+
+const aiChoices={chat:"factory-auto",agents:"auto",projects:"auto",edits:"auto",focus:"free",sort:"free",
+  bulk:"free",resetDay:"1",backup_chat:"gpt-6-luna"};
+async function aiFixture(changes:Record<string,string>={}) {
+  const {call,owner,spaces}=setup();
+  const session=await owner();
+  const post=(action:string,body:Record<string,string>={})=>call(droidRoute+action,session,body);
+  await call(settings,session);
+  await seedTest(spaces);
+  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(transcript("ZENITH_OK"));
+  expect((await post("link",linkForm)).ok).toBe(true);
+  const prefs={...aiChoices,...changes};
+  expect((await post("preferences",prefs)).ok).toBe(true);
+  const {space,db}=spaces.get("owner")!;
+  let attachment:any={scope:"owner",browser:"owner",expires:Date.now()+400000,chat:"new",droid:prefs.chat!=="free",model:prefs.chat,check:"ready"};
+  const replies:any[]=[];
+  const ws:any={deserializeAttachment:()=>({...attachment}),serializeAttachment:(s:object)=>attachment=s,
+    send:(message:string)=>replies.push(JSON.parse(message))};
+  const chat=()=>space.webSocketMessage(ws,JSON.stringify({type:"user.text",requestId:"one",text:"Hello"}));
+  const start=()=>space.webSocketMessage(ws,JSON.stringify({type:"session.start"}));
+  api.mockClear();
+  return {post,chat,replies,start,db,call};
+}
+
+test("Factory Router sends auto and no effort, then uses a single configured backup on explicit refusal",async()=>{
+  vi.useFakeTimers();
+  try {
+    const {chat,post,replies,db}=await aiFixture();
+    api.mockResolvedValueOnce(Response.json({code:"model_unavailable"},{status:400}))
+      .mockResolvedValueOnce(accepted()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(transcript("From backup"));
+    const result=chat();
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(api.mock.calls[0][1].body)).toMatchObject({model:"auto",target:{computerId:"cloud"}});
+    expect(JSON.parse(api.mock.calls[0][1].body)).not.toHaveProperty("reasoningEffort");
+    expect(JSON.parse(api.mock.calls[1][1].body).model).toBe("gpt-6-luna");
+    await vi.advanceTimersByTimeAsync(2000);
+    await result;
+    expect(replies.some(r=>r.delta==="From backup")).toBe(true);
+    expect(JSON.parse(String(db.prepare("SELECT messages FROM chats").get()!.messages)).at(-1).model).toBe("gpt-6-luna");
+    api.mockResolvedValueOnce(new Response(null,{status:403}));
+    expect(await (await post("ai-usage",{period:"30"})).json()).toMatchObject({
+      requests:[{activity:"chat",model:"gpt-6-luna",count:1,backup:1}]});
+    expect(api.mock.calls.filter(([,options])=>options.method==="POST")).toHaveLength(2);
+  } finally {vi.useRealTimers();}
+});
+
+test("mail backups require consent, reject invalid choices and respect the computer budget",async()=>{
+  const {post,start,replies,db}=await aiFixture();
+  for (const change of [{backup_focus:"factory-auto"},{backup_sort:"unknown",allow:"yes"},
+        {backup_chat:"factory-auto"},{backup_bulk:"auto",allow:"yes"}])
+    expect((await post("preferences",{...aiChoices,...change})).status).toBe(400);
+  expect((await post("preferences",{...aiChoices,backup_sort:"factory-auto",allow:"yes",fallback:"yes"})).ok).toBe(true);
+  await start();
+  expect(replies.at(-1).capabilities.activityFallbacks.sort).toBe("factory-auto");
+  const at=Date.now();
+  db.prepare("INSERT OR REPLACE INTO items VALUES (?,?)").run("factoryMeter",JSON.stringify({
+    since:at,checked:at,state:"paused",days:{[Math.floor(at/86400000)]:{idle:35*3600000,activities:{}}},waiting:{}}));
+  await start();
+  expect(replies.at(-1).capabilities.activityFallbacks.sort).toBe("");
+  expect(api).not.toHaveBeenCalled();
+});
+
+test("a pre-acceptance Factory rate limit can fall back to OpenRouter, never chain",async()=>{
+  const {post,chat,replies}=await aiFixture({backup_chat:"free"});
+  api.mockResolvedValueOnce(new Response(null,{status:429})).mockResolvedValueOnce(Response.json({
+    choices:[{message:{content:"Free reply"}}]})).mockResolvedValueOnce(Response.json({data:{label:"Free"}}));
+  await chat();
+  expect(replies.some(r=>r.delta==="Free reply")).toBe(true);
+  expect(api.mock.calls[1][0]).toContain("openrouter.ai/api/v1/chat/completions");
+  expect(api.mock.calls.filter(([,options])=>options.method==="POST")).toHaveLength(2);
+  api.mockResolvedValueOnce(new Response(null,{status:403}));
+  expect(await (await post("ai-usage")).json()).toMatchObject({requests:[{activity:"chat",model:"openrouter",count:1,backup:1}]});
+});
+
+test("when OpenRouter and its configured backup both decline, make only two attempts",async()=>{
+  const {chat}=await aiFixture({chat:"free",backup_chat:"factory-auto"});
+  api.mockResolvedValueOnce(new Response(null,{status:429})).mockResolvedValueOnce(new Response(null,{status:429}));
+  await chat();
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(api.mock.calls[1][1].body).model).toBe("auto");
+});
+
+test.each([401,403,408,500,504])("no backup after ambiguous errors or credentials rejection (%i)",async status=>{
+  const {chat}=await aiFixture();
+  api.mockResolvedValueOnce(new Response(null,{status}));
+  await chat();
+  expect(api).toHaveBeenCalledTimes(1);
+});
+
+test("after acceptance a failed read still counts once and cannot start the backup",async()=>{
+  vi.useFakeTimers();
+  try{
+    const {chat,post}=await aiFixture();
+    api.mockResolvedValueOnce(accepted()).mockResolvedValueOnce(new Response(null,{status:429}));
+    const run=chat();
+    await vi.waitFor(()=>expect(api).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(2000);
+    await run;
+    expect(api.mock.calls.filter(([,options])=>options.method==="POST")).toHaveLength(1);
+    api.mockResolvedValueOnce(new Response(null,{status:403}));
+    expect(await (await post("ai-usage")).json()).toMatchObject({requests:[{activity:"chat",model:"factory-auto",count:1,backup:0}]});
+  }finally{vi.useRealTimers();}
+});
+
+test("monthly credits use only synced metadata, deduplicate pages and flag hidden totals",async()=>{
+  const {post,call}=await aiFixture();
+  expect((await call(droidRoute+"ai-usage","",{})).ok).toBe(false);
+  const createdAt=Date.now();
+  const first={sessionId:"secret-session",createdAt,factoryCredits:1.25,title:"personal"};
+  api.mockResolvedValueOnce(Response.json({sessions:[first,{...first,sessionId:"sub",parent_session_id:"secret-session"}],
+    pagination:{hasMore:true,nextCursor:"next"}}))
+    .mockResolvedValueOnce(Response.json({sessions:[],pagination:{hasMore:true,nextCursor:"end"}}))
+    .mockResolvedValueOnce(Response.json({sessions:[first,{...first,sessionId:"old",createdAt:1},
+      {...first,sessionId:"other",factoryCredits:0.25},{sessionId:"pending",createdAt}],pagination:{hasMore:false}}));
+  const response=await post("ai-usage");
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const report=await response.json();
+  expect(report).toMatchObject({requests:[],factory:{credits:1.5,reported:2,sessions:3,older:1,partial:true}});
+  expect(JSON.stringify(report)).not.toMatch(/personal|secret-session|not-a-real-factory-key/);
+  expect(api).toHaveBeenCalledTimes(3);
+  for (const [url,init] of api.mock.calls) {
+    expect(init.method).toBe("GET");
+    expect(new URL(url).pathname).toBe("/api/v0/sessions");
+    expect(url).not.toContain("computerId");
+  }
+  api.mockResolvedValueOnce(Response.json({sessions:[{sessionId:"hidden",createdAt}],pagination:{hasMore:false}}));
+  expect(await (await post("ai-usage")).json()).toMatchObject({factory:{credits:null,partial:true}});
+});

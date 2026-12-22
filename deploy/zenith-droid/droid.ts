@@ -2,12 +2,13 @@ import { cloudRun, type RunTarget } from "./cloud-run";
 import { bounded, factory, Failure, run, validId, type Turn } from "./factory";
 
 // Factory's Execute API starts an agent with computer access. Only ever target
-// an explicitly selected cloud computer. No default machine, repo or auto mode.
+// an explicitly selected cloud computer. No default machine, repo or automatic tool permissions.
 export type DroidGrant = { key: string; computerId: string } | { key: string; run: RunTarget };
 export type DroidLink = { encrypted: string; name: string; mail: boolean; cloudRun?: boolean; blocked?: string;
   unverified?: string; receipt?: {turn:Turn; began:number; kind:"test"|"chat"|"activity"} };
 export const models = [
   { id: "gpt-6-luna", label: "GPT-6 Luna", usageRatio: 0.05 },
+  { id: "factory-auto", label: "Auto · Factory Router", upstreamModelId: "auto" },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", usageRatio: 0.05 },
   { id: "glm-5.3", label: "GLM-5.3", usageRatio: 0.7 },
   { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", usageRatio: 1 },
@@ -16,6 +17,7 @@ export const models = [
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", usageRatio: 2 },
   { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", usageRatio: 4 }
 ].map(model => ({ ...model, description: "Factory remote" }));
+export const availableModels = (cloudRun?:boolean) => cloudRun ? models.filter(m=>m.id!=="factory-auto") : models;
 export const defaultModel = models[0]!.id;
 
 export function droidError(e: unknown) {
@@ -57,12 +59,12 @@ export async function cloudComputers(key: string, signal = new AbortController()
 }
 
 export async function droidTurn(grant: DroidGrant, model: string, prompt: string, signal: AbortSignal, accepted?: (turn:Turn) => void) {
-  if (!models.some(m => m.id === model)) throw new Failure("model_unavailable");
+  if (!availableModels("run" in grant).some(m => m.id === model)) throw new Failure("model_unavailable");
   if ("run" in grant) return cloudRun(grant.run,signal,{key:grant.key,model,prompt});
   if (!validId(grant.computerId)) throw new Failure("execute_rejected");
   signal.throwIfAborted();
   const reply = await run(grant.key, {
-    target: { kind: "computer", computerId: grant.computerId }, model,
+    target: { kind: "computer", computerId: grant.computerId }, model: model==="factory-auto" ? "auto" : model,
     ...(model === defaultModel ? { reasoningEffort: "none" } : {}),
     prompt
   }, AbortSignal.any([signal, AbortSignal.timeout(accepted ? 360000 : 90000)]), grant.computerId, accepted);

@@ -9,6 +9,7 @@ export const activityNames = {
 };
 export type Activity = keyof typeof activityNames | "chat" | "test";
 export type ActivitySettings = {
+  backups?: Partial<Record<Exclude<Activity,"test">,string>>;
   choices: Record<keyof typeof activityNames, string>;
   fallback: boolean;
   resetDay: number;
@@ -26,4 +27,18 @@ export type ComputerUsage = {
   activities: Partial<Record<Activity, number>>;
   warning: number;
   fallback: boolean;
+};
+
+export type AIUsageReport = {
+  start: number;
+  checked: number;
+  trackingSince: number;
+  requests: {activity: Activity; model: string; count: number; backup: number}[];
+  factory?: {
+    credits: number | null;
+    reported: number;
+    sessions: number;
+    partial: boolean;
+    older: number;
+  };
 };

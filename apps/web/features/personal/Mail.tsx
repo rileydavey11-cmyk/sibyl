@@ -57,7 +57,10 @@ function Mail({ cacheKey }: { cacheKey: string }) {
   const { subscribe, settings, capabilities } = useGateway();
   function providerFor(key:"focus"|"sort"|"bulk") {
     const id=capabilities?.activityModels?.[key] ?? (settings?.chatProvider==="droid" && capabilities?.droidMail ? "gpt-6-luna" : "openrouter");
-    return id==="openrouter" ? "OpenRouter Free" : "Factory Droid ("+(capabilities?.droidModels?.find(m=>m.id===id)?.label ?? id)+")";
+    const label=(model:string)=>model==="openrouter" ? "OpenRouter Free" :
+      "Factory Droid ("+(capabilities?.droidModels?.find(m=>m.id===model)?.label ?? model)+")";
+    const backup=capabilities?.activityFallbacks?.[key];
+    return label(id)+(backup ? " or its fallback "+label(backup) : "");
   }
   const [focusSettings, showFocus] = useState(false);
   const [aiAccounts, setAIAccounts] = useState<string[]>(initial?.aiAccounts ?? []);
@@ -476,7 +479,7 @@ function Mail({ cacheKey }: { cacheKey: string }) {
           actions={<Button onClick={() => showFocus(false)}>Done</Button>}>
           <div className={s.message}>
             <small>Zenith learns from what you open, file, send and move between Focused and Other. Your corrections take priority.</small>
-            <small>For accounts you enable, {providerFor("focus")} also reviews sender domains, short subjects and sender trends. Email bodies stay out of this check. Up to 6 batches per day count towards your {providerFor("focus")!=="OpenRouter Free" ? "Factory usage" : "free allowance"}.</small>
+            <small>For accounts you enable, {providerFor("focus")} also reviews sender domains, short subjects and sender trends. Email bodies stay out of this check. Up to 6 batches per day count towards the selected provider’s usage.</small>
             {sources?.map(a => (
               <div key={a.id}>
                 <strong>{a.label}</strong>

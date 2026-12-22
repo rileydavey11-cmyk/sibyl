@@ -11,7 +11,7 @@ import { editIntent, editPrompt, propose, before, type Snapshot, type Proposal }
 import { accountKey } from "../../apps/gateway/src/personal/messages";
 import { sortPage, type PendingPage } from "./sort-mail";
 import { Accounts } from "./accounts";
-import { defaultModel, droidError, droidTurn, models, type DroidGrant } from "./droid";
+import { defaultModel, droidError, droidTurn, availableModels, type DroidGrant } from "./droid";
 import { Failure, type Turn } from "./factory";
 import { GoogleIssue, ProviderError, unseal } from "./connections";
 import { resolveMove, findMove, undoMove, type MoveBack, type MoveResult } from "./mail-moves";
@@ -34,6 +34,8 @@ const api = "https://openrouter.ai/api/v1";
 const uuid = () => crypto.randomUUID();
 const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 class Notice extends Error {}
+// Only explicit refusals before a turn starts can spend a fallback request.
+class Unavailable extends Notice {}
 const errorText = (e: unknown) => e instanceof PersonalError || e instanceof Notice || e instanceof ProjectError ? e.message : "Zenith couldn't complete that request. Please try again.";
 
 export class Workspace {
@@ -144,7 +146,11 @@ export class Workspace {
             sort:this.route(s,"sort").split("/").pop()!,
             bulk:this.route(s,"bulk").split("/").pop()!,
             agents:this.route(s,"agents").split("/").pop()!
-          }, ...(ready && {droidModel:defaultModel,droidModels:models})}),
+          }, activityFallbacks:{
+            focus:this.backup("focus",this.route(s,"focus")) ?? "",
+            sort:this.backup("sort",this.route(s,"sort")) ?? "",
+            bulk:this.backup("bulk",this.route(s,"bulk")) ?? ""
+          }, ...(ready && {droidModel:defaultModel,droidModels:availableModels(link.cloudRun)})}),
         provider:"openrouter",openRouterCheck:s.check ?? "checking",chatProviders:{openrouter:s.check==="ready",droid:ready},genUi:false,tts:false,realtimeStt:false}});
   }
 
@@ -187,11 +193,10 @@ export class Workspace {
   }
 
   private firstDroidRequest = false;
-  private async factoryAnswer(ws: Socket, s: Session, messages: {role:string;content:string}[], signal: AbortSignal, activity: Activity, route:string) {
+  private async factoryAnswer(ws: Socket, s: Session, messages: {role:string;content:string}[], signal: AbortSignal, activity: Activity, route:string, model:string, backup:boolean) {
     const link = this.accounts.droid();
     if (!link || link.blocked) throw new Notice(link?.blocked || "Connect Droid in Settings.");
-    const model = route.split("/").pop()!;
-    if (!models.some(m => m.id === model)) throw new Notice("Choose an available Droid model.");
+    if (!availableModels(link.cloudRun).some(m => m.id === model)) throw new Notice("Choose an available Droid model.");
     const revision = this.get("droidRevision");
     const check = (completed=false) => {
       const live = ws.deserializeAttachment();
@@ -223,9 +228,11 @@ export class Workspace {
     try {
       const reply = await droidTurn(grant, model, prompt, signal, turn => {
         receipt = turn;
+        this.accounts.aiUsage.record(activity,model,backup);
         if (this.get("droidRevision") === revision)
           token = this.accounts.meter.start(activity, began);
       });
+      if (link.cloudRun) this.accounts.aiUsage.record(activity,model,backup);
       check(true);
       const live = this.accounts.droid();
       if (live?.unverified && (!live.receipt || live.receipt.kind==="test" || Date.now()-live.receipt.began>=86400000))
@@ -245,6 +252,9 @@ export class Workspace {
             unverified:"Factory accepted a request. Further Droid requests are on hold for up to 24 hours while the reply is missing."});
         throw new Notice("Factory accepted the request. Use Check saved reply in Settings. No retry was sent.");
       }
+      if (!receipt && e instanceof Failure &&
+          (link.cloudRun ? e.code==="run_busy" : ["model_unavailable","factory_limit"].includes(e.code)))
+        throw new Unavailable(message);
       throw new Notice(message);
     } finally {
       if (link.unverified) this.firstDroidRequest = false;
@@ -265,18 +275,52 @@ export class Workspace {
     return "factory/"+this.get("droidRevision")+"/"+model;
   }
 
+  private backup(activity:Activity, route:string) {
+    const prefs=this.accounts.preferences();
+    const link=this.accounts.droid();
+    if (activity==="test" || !link || link.blocked) return;
+    const backup=prefs.backups?.[activity];
+    if (!backup) return;
+    if (backup==="free") return route==="openrouter" ? undefined : "openrouter";
+    if (backup===route.split("/").pop() || !availableModels(link.cloudRun).some(m=>m.id===backup)) return;
+    if (["focus","sort","bulk"].includes(activity) && !link.mail) return;
+    if (!link.cloudRun && prefs.fallback && this.accounts.meter.report(prefs).fallback) return;
+    return backup;
+  }
+
   private async answer(ws: Socket, messages: {role:string;content:string}[], signal: AbortSignal,
-      activity: Activity, route: string) {
-    const mail = activity==="focus" || activity==="sort" || activity==="bulk";
+      activity: Activity, route: string, selected?:(model:string)=>void) {
+    const s = ws.deserializeAttachment();
+    const revision = this.get("droidRevision");
+    const backup = this.backup(activity,route);
     const checkRoute = () => {
-      if (ws.readyState >= 2 || this.route(ws.deserializeAttachment(),activity) !== route)
+      signal.throwIfAborted();
+      if (ws.readyState >= 2 || !this.accounts.valid(s.browser) || s.expires<=Date.now() ||
+          this.get("droidRevision")!==revision || this.route(ws.deserializeAttachment(),activity) !== route)
         throw new Notice("AI provider or model changed. Try again.");
     };
     checkRoute();
-    const s = ws.deserializeAttachment();
     if (messages.reduce((n,m)=>n+m.content.length,0) > 60000) throw new Notice("Please shorten the message.");
-    if (route !== "openrouter")
-      return this.factoryAnswer(ws, s, messages, signal, activity, route);
+    const attempt = (model:string, fallback:boolean) => {
+      selected?.(model);
+      return model==="openrouter"
+        ? this.freeAnswer(ws,s,messages,signal,activity,checkRoute,fallback)
+        : this.factoryAnswer(ws,s,messages,signal,activity,route,model,fallback);
+    };
+    try {
+      return await attempt(route.split("/").pop()!,false);
+    } catch (error) {
+      if (!(error instanceof Unavailable) || !backup) throw error;
+      checkRoute();
+      if (backup!==this.backup(activity,route)) throw error;
+      if (backup==="openrouter" && !["ready","checking"].includes(ws.deserializeAttachment().check??"")) throw error;
+      return attempt(backup,true);
+    }
+  }
+
+  private async freeAnswer(ws:Socket, s:Session, messages:{role:string;content:string}[], signal:AbortSignal,
+      activity:Activity, checkRoute:()=>void, backup:boolean) {
+    const mail = activity==="focus" || activity==="sort" || activity==="bulk";
     if (s.check==="checking") {
       await this.usage(ws);
       s.check=ws.deserializeAttachment().check;
@@ -298,11 +342,13 @@ export class Workspace {
       this.config(ws,next);
       throw new Notice("OpenRouter refused access. Check the connected key.");
     }
-    if (res.status === 429) throw new Notice("OpenRouter’s free limit was reached. Try again later.");
+    if (res.status === 404 || res.status === 503) throw new Unavailable("No OpenRouter Free model is available.");
+    if (res.status === 429) throw new Unavailable("OpenRouter’s free limit was reached. Try again later.");
     if (!res.ok) throw new Notice("OpenRouter Free is unavailable. No paid model was used.");
     const body = await res.json() as {choices?: {message?:{content?:string}}[]};
     const text = body.choices?.[0]?.message?.content;
     if (typeof text !== "string" || !text.trim()) throw new Notice("No reply from OpenRouter Free.");
+    this.accounts.aiUsage.record(activity,"openrouter",backup);
     return text;
   }
 
@@ -496,8 +542,11 @@ export class Workspace {
       if(editing)context.unshift({role:"system",content:editPrompt(zone)});
       const activity = agent ? "agents" : editing ? "edits" : "chat";
       const route = this.route(s,activity);
-      usedFree = route==="openrouter";
-      const raw = direct?.reply ?? await this.answer(ws,context,run.signal,activity,route);
+      let actualModel = "local";
+      const raw = direct?.reply ?? await this.answer(ws,context,run.signal,activity,route,model=>{
+        usedFree = model==="openrouter";
+        actualModel = usedFree ? FREE : model;
+      });
       if(run.signal.aborted)return;
       const snapshot=editing?this.snapshot():undefined;
       const priorityRevision=this.get("priorityRevision");
@@ -513,7 +562,7 @@ export class Workspace {
       // Never revive a deleted chat or overwrite an edit from another device.
       const current = this.sql.exec("SELECT updatedAt FROM chats WHERE id=?",chat.id).toArray()[0];
       if ((current?.updatedAt ?? 0) !== chat.updatedAt) throw new Notice("This chat changed. Reopen it and try again.");
-      chat.messages.push(user,{role:"assistant",content:reply,id:uuid(),requestId,model:local ? "local" : usedFree ? FREE : route.split("/").pop()!,createdAt:Date.now()});
+      chat.messages.push(user,{role:"assistant",content:reply,id:uuid(),requestId,model:actualModel,createdAt:Date.now()});
       const saved = JSON.stringify(chat.messages);
       if (new TextEncoder().encode(saved).length>1500000) throw new Notice("This chat is full. Start a new conversation.");
       // Commit only after replay, cancellation, chat size and account checks.
@@ -644,7 +693,7 @@ export class Workspace {
       try{
         const result=decisions(await this.answer(ws,[
           {role:"system",content:focusPrompt},{role:"user",content:JSON.stringify(input)}
-        ],AbortSignal.timeout(droidMail ? 65000 : 30000),"focus",route),batch.length);
+        ],AbortSignal.timeout(droidMail || this.backup("focus",route) ? 65000 : 30000),"focus",route),batch.length);
         if(!current())return;
         const latest=new Map([...histories.keys()].map(id=>[id,this.history(id)]));
         const focusUpdate:NonNullable<PersonalData["focusUpdate"]>=[];
@@ -890,7 +939,7 @@ export class Workspace {
         case "session.update":
           if (m.settings.chatProvider || m.settings.droidModelId !== undefined) {
             const model = m.settings.droidModelId ?? s.model ?? defaultModel;
-            if (!models.some(item => item.id === model)) throw new Notice("Choose an available Droid model.");
+            if (!availableModels(this.accounts.droid()?.cloudRun).some(item => item.id === model)) throw new Notice("Choose an available Droid model.");
             this.stop(ws);
             if (m.settings.chatProvider) s.droid = m.settings.chatProvider === "droid";
             s.model = model;
