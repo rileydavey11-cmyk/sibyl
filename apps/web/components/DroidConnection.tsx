@@ -28,17 +28,21 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
 
+  const [progress, setProgress] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+
   function reset() {
     setTarget("");
     setComputers([]);
     setError("");
   }
-  async function submit(action: "check-run" | "connect-run" | "computers" | "connect" | "disconnect") {
+  async function submit(action: "check-run" | "connect-run" | "computers" | "begin" | "recover" | "disconnect") {
     if (current.current) return;
+    const factoryTest = action === "begin" || action === "recover";
     const body = new URLSearchParams();
-    if (action === "computers" || action === "connect" || action === "connect-run") {
+    if (action === "computers" || factoryTest || action === "connect-run") {
       body.set("key", key.current?.value.trim() || "");
-      if (action === "connect" || action === "connect-run") {
+      if (factoryTest || action === "connect-run") {
         body.set("computer", target);
         body.set("test", "yes");
       }
@@ -49,27 +53,61 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
     }
     const controller = new AbortController();
     current.current = controller;
-    const testing = action === "connect-run" || action === "connect";
-    const timeout = window.setTimeout(() => {
+    const testing = action === "connect-run" || factoryTest;
+    const start = Date.now();
+    const deadline = start + (action === "begin" ? 90000 : action === "connect-run" ? 125000 : action === "computers" ? 20000 : 35000);
+    const expire = () => {
       if (current.current !== controller) return;
       current.current = null;
       controller.abort();
       setPending("");
-      setError(action === "check-run" ? "Cloud Run didn’t respond. Check that deployment finished, then try again."
+      setError(factoryTest ? "Stopped waiting. Use Check last test before sending a new prompt."
+        : action === "check-run" ? "Cloud Run didn’t respond. Check that deployment finished, then try again."
         : testing ? "Droid’s test may still finish. Refresh Settings before retrying."
         : "No response. Refresh Settings and check the connection.");
-    }, testing ? 125000 : action === "check-run" ? 30000 : 20000);
+    };
+    const tick = () => {
+      if (current.current !== controller) return;
+      if (Date.now() >= deadline) expire();
+      else if (testing) setElapsed(Math.floor((Date.now()-start)/1000));
+    };
+    const timer = window.setInterval(tick,1000);
+    document.addEventListener("visibilitychange",tick);
+    const cleanup = () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",tick);
+    };
+    controller.signal.addEventListener("abort",cleanup,{once:true});
     setPending(action);
+    setElapsed(0);
+    setProgress(action === "begin" ? "Contacting Factory…" : action === "recover" ? "Checking the last test…" : "Testing Droid…");
     setError("");
     try {
-      const res = await fetch("/gateway/api/connect/droid/" + action, {
-        method: "POST", body, signal: controller.signal, cache: "no-store", redirect: "error"
-      });
-      const data = await res.json() as { error?: string; ok?: boolean; computers?: Computer[]; ready?: boolean };
-      if (current.current !== controller) return;
-      if (!res.ok) {
-        setError(data.error || "Sign in again and retry.");
-        return;
+      let path: string = action;
+      type Result = { error?: string; ok?: boolean; computers?: Computer[]; ready?: boolean; pending?: string; attempt?: string };
+      let data: Result;
+      for (;;) {
+        const res = await fetch("/gateway/api/connect/droid/" + path, {
+          method: "POST", body, signal: controller.signal, cache: "no-store", redirect: "error"
+        });
+        data = await res.json() as Result;
+        if (current.current !== controller) return;
+        if (!res.ok) {
+          setError(data.error || "Sign in again and retry.");
+          return;
+        }
+        if (action !== "begin" || res.status !== 202 || !data.attempt) break;
+        const stages: Record<string,string> = {
+          accepted:"Factory accepted the test.", resuming:"Resuming your existing test.",
+          starting:"Waiting for the Factory session…", pending:"Queued in Factory…",
+          running:"Droid is working…", waiting:"Waiting for the test reply…"
+        };
+        setProgress(stages[data.pending || ""] || "Checking the test…");
+        path = "poll";
+        body.set("attempt",data.attempt);
+        await new Promise(resolve => window.setTimeout(resolve,Date.now()-start < 10000 ? 1800 : 4000));
+        tick();
+        if (current.current !== controller) return;
       }
       if (action === "check-run") {
         if (data.ready) setReady(true);
@@ -80,13 +118,14 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
           setError("No active cloud computers found. Start a dedicated cloud computer in Factory, then try again.");
       } else if (data.ok) {
         if (key.current) key.current.value = "";
-        location.replace("/settings?connection=" + (action.startsWith("connect") ? "droid" : "disconnected"));
+        location.replace("/settings?connection=" + (testing ? "droid" : "disconnected"));
       }
     } catch {
       if (current.current === controller)
-        setError("Couldn’t confirm the change. Refresh Settings before trying again.");
+        setError(factoryTest ? "Lost contact with Zenith. Refresh Settings, then use Check last test if Droid isn’t connected."
+          : "Couldn’t confirm the change. Refresh Settings before trying again.");
     } finally {
-      window.clearTimeout(timeout);
+      cleanup();
       if (current.current === controller) {
         current.current = null;
         setPending("");
@@ -106,6 +145,11 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
     current.current?.abort();
     current.current = null;
     setPending("");
+    if (pending === "begin" || pending === "recover" || pending === "connect-run") {
+      setError(pending === "connect-run" ? "Stopped waiting. Refresh Settings before retrying."
+        : "Stopped waiting. Factory may still finish. Use Check last test to see the result.");
+      return;
+    }
     reset();
     setEditing(false);
   }
@@ -114,7 +158,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
     <Card id="droid" style={{scrollMarginTop:12}}>
       <Stack gap={12}>
         <strong>Factory Droid</strong>
-        {error && <span role="alert">{error}</span>}
+        {!editing && error && <span role="alert">{error}</span>}
         {editing ? (
           <>
             {mode === "run" && !ready ? (
@@ -156,15 +200,18 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
             </> : computers.length ? (
               <>
                 <Field label="Dedicated cloud computer">
-                  <Select disabled={busy} value={target} onChange={e => setTarget(e.target.value)}>
+                  <Select disabled={busy} value={target} onChange={e => {setTarget(e.target.value);setError("");}}>
                     <option value="">Choose a computer</option>
                     {computers.map(c => <option key={c.id} value={c.id}>{c.name} · {c.id.slice(-6)}</option>)}
                   </Select>
                 </Field>
-                <Muted>Tests one short GPT-6 Luna reply, then uses Droid for Ask Me, agents and project sorting. Factory receives chat context and may charge for model and computer use. Mail stays on OpenRouter.</Muted>
-                <Button variant="primary" disabled={busy || !target} onClick={() => void submit("connect")}>
-                  {busy ? "Testing Droid…" : "Test & use Droid"}
-                </Button>
+                <Muted>Connects Ask Me, agents and project sorting to Droid. Factory receives chat context. Mail stays on OpenRouter.</Muted>
+                {!busy && <>
+                  <Button disabled={!target} onClick={() => void submit("recover")}>Check last test</Button>
+                  <Muted>Checks the previous test or this computer’s latest session and connects if verified. Sends no new prompt.</Muted>
+                  <Button variant="primary" disabled={!target} onClick={() => void submit("begin")}>Test &amp; use Droid</Button>
+                  <Muted>A new GPT-6 Luna test uses your Factory allowance.</Muted>
+                </>}
               </>
             ) : (
               <Button variant="primary" disabled={busy} onClick={() => void submit("computers")}>
@@ -172,7 +219,14 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
               </Button>
             )}
             </>}
-            <Button variant="ghost" disabled={busy && pending !== "check-run" && pending !== "computers"} onClick={cancel}>Cancel</Button>
+            {error && <span role="alert">{error}</span>}
+            {busy && mode === "factory" && computers.length > 0 && <>
+              <strong role="status">{progress}</strong>
+              <Muted>{elapsed}s elapsed · Stops waiting after {pending === "recover" ? 35 : 90}s. Factory may continue running.</Muted>
+            </>}
+            <Button variant="ghost" onClick={cancel}>
+              {pending === "begin" || pending === "recover" || pending === "connect-run" ? "Stop waiting" : "Cancel"}
+            </Button>
           </>
         ) : (
           <>

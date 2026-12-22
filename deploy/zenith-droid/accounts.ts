@@ -1,4 +1,5 @@
 import { activityNames, type ActivitySettings } from "../../packages/protocol/src/droid-usage";
+import { execute, lastTest, readTurn, testPrompt, type Turn } from "./factory";
 import { Meter } from "./meter";
 import { cloudRun, runProject, setupCommand, type RunTarget } from "./cloud-run";
 import { cloudComputers, models, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
@@ -22,6 +23,7 @@ import {
 import { LinkedAccounts } from "./linked";
 import { smallForm, type SiteEnv } from "./site";
 
+type Test = { turn: Turn; began: number; name: string; keyHash: string; attempt: string };
 type Invite = { email: string; subject?: string; epoch: string };
 interface Store {
   get<T>(key: string): T | undefined;
@@ -195,6 +197,7 @@ export class Accounts {
     const model = form.get("chat");
     if (!model || !(model==="free" || models.some(m=>m.id===model)))
       return result({error:"Choose a chat model."},400);
+    this.store.drop("droidTest");
     this.store.put("activitySettings",{choices,resetDay,fallback});
     this.store.put("droidChoice",{active:model!=="free",model:model==="free"?defaultModel:model});
     this.store.put("droid",{...previous,mail});
@@ -222,6 +225,7 @@ export class Accounts {
       this.store.drop("factoryScope");
       this.store.drop("activitySettings");
       this.store.drop("factoryMeter");
+      this.store.drop("droidTest");
       this.store.drop("droid");
       this.store.drop("droidChoice");
       this.store.put("droidRevision", random());
@@ -231,6 +235,7 @@ export class Accounts {
     if (action === "mail" && previous && !previous.blocked) {
       const prefs = this.preferences();
       prefs.choices.sort = prefs.choices.bulk = prefs.choices.focus = form.get("allow")==="yes" ? "auto" : "free";
+      this.store.drop("droidTest");
       this.store.put("activitySettings",prefs);
       this.store.put("droid", { ...previous, mail: form.get("allow") === "yes" });
       this.store.put("droidRevision", random());
@@ -263,31 +268,83 @@ export class Accounts {
         const computers = await cloudComputers(key);
         return current() ? result({ computers }) : denied();
       }
-      if ((!useRun && action !== "connect") || form.get("test") !== "yes") return denied();
+      if ((!useRun && !["connect","begin","poll","recover"].includes(action)) || form.get("test") !== "yes") return denied();
       if (this.testing) return result({ error: "A connection test is already running." }, 409);
       this.testing = true;
       try {
         let grant: DroidGrant;
         let name = "Google Cloud Run";
+        let observed = "unknown";
+        let began = Date.now();
+        let answer: string;
+        const computerId = form.get("computer") ?? "";
+        const saved = this.store.get<Test>("droidTest");
+        const prior = saved && saved.turn.computerId === computerId && saved.began > Date.now()-86400000 &&
+          saved.keyHash === await hash(key) ? saved : undefined;
+        if (!current()) return denied();
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
         if (useRun && project) {
           grant = {key,run:await this.runTarget(project)};
+          answer = await droidTurn(grant, defaultModel, testPrompt, request.signal);
+        } else if (action === "poll") {
+          if (!prior || prior.attempt !== form.get("attempt"))
+            return result({error:"Test changed or expired. Refresh Settings."},409);
+          grant = {key,computerId};
+          name = prior.name;
+          began = prior.began;
+          const checked = await readTurn(key,prior.turn,signal);
+          if (!current()) return denied();
+          if (!checked.reply) return result({pending:checked.status,attempt:prior.attempt},202);
+          answer = checked.reply;
         } else {
-          const target = (await cloudComputers(key)).find(c => c.id === form.get("computer"));
+          const target = (await cloudComputers(key)).find(c => c.id === computerId);
           if (!target) return result({ error: "Select an active Factory cloud computer." }, 400);
-          grant = {key,computerId:target.id};
+          grant = {key,computerId};
           name = target.name;
+          if (target.state && ["running","paused","booting","snapshotting"].includes(target.state)) observed = target.state;
+          if (!current()) return denied();
+          began = Date.now();
+          if (action === "recover") {
+            if (previous && !previous.blocked && !prior)
+              return result({error:"Droid is already connected. Refresh Settings to see it."},409);
+            const checked = prior ? await readTurn(key,prior.turn,signal) : await lastTest(key,computerId,signal);
+            if (!current()) return denied();
+            if (!checked.reply) return result({ error: checked.status === "running" || checked.status === "pending"
+              ? "Factory is still working. Check again in a moment."
+              : "No completed test reply yet. Check the session in Factory." },409);
+            answer = checked.reply;
+            if (prior) began = prior.began;
+          } else if (prior && began - prior.began < 125000) {
+            if (action === "connect") return result({error:"A test was already sent. Refresh Settings and check the last test."},409);
+            return result({pending:"resuming",attempt:prior.attempt},202);
+          } else if (action === "begin") {
+            // Save only the reference. The key stays in the form until the test passes.
+            const keyHash = await hash(key);
+            if (!current()) return denied();
+            const turn = await execute(key, {
+              target:{kind:"computer",computerId}, model:defaultModel, reasoningEffort:"none", prompt:testPrompt
+            },signal,computerId);
+            if (!current()) return denied();
+            const attempt = random();
+            this.store.put("droidTest",{turn,began,name,keyHash,attempt} satisfies Test);
+            return result({pending:"accepted",attempt},202);
+          } else {
+            // Support tabs opened before the resumable test was introduced.
+            answer = await droidTurn(grant, defaultModel, testPrompt, request.signal);
+          }
         }
-        if (!current()) return denied();
-        const began = Date.now();
-        const answer = await droidTurn(grant, defaultModel, "Reply only with ZENITH_OK. Do not use tools.", request.signal);
-        if (useRun ? answer.trim() !== "ZENITH_OK" : !answer.includes("ZENITH_OK")) return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
+        if (answer.trim() !== "ZENITH_OK") return result({ error: "Unexpected Droid test reply. Connection unchanged." }, 502);
         const encrypted = await seal(this.env, id, "droid", grant);
         if (!current()) return denied();
+        this.store.drop("droidTest");
         this.store.drop("activitySettings");
         if (!useRun) {
           this.store.put("factoryScope", id);
-          const test = this.meter.start("test", began);
-          this.meter.finish(test);
+          // A later recovery check gives no reliable measure of the original turn's duration.
+          if (action !== "recover" && Date.now() - began <= 90000) {
+            const test = this.meter.start("test", began);
+            this.meter.finish(test);
+          } else this.meter.observe(observed);
         } else this.store.drop("factoryScope");
         this.store.put("droid", { name, encrypted, mail: false, ...(useRun && {cloudRun:true}) });
         this.store.put("droidChoice", { active: true, model: defaultModel });

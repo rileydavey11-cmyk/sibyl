@@ -12,7 +12,9 @@ export async function factory(key: string, path: string, signal: AbortSignal, bo
     body: body ? JSON.stringify(body) : undefined
   });
   if (result.status === 401) throw new Failure("factory_key");
-  if (result.status === 403) throw new Failure(path.startsWith("/sessions/") && path.includes("/messages?") ? "messages_access" : "factory_access");
+  if (result.status === 403 && path.startsWith("/sessions"))
+    throw new Failure(path.includes("/messages?") ? "messages_access" : "sessions_access");
+  if (result.status === 403) throw new Failure("factory_access");
   if (result.status === 402 || result.status === 429) throw new Failure("factory_limit", 429);
   if (result.status === 404) throw new Failure("not_found");
   if (body && result.status === 400) throw new Failure("execute_rejected");
@@ -48,33 +50,72 @@ function answer(messages: Message[], messageId: string) {
   return text;
 }
 
-export async function run(key: string, body: object, signal: AbortSignal, expectedComputer?: string, accepted?: () => void) {
+export type Turn = { sessionId: string; computerId: string; messageId: string };
+
+export async function execute(key: string, body: object, signal: AbortSignal, expectedComputer?: string): Promise<Turn> {
   // A second POST could charge twice. Retry only reads, including initial 404s.
   const start = await factory(key, "/droid/execute", signal, body);
   const { sessionId, messageId, computerId } = await start.json() as Record<string, unknown>;
   if (!validId(sessionId) || !validId(messageId) || !validId(computerId)) throw new Failure("invalid_session");
   if (expectedComputer && computerId !== expectedComputer) throw new Failure("invalid_session");
-  accepted?.();
+  return { sessionId, messageId, computerId };
+}
+
+export const testPrompt = "Reply only with ZENITH_OK. Do not use tools.";
+
+// Older clients did not retain a turn ID. Only on explicit request, check
+// one session on this computer and require the exact single test prompt.
+export async function lastTest(key: string, computerId: string, signal: AbortSignal) {
+  const query = "?computerId=" + encodeURIComponent(computerId);
+  const list = await factory(key, "/sessions" + query + "&limit=1", signal);
+  const { sessions } = await list.json() as { sessions: { sessionId: string; computerId?: string }[] };
+  const item = sessions?.[0];
+  if (!item || !validId(item.sessionId) || (item.computerId && item.computerId !== computerId))
+    throw new Failure("no_test");
+  return readTurn(key, { sessionId: item.sessionId, computerId }, signal);
+}
+
+export async function readTurn(key: string, turn: Omit<Turn, "messageId"> & {messageId?: string}, signal: AbortSignal) {
+  const { sessionId, computerId } = turn;
   const session = "/sessions/" + encodeURIComponent(sessionId);
   const query = "?computerId=" + encodeURIComponent(computerId);
+  try {
+    const state = await factory(key, session + query, signal);
+    const info = await state.json() as { status: string; computerId?: string; sessionId?: string };
+    if ((info.computerId && info.computerId !== computerId) || (info.sessionId && info.sessionId !== sessionId))
+      throw new Failure("invalid_session");
+    if (info.status === "pending" || info.status === "running") return { status: info.status };
+    if (info.status !== "idle") throw new Failure("invalid_session");
+    const transcript = await factory(key, session + "/messages" + query + "&limit=100", signal);
+    const { messages, pagination } = await transcript.json() as { messages: Message[]; pagination?: {hasMore?: boolean} };
+    let messageId = turn.messageId;
+    if (!messageId) {
+      const users = messages.filter(m => m.role === "user");
+      const user = users[0];
+      if (!user || users.length !== 1 || pagination?.hasMore || !validId(user.id) ||
+        user.content?.length !== 1 || user.content[0]?.type !== "text" || user.content[0].text?.trim() !== testPrompt)
+        throw new Failure("no_test");
+      messageId = user.id;
+    }
+    const reply = answer(messages, messageId);
+    return { status: reply ? "complete" : "waiting", reply };
+  } catch (error) {
+    if (error instanceof Failure && error.code === "not_found") return { status: "starting" };
+    throw error;
+  }
+}
+
+export async function run(key: string, body: object, signal: AbortSignal, expectedComputer?: string, accepted?: () => void) {
+  const turn = await execute(key, body, signal, expectedComputer);
+  accepted?.();
   // Bound both elapsed time and subrequests (1 + 22 * 2 < 50 on Workers Free).
   for (let i = 0; i < 22; i++) {
     // Longer app turns can run for five minutes without exhausting the
     // Worker subrequest budget. Keep quick replies and the relay responsive.
     const delay = accepted && i>=8 ? 23000 : expectedComputer && i<4 ? 1500 : 5000;
     await wait(signal, delay);
-    try {
-      const state = await factory(key, session + query, signal);
-      const { status } = await state.json() as { status: string };
-      if (status === "pending" || status === "running") continue;
-      if (status !== "idle") throw new Failure("invalid_session");
-      const transcript = await factory(key, session + "/messages" + query + "&limit=100", signal);
-      const { messages } = await transcript.json() as { messages: Message[] };
-      const reply = answer(messages, messageId);
-      if (reply) return reply;
-    } catch (error) {
-      if (!(error instanceof Failure && error.code === "not_found")) throw error;
-    }
+    const { reply } = await readTurn(key, turn, signal);
+    if (reply) return reply;
   }
   throw new Failure("timeout", 504);
 }

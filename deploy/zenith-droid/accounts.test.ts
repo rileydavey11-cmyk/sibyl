@@ -1155,3 +1155,64 @@ test("Factory model choices persist, respect consent, route edits independently 
     expect(db.prepare("SELECT * FROM items WHERE key in ('factoryScope','activitySettings','factoryMeter')").all()).toEqual([]);
   } finally {vi.useRealTimers();}
 });
+
+test("a slow Droid test resumes by ID, only one execute, no link until the matching reply", async () => {
+  const {call, owner, spaces} = setup();
+  const session = await owner();
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
+  const begin = await call(droidRoute+"begin",session,droidForm);
+  expect(begin.status).toBe(202);
+  const {attempt} = await begin.json() as {attempt:string};
+  expect(attempt).toBeTruthy();
+  const row = spaces.get("owner")!.db.prepare("SELECT value FROM items WHERE key='droidTest'").get()!;
+  expect(String(row.value)).not.toContain(droidForm.key);
+  const poll = (value = attempt) => call(droidRoute+"poll",session,{...droidForm,attempt:value});
+  expect((await poll("stale")).status).toBe(409);
+  api.mockResolvedValueOnce(computers());
+  expect(await (await call(droidRoute+"begin",session,droidForm)).json()).toEqual({pending:"resuming",attempt});
+  api.mockResolvedValueOnce(new Response("",{status:404})).mockResolvedValueOnce(Response.json({status:"running"}))
+    .mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(Response.json({messages:[]}));
+  for (const pending of ["starting","running","waiting"])
+    expect(await (await poll()).json()).toEqual({pending,attempt});
+  expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
+  api.mockResolvedValueOnce(Response.json({status:"idle"})).mockResolvedValueOnce(transcript("ZENITH_OK"));
+  expect(await (await poll()).json()).toEqual({ok:true});
+  expect((await poll()).status).toBe(409);
+  expect(api.mock.calls.filter(([,opts])=>opts.method==="POST")).toHaveLength(1);
+  expect(await (await call(settings,session)).json()).toHaveProperty("droid.name","Zenith");
+});
+
+test("Check last test requires the exact test on the selected computer and never starts a turn", async () => {
+  const {call,owner} = setup();
+  const session = await owner();
+  const recover = () => call(droidRoute+"recover",session,droidForm);
+  const prepare = (computerId:string, prompt:string) => {
+    api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(Response.json({sessions:[{sessionId:"existing",computerId}]}));
+    if(computerId==="cloud") api.mockResolvedValueOnce(Response.json({status:"idle"}))
+      .mockResolvedValueOnce(Response.json({messages:[
+        {role:"user",id:"prior",content:[{type:"text",text:prompt}]},
+        {role:"assistant",content:[{type:"text",text:"ZENITH_OK"}]}
+      ]}));
+  };
+  prepare("other","private");
+  expect((await recover()).ok).toBe(false);
+  prepare("cloud","private");
+  const response = await recover();
+  expect(response.ok).toBe(false);
+  expect(await response.text()).not.toContain("private");
+  expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
+  prepare("cloud","Reply only with ZENITH_OK. Do not use tools.");
+  expect(await (await recover()).json()).toEqual({ok:true});
+  expect(api.mock.calls.every(([,opts])=>opts.method==="GET")).toBe(true);
+  expect(await (await call(settings,session)).json()).toHaveProperty("droid.name","Zenith");
+});
+
+test("a disconnected workspace cannot finish a stale test", async () => {
+  const {call, owner} = setup();
+  const session = await owner();
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
+  const {attempt} = await (await call(droidRoute+"begin",session,droidForm)).json() as {attempt:string};
+  await call(droidRoute+"disconnect",session,{});
+  expect((await call(droidRoute+"poll",session,{...droidForm,attempt})).status).toBe(409);
+  expect(api).toHaveBeenCalledTimes(2);
+});
