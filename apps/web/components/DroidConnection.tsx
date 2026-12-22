@@ -5,11 +5,11 @@ import { DroidUsage } from "./DroidUsage";
 import { Button, Card, Field, Input, Muted, Select, Stack } from "./ui";
 
 export type DroidStatus = { name: string; mail: boolean; cloudRun?: boolean; blocked?: string };
-type Computer = { id: string; name: string };
+type Computer = { id: string; name: string; state?: string };
 
-type Props = { project?: string; setupCommand?: string; link?: DroidStatus; active: boolean };
+type Props = { acceptedName?: string; project?: string; setupCommand?: string; link?: DroidStatus; active: boolean };
 
-export function DroidConnection({ project, setupCommand, link, active }: Props) {
+export function DroidConnection({ acceptedName, project, setupCommand, link, active }: Props) {
   useEffect(()=>{
     if (location.hash==="#droid") document.getElementById("droid")?.scrollIntoView({block:"start"});
   },[]);
@@ -26,6 +26,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
   const [computers, setComputers] = useState<Computer[]>([]);
   const [target, setTarget] = useState("");
   const [pending, setPending] = useState("");
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
 
   const [progress, setProgress] = useState("");
@@ -39,7 +40,10 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
   async function submit(action: "check-run" | "connect-run" | "computers" | "begin" | "recover" | "disconnect") {
     if (current.current) return;
     const factoryTest = action === "begin" || action === "recover";
+    if (action === "begin" && (sent || acceptedName) &&
+      !confirm("A previous test may have finished. Starting another can use more of your Factory allowance. Continue?")) return;
     const body = new URLSearchParams();
+    if (action === "recover") body.set("lookup","yes");
     if (action === "computers" || factoryTest || action === "connect-run") {
       body.set("key", key.current?.value.trim() || "");
       if (factoryTest || action === "connect-run") {
@@ -55,13 +59,15 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
     current.current = controller;
     const testing = action === "connect-run" || factoryTest;
     const start = Date.now();
-    const deadline = start + (action === "begin" ? 90000 : action === "connect-run" ? 125000 : action === "computers" ? 20000 : 35000);
+    const deadline = start + (action === "begin" ? 90000 : action === "connect-run" ? 125000 : action === "computers" ? 20000 : action === "recover" ? 50000 : 35000);
+    let stage = action === "begin" ? "Waiting for Factory to accept the test." : "";
     const expire = () => {
       if (current.current !== controller) return;
       current.current = null;
       controller.abort();
       setPending("");
-      setError(factoryTest ? "Stopped waiting. Use Check last test before sending a new prompt."
+      setError(action === "recover" ? "Zenith couldn’t finish reading the previous test. No new prompt was sent."
+        : action === "begin" ? "Stopped waiting. " + stage + " Use Check last test before sending another prompt."
         : action === "check-run" ? "Cloud Run didn’t respond. Check that deployment finished, then try again."
         : testing ? "Droid’s test may still finish. Refresh Settings before retrying."
         : "No response. Refresh Settings and check the connection.");
@@ -78,6 +84,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
       document.removeEventListener("visibilitychange",tick);
     };
     controller.signal.addEventListener("abort",cleanup,{once:true});
+    if (action === "begin") setSent(true);
     setPending(action);
     setElapsed(0);
     setProgress(action === "begin" ? "Contacting Factory…" : action === "recover" ? "Checking the last test…" : "Testing Droid…");
@@ -102,7 +109,8 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
           starting:"Waiting for the Factory session…", pending:"Queued in Factory…",
           running:"Droid is working…", waiting:"Waiting for the test reply…"
         };
-        setProgress(stages[data.pending || ""] || "Checking the test…");
+        stage = stages[data.pending || ""] || "Checking the test…";
+        setProgress(stage);
         path = "poll";
         body.set("attempt",data.attempt);
         await new Promise(resolve => window.setTimeout(resolve,Date.now()-start < 10000 ? 1800 : 4000));
@@ -114,6 +122,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
         else setError("Couldn’t verify Cloud Run. Check the deployment and try again.");
       } else if (action === "computers") {
         setComputers(data.computers ?? []);
+        if (!data.computers?.some(c => c.id === target)) setTarget("");
         if (!data.computers?.length)
           setError("No active cloud computers found. Start a dedicated cloud computer in Factory, then try again.");
       } else if (data.ok) {
@@ -122,7 +131,8 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
       }
     } catch {
       if (current.current === controller)
-        setError(factoryTest ? "Lost contact with Zenith. Refresh Settings, then use Check last test if Droid isn’t connected."
+        setError(action === "recover" ? "Lost contact with Zenith while checking. No new prompt was sent."
+          : factoryTest ? "Lost contact with Zenith. Refresh Settings, then use Check last test if Droid isn’t connected."
           : "Couldn’t confirm the change. Refresh Settings before trying again.");
     } finally {
       cleanup();
@@ -154,10 +164,14 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
     setEditing(false);
   }
   const busy = !!pending;
+  const state = computers.find(c => c.id === target)?.state;
+  const asleep = state === "paused" || state === "booting" || state === "snapshotting";
   return (
     <Card id="droid" style={{scrollMarginTop:12}}>
       <Stack gap={12}>
         <strong>Factory Droid</strong>
+        {acceptedName && (!editing || mode === "factory") &&
+          <Muted>Factory accepted a test for {acceptedName}. Use the same key and Check last test to finish connecting.</Muted>}
         {!editing && error && <span role="alert">{error}</span>}
         {editing ? (
           <>
@@ -185,7 +199,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
               </>
             ) : <>
             {mode==="run" ? <Muted>Cloud Run is paired. Each request runs Droid in an isolated working directory on your Google service. Your key and prompt are sent there for processing.</Muted> :
-            <><Muted>In Factory, open Settings → Droid Computers and create a dedicated computer with no repositories, secrets or connected tools. Droid can act on that computer.</Muted>
+            <><Muted>Use your existing dedicated Factory computer with no repositories, secrets or connected tools. Droid can act on that computer.</Muted>
             <a href="https://app.factory.ai" target="_blank" rel="noreferrer">Open Factory ↗</a></>}
             <a href="https://app.factory.ai/settings/api-keys" target="_blank" rel="noreferrer">Get a Factory API key ↗</a>
             <Field label="Factory API key" hint="Zenith encrypts your key on the server after a successful test.">
@@ -202,14 +216,16 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
                 <Field label="Dedicated cloud computer">
                   <Select disabled={busy} value={target} onChange={e => {setTarget(e.target.value);setError("");}}>
                     <option value="">Choose a computer</option>
-                    {computers.map(c => <option key={c.id} value={c.id}>{c.name} · {c.id.slice(-6)}</option>)}
+                    {computers.map(c => <option key={c.id} value={c.id}>{c.name} · {c.id.slice(-6)}{c.state ? " · " + c.state : ""}</option>)}
                   </Select>
                 </Field>
                 <Muted>Connects Ask Me, agents and project sorting to Droid. Factory receives chat context. Mail stays on OpenRouter.</Muted>
+                {asleep && <Muted>Computer {state}. Check the saved test first. To run a new test, wait for it to be running in Factory, then refresh the list.</Muted>}
                 {!busy && <>
                   <Button disabled={!target} onClick={() => void submit("recover")}>Check last test</Button>
-                  <Muted>Checks the previous test or this computer’s latest session and connects if verified. Sends no new prompt.</Muted>
-                  <Button variant="primary" disabled={!target} onClick={() => void submit("begin")}>Test &amp; use Droid</Button>
+                  <Muted>Checks the saved reply. If needed, searches Factory for the exact Zenith test and verifies it on this computer. Sends no new prompt.</Muted>
+                  {asleep ? <Button onClick={() => void submit("computers")}>Refresh computers</Button> :
+                    <Button variant="primary" disabled={!target} onClick={() => void submit("begin")}>Test &amp; use Droid</Button>}
                   <Muted>A new GPT-6 Luna test uses your Factory allowance.</Muted>
                 </>}
               </>
@@ -222,7 +238,7 @@ export function DroidConnection({ project, setupCommand, link, active }: Props) 
             {error && <span role="alert">{error}</span>}
             {busy && mode === "factory" && computers.length > 0 && <>
               <strong role="status">{progress}</strong>
-              <Muted>{elapsed}s elapsed · Stops waiting after {pending === "recover" ? 35 : 90}s. Factory may continue running.</Muted>
+              <Muted>{elapsed}s elapsed · Stops waiting after {pending === "recover" ? 50 : 90}s. Factory may continue running.</Muted>
             </>}
             <Button variant="ghost" onClick={cancel}>
               {pending === "begin" || pending === "recover" || pending === "connect-run" ? "Stop waiting" : "Cancel"}

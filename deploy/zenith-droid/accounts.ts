@@ -1,5 +1,5 @@
 import { activityNames, type ActivitySettings } from "../../packages/protocol/src/droid-usage";
-import { execute, lastTest, readTurn, testPrompt, type Turn } from "./factory";
+import { bounded, execute, lastTest, readTurn, testPrompt, type Turn } from "./factory";
 import { Meter } from "./meter";
 import { cloudRun, runProject, setupCommand, type RunTarget } from "./cloud-run";
 import { cloudComputers, models, defaultModel, droidError, droidTurn, type DroidGrant, type DroidLink } from "./droid";
@@ -265,7 +265,7 @@ export class Accounts {
     if (!key || !/^[!-~]{12,1024}$/.test(key)) return result({ error: "Enter a Factory API key." }, 400);
     try {
       if (action === "computers") {
-        const computers = await cloudComputers(key);
+        const computers = await cloudComputers(key, request.signal);
         return current() ? result({ computers }) : denied();
       }
       if ((!useRun && !["connect","begin","poll","recover"].includes(action)) || form.get("test") !== "yes") return denied();
@@ -282,7 +282,7 @@ export class Accounts {
         const prior = saved && saved.turn.computerId === computerId && saved.began > Date.now()-86400000 &&
           saved.keyHash === await hash(key) ? saved : undefined;
         if (!current()) return denied();
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
+        const signal = request.signal;
         if (useRun && project) {
           grant = {key,run:await this.runTarget(project)};
           answer = await droidTurn(grant, defaultModel, testPrompt, request.signal);
@@ -292,38 +292,44 @@ export class Accounts {
           grant = {key,computerId};
           name = prior.name;
           began = prior.began;
-          const checked = await readTurn(key,prior.turn,signal);
+          const checked = await readTurn(key,prior.turn,signal, Date.now()-began >= 5000 ? "fallback" : "early");
           if (!current()) return denied();
           if (!checked.reply) return result({pending:checked.status,attempt:prior.attempt},202);
           answer = checked.reply;
         } else {
-          const target = (await cloudComputers(key)).find(c => c.id === computerId);
+          const target = (await cloudComputers(key, request.signal)).find(c => c.id === computerId);
           if (!target) return result({ error: "Select an active Factory cloud computer." }, 400);
           grant = {key,computerId};
           name = target.name;
           if (target.state && ["running","paused","booting","snapshotting"].includes(target.state)) observed = target.state;
           if (!current()) return denied();
           began = Date.now();
+          const asleep = ["paused", "booting", "snapshotting"].includes(observed);
           if (action === "recover") {
             if (previous && !previous.blocked && !prior)
               return result({error:"Droid is already connected. Refresh Settings to see it."},409);
-            const checked = prior ? await readTurn(key,prior.turn,signal) : await lastTest(key,computerId,signal);
+            const checked = prior
+              ? await readTurn(key, prior.turn, signal, asleep ? "stored" : "fallback")
+              : await lastTest(key, computerId, signal, form.get("lookup") === "yes", asleep);
             if (!current()) return denied();
             if (!checked.reply) return result({ error: checked.status === "running" || checked.status === "pending"
               ? "Factory is still working. Check again in a moment."
-              : "No completed test reply yet. Check the session in Factory." },409);
+              : checked.status === "starting" ? "Factory hasn’t made this test session available. No new prompt was sent."
+              : "Factory returned the session without a matching Droid reply. No new prompt was sent." },409);
             answer = checked.reply;
             if (prior) began = prior.began;
           } else if (prior && began - prior.began < 125000) {
             if (action === "connect") return result({error:"A test was already sent. Refresh Settings and check the last test."},409);
             return result({pending:"resuming",attempt:prior.attempt},202);
+          } else if (asleep) {
+            return result({error:"The computer isn’t running. Check the last test first. No prompt was sent."},409);
           } else if (action === "begin") {
             // Save only the reference. The key stays in the form until the test passes.
             const keyHash = await hash(key);
             if (!current()) return denied();
-            const turn = await execute(key, {
+            const turn = await bounded(signal, 50000, "execute_timeout", s => execute(key, {
               target:{kind:"computer",computerId}, model:defaultModel, reasoningEffort:"none", prompt:testPrompt
-            },signal,computerId);
+            },s,computerId));
             if (!current()) return denied();
             const attempt = random();
             this.store.put("droidTest",{turn,began,name,keyHash,attempt} satisfies Test);
@@ -368,6 +374,7 @@ export class Accounts {
     if (path === "/gateway/api/connections") {
       const rows = await this.mail.list(id);
       const droid = this.droid();
+      const pending = this.store.get<Test>("droidTest");
       const google = rows.find((r) => r.provider === "google")?.token;
       const attempt = this.store.get<{ browser: string; notice: string; until: number }>("googleAttempt");
       const project = owner ? runProject(this.env) : undefined;
@@ -377,6 +384,7 @@ export class Accounts {
         owner,
         runProject: project,
         runCommand,
+        droidPending: pending && pending.began > Date.now()-86400000 ? pending.name : undefined,
         activitySettings: droid && this.preferences(),
         droid: droid && { cloudRun:droid.cloudRun, name: droid.name, mail: droid.mail, blocked: droid.blocked },
         canRestore: owner && !!this.env.OPENROUTER_API_KEY,

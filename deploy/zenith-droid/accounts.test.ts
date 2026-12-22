@@ -1216,3 +1216,87 @@ test("a disconnected workspace cannot finish a stale test", async () => {
   expect((await call(droidRoute+"poll",session,{...droidForm,attempt})).status).toBe(409);
   expect(api).toHaveBeenCalledTimes(2);
 });
+
+const pausedComputer = () => Response.json({computers:[
+  { id:"cloud", name:"Zenith", providerType:"e2b", status:"active", providerStatus:"paused" }
+]});
+const synced = (computerId = "cloud") => Response.json({sessionId:"s1",computerId,status:"idle"});
+
+test("a timed-out computer read uses the synced test and no second execution", async () => {
+  const {call, owner} = setup();
+  const session = await owner();
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
+  const {attempt} = await (await call(droidRoute+"begin",session,droidForm)).json() as {attempt:string};
+  const info = await (await call(settings,session)).json();
+  expect(info).toHaveProperty("droidPending","Zenith");
+  expect(JSON.stringify(info)).not.toContain(attempt);
+  api.mockRejectedValueOnce(new DOMException("unreachable","TimeoutError"))
+    .mockResolvedValueOnce(synced()).mockResolvedValueOnce(Response.json({messages:[
+      {role:"user",id:"turn1"}, {role:"assistant",content:[{type:"text",text:"ZENITH_OK"}]},
+      {role:"assistant",content:[{type:"thinking",text:"private"}]}
+    ]}));
+  expect(await (await call(droidRoute+"poll",session,{...droidForm,attempt})).json()).toEqual({ok:true});
+  expect(api.mock.calls.slice(2).map(([url])=>url.split("/v0")[1])).toEqual([
+    "/sessions/s1?computerId=cloud","/sessions/s1","/sessions/s1/messages?limit=100"
+  ]);
+  expect(await (await call(settings,session)).json()).not.toHaveProperty("droidPending");
+});
+
+test("a paused computer needs no wakeup, no live reads, and the exact accepted turn", async () => {
+  const {call,owner} = setup();
+  const session = await owner();
+  const recover = () => call(droidRoute+"recover",session,{...droidForm,lookup:"yes"});
+  api.mockResolvedValueOnce(pausedComputer());
+  expect((await call(droidRoute+"begin",session,droidForm)).status).toBe(409);
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
+  await call(droidRoute+"begin",session,droidForm);
+  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(synced())
+    .mockResolvedValueOnce(Response.json({messages:[
+      {role:"user",id:"different"},{role:"assistant",content:[{type:"text",text:"ZENITH_OK"}]}
+    ]}));
+  expect((await recover()).ok).toBe(false);
+  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(transcript("ZENITH_OK"));
+  expect((await recover()).ok).toBe(true);
+  expect(api.mock.calls.filter(([,init])=>init.method!=="GET")).toHaveLength(1);
+  expect(api.mock.calls.some(([url])=>url.includes("computerId="))).toBe(false);
+});
+
+test("lost execute receipt recovers by exact test search only on the requested computer", async () => {
+  const {call,owner} = setup();
+  const session = await owner();
+  const recover = () => call(droidRoute+"recover",session,{...droidForm,lookup:"yes"});
+  const hit = () => Response.json({sessions:[{sessionId:"s1"}]});
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(new Response("",{status:504}));
+  expect(await (await call(droidRoute+"begin",session,droidForm)).text()).toContain("confirm the start");
+  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(hit()).mockResolvedValueOnce(synced("elsewhere"));
+  expect((await recover()).ok).toBe(false);
+  expect(api).toHaveBeenCalledTimes(5);
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(new Response("",{status:504}))
+    .mockResolvedValueOnce(hit()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(Response.json({messages:[
+      {role:"user",id:"u1",content:[{type:"text",text:"Reply only with ZENITH_OK. Do not use tools."}]},
+      {role:"assistant",content:[{type:"text",text:"ZENITH_OK"}]}
+    ]}));
+  expect(await (await recover()).json()).toEqual({ok:true});
+  expect(api.mock.calls.filter(([url])=>url.endsWith("/execute"))).toHaveLength(1);
+  for (const [url,init] of api.mock.calls.slice(2)) {
+    if (init.method==="GET") continue;
+    expect(url).toMatch(/\/sessions\/search$/);
+    expect(JSON.parse(init.body)).toEqual({query:"Reply only with ZENITH_OK. Do not use tools.",limit:1});
+  }
+});
+
+test("session permission errors stop immediately, repeated message timeouts identify the stage", async () => {
+  const {call,owner} = setup();
+  const session = await owner();
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(accepted());
+  await call(droidRoute+"begin",session,droidForm);
+  const recover = () => call(droidRoute+"recover",session,droidForm);
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(new Response("",{status:403}));
+  expect(await (await recover()).text()).toContain("denied access");
+  expect(api).toHaveBeenCalledTimes(4);
+  api.mockResolvedValueOnce(computers()).mockResolvedValueOnce(synced()).mockResolvedValueOnce(new Response("",{status:504}))
+    .mockResolvedValueOnce(synced()).mockResolvedValueOnce(new Response("",{status:504}));
+  expect(await (await recover()).text()).toContain("session messages");
+  expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
+  expect(api.mock.calls.filter(([,init])=>init.method!=="GET")).toHaveLength(1);
+});

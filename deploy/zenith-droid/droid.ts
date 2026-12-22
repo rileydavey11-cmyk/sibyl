@@ -1,5 +1,5 @@
 import { cloudRun, type RunTarget } from "./cloud-run";
-import { factory, Failure, run, validId } from "./factory";
+import { bounded, factory, Failure, run, validId } from "./factory";
 
 // Factory's Execute API starts an agent with computer access. Only ever target
 // an explicitly selected cloud computer. No default machine, repo or auto mode.
@@ -28,7 +28,13 @@ export function droidError(e: unknown) {
     sessions_access: "Factory denied access to Droid sessions. Check Sessions API access with Factory before sending another test.",
     messages_access: "Factory blocked access to session messages. Ask Factory to enable the Sessions API for your organisation.",
     factory_limit: "Factory usage or rate limit reached. Check Usage in Factory before retrying.",
-    no_test: "The latest session on this computer doesn’t match a Zenith test. No prompt was sent.",
+    no_test: "No matching Zenith test was found for this computer. No new prompt was sent.",
+    computers_timeout: "Factory didn’t return the computer list. No prompt was sent.",
+    execute_timeout: "Factory didn’t confirm the start. It may still run. Use Check last test before sending another prompt.",
+    list_timeout: "Factory didn’t return this computer’s sessions. No prompt was sent.",
+    search_timeout: "Factory didn’t return a saved test. No prompt was sent.",
+    state_timeout: "Factory didn’t return the session status. Check last test later without sending a new prompt.",
+    messages_timeout: "Factory didn’t return the session messages. Check last test later without sending a new prompt.",
     not_found: "Factory couldn’t find the cloud computer. Check it in Factory.",
     execute_rejected: "Factory declined this model or computer. Check the computer and try another model.",
     invalid_session: "Factory returned an unexpected session. No reply was saved.",
@@ -40,9 +46,9 @@ export function droidError(e: unknown) {
 }
 
 type Computer = { id: string; name: string; providerType: string; status?: string; providerStatus?: string };
-export async function cloudComputers(key: string) {
-  const res = await factory(key, "/computers", AbortSignal.timeout(12000));
-  const { computers } = await res.json() as { computers: Computer[] };
+export async function cloudComputers(key: string, signal = new AbortController().signal) {
+  const { computers } = await bounded(signal, 12000, "computers_timeout", async s =>
+    await (await factory(key, "/computers", s)).json() as { computers: Computer[] });
   return computers.filter(c => validId(c.id) && typeof c.name === "string" && c.providerType &&
     c.providerType !== "byom" && (!c.status || c.status === "active") &&
     !["failed","terminated","terminating"].includes(c.providerStatus ?? ""))

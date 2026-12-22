@@ -52,6 +52,7 @@ type Connections = {
   }[];
   googleNotice?: string;
   droid?: DroidStatus;
+  droidPending?: string;
   activitySettings?: ActivitySettings;
   runProject?: string;
   runCommand?: string;
@@ -362,7 +363,7 @@ function CloudSettings() {
             )}
           </Stack>
         </Card>
-        {accounts && <DroidConnection project={accounts.runProject} setupCommand={accounts.runCommand} link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
+        {accounts && <DroidConnection acceptedName={accounts.droidPending} project={accounts.runProject} setupCommand={accounts.runCommand} link={accounts.droid} active={gateway.settings?.chatProvider === "droid"} />}
         {accounts?.droid && !accounts.droid.blocked && accounts.activitySettings &&
           <ActivityModels settings={accounts.activitySettings} cloudRun={accounts.droid.cloudRun} />}
         {accounts?.owner && (

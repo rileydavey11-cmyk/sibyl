@@ -17,8 +17,9 @@ export async function factory(key: string, path: string, signal: AbortSignal, bo
   if (result.status === 403) throw new Failure("factory_access");
   if (result.status === 402 || result.status === 429) throw new Failure("factory_limit", 429);
   if (result.status === 404) throw new Failure("not_found");
-  if (body && result.status === 400) throw new Failure("execute_rejected");
-  if (result.status !== (body ? 202 : 200)) throw new Failure("factory_error");
+  if (result.status === 408 || result.status >= 500) throw new Failure("factory_unavailable");
+  if (path === "/droid/execute" && result.status === 400) throw new Failure("execute_rejected");
+  if (result.status !== (path === "/droid/execute" ? 202 : 200)) throw new Failure("factory_error");
   return result;
 }
 
@@ -44,8 +45,9 @@ function answer(messages: Message[], messageId: string) {
     if (message.role === "user") break;
     if (message.role !== "assistant") continue;
     // Never expose tool inputs, thinking or other session metadata in chat.
-    text = message.content.filter(p => p.type === "text" && typeof p.text === "string")
+    const visible = message.content.filter(p => p.type === "text" && typeof p.text === "string")
       .map(p => p.text).join("\n").trim();
+    if (visible) text = visible;
   }
   return text;
 }
@@ -63,31 +65,94 @@ export async function execute(key: string, body: object, signal: AbortSignal, ex
 
 export const testPrompt = "Reply only with ZENITH_OK. Do not use tools.";
 
-// Older clients did not retain a turn ID. Only on explicit request, check
-// one session on this computer and require the exact single test prompt.
-export async function lastTest(key: string, computerId: string, signal: AbortSignal) {
-  const query = "?computerId=" + encodeURIComponent(computerId);
-  const list = await factory(key, "/sessions" + query + "&limit=1", signal);
-  const { sessions } = await list.json() as { sessions: { sessionId: string; computerId?: string }[] };
-  const item = sessions?.[0];
-  if (!item || !validId(item.sessionId) || (item.computerId && item.computerId !== computerId))
-    throw new Failure("no_test");
-  return readTurn(key, { sessionId: item.sessionId, computerId }, signal);
+// Give each independent stage its own deadline, including reading the body.
+// A caller cancellation must never start another fetch.
+export async function bounded<T>(signal: AbortSignal, ms: number, code: string, work: (s: AbortSignal) => Promise<T>) {
+  signal.throwIfAborted();
+  const timer = AbortSignal.timeout(ms);
+  try {
+    return await work(AbortSignal.any([signal, timer]));
+  } catch (error) {
+    signal.throwIfAborted();
+    if (timer.aborted || (error instanceof Error && error.name === "TimeoutError") ||
+        (error instanceof Failure && error.code === "factory_unavailable"))
+      throw new Failure(code, 504);
+    throw error;
+  }
 }
 
-export async function readTurn(key: string, turn: Omit<Turn, "messageId"> & {messageId?: string}, signal: AbortSignal) {
+type Reference = Omit<Turn, "messageId"> & { messageId?: string };
+
+// Without a receipt (e.g. a lost execute response), check only the selected
+// computer's latest session. The optional search is strictly for our fixed
+// probe. Never fetch messages for a search hit on a different computer.
+export async function lastTest(key: string, computerId: string, signal: AbortSignal, search = false, asleep = false) {
+  if (!asleep) {
+    try {
+      const list = await bounded(signal, 7000, "list_timeout", async s => {
+        const response = await factory(key, "/sessions?computerId=" + encodeURIComponent(computerId) + "&limit=1", s);
+        return await response.json() as { sessions: { sessionId: string; computerId?: string }[] };
+      });
+      const item = list.sessions?.[0];
+      if (item) {
+        if (!validId(item.sessionId) || (item.computerId && item.computerId !== computerId))
+          throw new Failure("invalid_session");
+        return readTurn(key, { sessionId: item.sessionId, computerId }, signal, "fallback");
+      }
+    } catch (error) {
+      if (!search || !(error instanceof Failure) || !["list_timeout","not_found"].includes(error.code)) throw error;
+    }
+  }
+  if (!search) throw new Failure("no_test");
+  // /sessions/search is a read-only POST. Don't list unfiltered account history.
+  const hits = await bounded(signal, 7000, "search_timeout", async s => {
+    const response = await factory(key, "/sessions/search", s, { query: testPrompt, limit: 1 });
+    return await response.json() as {sessions: {sessionId:string}[]};
+  });
+  const sessionId = hits.sessions?.[0]?.sessionId;
+  if (!validId(sessionId)) throw new Failure("no_test");
+  return readTurn(key, {sessionId, computerId}, signal, "stored");
+}
+
+type ReadMode = "direct" | "early" | "fallback" | "stored";
+export async function readTurn(key: string, turn: Reference, signal: AbortSignal, mode: ReadMode, countRead?: () => void) {
+  if (mode !== "stored") {
+    try {
+      const direct = await readSession(key, turn, signal, mode, countRead);
+      if (mode !== "fallback" || direct.status !== "starting") return direct;
+    } catch (error) {
+      if (mode === "direct" || !(error instanceof Failure) ||
+          !["state_timeout","messages_timeout"].includes(error.code)) throw error;
+    }
+  }
+  // Factory can also read a synced session without contacting the computer.
+  // Never repeat the execute call, switch computers or retry auth failures.
+  return readSession(key, turn, signal, "stored", countRead);
+}
+
+async function readSession(key: string, turn: Reference, signal: AbortSignal, mode: ReadMode, countRead?: () => void) {
+  const stored = mode === "stored";
   const { sessionId, computerId } = turn;
   const session = "/sessions/" + encodeURIComponent(sessionId);
-  const query = "?computerId=" + encodeURIComponent(computerId);
+  const query = stored ? "" : "?computerId=" + encodeURIComponent(computerId);
+  const read = async (messages: boolean) => {
+    const path = messages ? session + "/messages" + (query ? query + "&" : "?") + "limit=100" : session + query;
+    countRead?.();
+    if (mode === "direct") return (await factory(key, path, signal)).json();
+    return bounded(signal, 6500, messages ? "messages_timeout" : "state_timeout", async s =>
+      (await factory(key, path, s)).json());
+  };
   try {
-    const state = await factory(key, session + query, signal);
-    const info = await state.json() as { status: string; computerId?: string; sessionId?: string };
+    const info = await read(false) as { status: string; computerId?: string; sessionId?: string };
+    // A matched execute receipt already binds the two IDs. Without it,
+    // a central search hit has to prove the computer as well.
+    if (stored && (info.sessionId !== sessionId || (!turn.messageId && info.computerId !== computerId)))
+      throw new Failure("invalid_session");
     if ((info.computerId && info.computerId !== computerId) || (info.sessionId && info.sessionId !== sessionId))
       throw new Failure("invalid_session");
     if (info.status === "pending" || info.status === "running") return { status: info.status };
     if (info.status !== "idle") throw new Failure("invalid_session");
-    const transcript = await factory(key, session + "/messages" + query + "&limit=100", signal);
-    const { messages, pagination } = await transcript.json() as { messages: Message[]; pagination?: {hasMore?: boolean} };
+    const { messages, pagination } = await read(true) as { messages: Message[]; pagination?: {hasMore?: boolean} };
     let messageId = turn.messageId;
     if (!messageId) {
       const users = messages.filter(m => m.role === "user");
@@ -108,13 +173,15 @@ export async function readTurn(key: string, turn: Omit<Turn, "messageId"> & {mes
 export async function run(key: string, body: object, signal: AbortSignal, expectedComputer?: string, accepted?: () => void) {
   const turn = await execute(key, body, signal, expectedComputer);
   accepted?.();
-  // Bound both elapsed time and subrequests (1 + 22 * 2 < 50 on Workers Free).
-  for (let i = 0; i < 22; i++) {
+  // Reserve room for up to four reads per poll when the computer is slow.
+  // Relay calls retain their original budget of two reads per poll.
+  let reads = 44;
+  for (let i = 0; i < 22 && reads >= (expectedComputer ? 4 : 2); i++) {
     // Longer app turns can run for five minutes without exhausting the
     // Worker subrequest budget. Keep quick replies and the relay responsive.
     const delay = accepted && i>=8 ? 23000 : expectedComputer && i<4 ? 1500 : 5000;
     await wait(signal, delay);
-    const { reply } = await readTurn(key, turn, signal);
+    const { reply } = await readTurn(key, turn, signal, expectedComputer ? "fallback" : "direct", () => { reads--; });
     if (reply) return reply;
   }
   throw new Failure("timeout", 504);
