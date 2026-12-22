@@ -1300,3 +1300,17 @@ test("session permission errors stop immediately, repeated message timeouts iden
   expect(await (await call(settings,session)).json()).not.toHaveProperty("droid");
   expect(api.mock.calls.filter(([,init])=>init.method!=="GET")).toHaveLength(1);
 });
+
+test("only an explicit new test may target a paused computer, never one still booting", async () => {
+  const {call,owner} = setup();
+  const session = await owner();
+  const start = () => call(droidRoute+"begin", session, {...droidForm,allowWake:"yes"});
+  api.mockResolvedValueOnce(Response.json({computers:[
+    {id:"cloud",name:"Zenith",providerType:"e2b",status:"active",providerStatus:"booting"}
+  ]}));
+  expect((await start()).status).toBe(409);
+  api.mockResolvedValueOnce(pausedComputer()).mockResolvedValueOnce(accepted());
+  expect((await start()).status).toBe(202);
+  expect(api.mock.calls.filter(([url])=>url.endsWith("/execute"))).toHaveLength(1);
+  expect(JSON.parse(api.mock.calls[2][1].body).target).toEqual({kind:"computer",computerId:"cloud"});
+});

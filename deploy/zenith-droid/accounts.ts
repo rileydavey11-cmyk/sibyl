@@ -321,8 +321,8 @@ export class Accounts {
           } else if (prior && began - prior.began < 125000) {
             if (action === "connect") return result({error:"A test was already sent. Refresh Settings and check the last test."},409);
             return result({pending:"resuming",attempt:prior.attempt},202);
-          } else if (asleep) {
-            return result({error:"The computer isn’t running. Check the last test first. No prompt was sent."},409);
+          } else if (asleep && !(observed === "paused" && action === "begin" && form.get("allowWake") === "yes")) {
+            return result({error:"The computer isn’t running. Check the last test or refresh the computer list. No prompt was sent."},409);
           } else if (action === "begin") {
             // Save only the reference. The key stays in the form until the test passes.
             const keyHash = await hash(key);

@@ -40,9 +40,12 @@ export function DroidConnection({ acceptedName, project, setupCommand, link, act
   async function submit(action: "check-run" | "connect-run" | "computers" | "begin" | "recover" | "disconnect") {
     if (current.current) return;
     const factoryTest = action === "begin" || action === "recover";
-    if (action === "begin" && (sent || acceptedName) &&
-      !confirm("A previous test may have finished. Starting another can use more of your Factory allowance. Continue?")) return;
+    if (action === "begin" && (sent || acceptedName || state === "paused") &&
+      !confirm(state === "paused"
+        ? "A new test can wake this computer and use your Factory allowance. Start a test?"
+        : "A previous test may have finished. Starting another can use more of your Factory allowance. Continue?")) return;
     const body = new URLSearchParams();
+    if (action === "begin" && state === "paused") body.set("allowWake","yes");
     if (action === "recover") body.set("lookup","yes");
     if (action === "computers" || factoryTest || action === "connect-run") {
       body.set("key", key.current?.value.trim() || "");
@@ -165,7 +168,7 @@ export function DroidConnection({ acceptedName, project, setupCommand, link, act
   }
   const busy = !!pending;
   const state = computers.find(c => c.id === target)?.state;
-  const asleep = state === "paused" || state === "booting" || state === "snapshotting";
+  const changing = state === "booting" || state === "snapshotting";
   return (
     <Card id="droid" style={{scrollMarginTop:12}}>
       <Stack gap={12}>
@@ -220,11 +223,12 @@ export function DroidConnection({ acceptedName, project, setupCommand, link, act
                   </Select>
                 </Field>
                 <Muted>Connects Ask Me, agents and project sorting to Droid. Factory receives chat context. Mail stays on OpenRouter.</Muted>
-                {asleep && <Muted>Computer {state}. Check the saved test first. To run a new test, wait for it to be running in Factory, then refresh the list.</Muted>}
+                {state === "paused" && <Muted>Computer paused. Check last test looks for a synced reply without waking it. A new test can wake it and use computer time.</Muted>}
+                {changing && <Muted>Computer {state}. Check the saved test first or refresh the list when it’s running.</Muted>}
                 {!busy && <>
                   <Button disabled={!target} onClick={() => void submit("recover")}>Check last test</Button>
                   <Muted>Checks the saved reply. If needed, searches Factory for the exact Zenith test and verifies it on this computer. Sends no new prompt.</Muted>
-                  {asleep ? <Button onClick={() => void submit("computers")}>Refresh computers</Button> :
+                  {changing ? <Button onClick={() => void submit("computers")}>Refresh computers</Button> :
                     <Button variant="primary" disabled={!target} onClick={() => void submit("begin")}>Test &amp; use Droid</Button>}
                   <Muted>A new GPT-6 Luna test uses your Factory allowance.</Muted>
                 </>}
